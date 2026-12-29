@@ -33,14 +33,15 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.8'
+          enable-cache: false
       - name: Verify read-only collector and wire compatibility
         run: |
           bash -n collector/setup.sh
-          shellcheck collector/setup.sh
-          venv="$RUNNER_TEMP/space-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          python3 -m venv "$venv"
-          "$venv/bin/python" -m pip install -r collector/requirements.txt
-          "$venv/bin/python" collector/test_collector.py -v
+          uv run --no-project --python 3.12 --with shellcheck-py==0.12.0.1 shellcheck collector/setup.sh
+          uv run --no-project --python 3.12 --with-requirements collector/requirements.txt python collector/test_collector.py -v
       - name: Run browser tests with matching Chromium system libraries
         run: |
           version="$(node -p "require('@playwright/test/package.json').version")"
