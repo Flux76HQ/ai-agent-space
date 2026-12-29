@@ -73,6 +73,28 @@ export function simulator(start: number, scenario: Scenario) {
         { type: 'agent.snapshot', agentId: `p${i}`, data },
         scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,
       )
+      send(
+        {
+          type: 'task.snapshot',
+          data: {
+            id: `t${i}`,
+            title,
+            assignee: `p${i}`,
+            priority: i === 1 ? 5 : 1,
+            status:
+              state.kind === 'waiting' || state.kind === 'error'
+                ? 'blocked'
+                : state.kind === 'idle'
+                  ? 'done'
+                  : state.kind === 'offline'
+                    ? 'ready'
+                    : state.kind === 'unknown'
+                      ? 'triage'
+                      : 'running',
+          },
+        },
+        scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,
+      )
     })
     send(
       {

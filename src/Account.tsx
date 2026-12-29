@@ -1,0 +1,298 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Boxes, Fingerprint, KeyRound, ShieldCheck, X } from 'lucide-react'
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser'
+import { t } from './nl'
+
+export interface Session {
+  stage: 'setup' | 'enroll' | 'login' | 'owner'
+  oidc: boolean
+  passkey: boolean
+  password: boolean
+  linked?: boolean
+  local?: boolean
+  recent?: boolean
+  demo?: boolean
+  beta?: boolean
+}
+export async function request<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(
+    path,
+    body === undefined
+      ? { cache: 'no-store' }
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+  )
+  if (!response.ok) throw Error(`HTTP ${response.status}`)
+  return response.json()
+}
+export function Access({ children }: { children: (session: Session) => ReactNode }) {
+  const [status, set] = useState<Session>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible')
+        void request<Session>('/auth/status')
+          .then((value) => {
+            set(value)
+            fail(false)
+          })
+          .catch(() => fail(true))
+    }
+    check()
+    window.addEventListener('pageshow', check)
+    document.addEventListener('visibilitychange', check)
+    const timer = setInterval(check, 30000)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('pageshow', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+  if (failed)
+    return (
+      <div className="gate">
+        <button onClick={() => location.reload()}>
+          {t.transport} {t.retry}
+        </button>
+      </div>
+    )
+  if (!status) return <div className="gate">{t.loading}</div>
+  return status.stage === 'owner' ? (
+    children(status)
+  ) : (
+    <div className="gate">
+      <Account session={status} />
+    </div>
+  )
+}
+
+export function Account({ session, close }: { session: Session; close?: () => void }) {
+  const [step, set] = useState<'method' | 'password' | 'code' | 'about'>('method')
+  const [error, fail] = useState(false),
+    [busy, lock] = useState(false)
+  const [qr, image] = useState(''),
+    [secret, show] = useState(''),
+    [version, report] = useState('')
+  const login = session.stage === 'login',
+    settings = session.stage === 'owner',
+    setup = session.stage === 'setup'
+  const title = setup ? t.setup : login ? t.signIn : settings ? t.account : t.choose
+  const reload = () => location.reload()
+  async function run(action: () => Promise<void>) {
+    if (busy) return
+    lock(true)
+    fail(false)
+    try {
+      await action()
+    } catch {
+      fail(true)
+      if (step === 'code') {
+        set('password')
+        image('')
+        show('')
+      }
+    } finally {
+      lock(false)
+    }
+  }
+  async function passkey() {
+    const sdk = await import('@simplewebauthn/browser')
+    const response = login
+      ? await sdk.startAuthentication({
+          optionsJSON: await request<PublicKeyCredentialRequestOptionsJSON>('/auth/passkey', {}),
+        })
+      : await sdk.startRegistration({
+          optionsJSON: await request<PublicKeyCredentialCreationOptionsJSON>('/auth/passkey', {}),
+        })
+    await request('/auth/passkey/verify', response)
+    reload()
+  }
+  async function submit(form: FormData) {
+    if (step === 'password') {
+      const result = await request<{ uri?: string; secret?: string }>(
+        '/auth/password',
+        Object.fromEntries(form),
+      )
+      if (result.uri && result.secret) {
+        const { toDataURL } = await import('qrcode')
+        image(await toDataURL(result.uri, { width: 208 }))
+        show(result.secret)
+      }
+      set('code')
+      return
+    }
+    await request(setup ? '/auth/setup' : '/auth/confirm', Object.fromEntries(form))
+    reload()
+  }
+  return (
+    <div className="account card">
+      <div className="row">
+        <span className="logo">
+          <Boxes />
+        </span>
+        <h1 className="grow">{t.title}</h1>
+        {close && (
+          <button aria-label={t.close} className="icon" onClick={close}>
+            <X />
+          </button>
+        )}
+      </div>
+      <h2>{step === 'about' ? t.about : title}</h2>
+      {error && <p role="alert">{t.denied}</p>}
+      <fieldset disabled={busy}>
+        {setup || step === 'password' || step === 'code' ? (
+          <form
+            key={step}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const form = new FormData(e.currentTarget)
+              void run(() => submit(form))
+            }}
+          >
+            {setup ? (
+              <>
+                <p>{t.setupHelp}</p>
+                <label>
+                  {t.setupKey}
+                  <input type="password" autoComplete="off" name="key" required />
+                </label>
+              </>
+            ) : step === 'password' ? (
+              <>
+                <label>
+                  {t.username}
+                  <input name="username" autoComplete="username" required maxLength={80} />
+                </label>
+                <label>
+                  {t.password}
+                  <input
+                    type="password"
+                    name="password"
+                    minLength={12}
+                    required
+                    autoComplete={login ? 'current-password' : 'new-password'}
+                    placeholder={t.passwordHelp}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                {qr && (
+                  <>
+                    <p>{t.scan}</p>
+                    <img src={qr} alt={t.scan} />
+                    <code>{secret}</code>
+                  </>
+                )}
+                <label>
+                  {t.code}
+                  <input
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    pattern="[0-9]{6}"
+                  />
+                </label>
+              </>
+            )}
+            <button className="primary">{step === 'code' ? t.confirm : t.continue}</button>
+            {!setup && (
+              <button type="button" onClick={reload}>
+                {t.cancel}
+              </button>
+            )}
+          </form>
+        ) : step === 'about' ? (
+          <>
+            <p>
+              {t.title} · {version}
+            </p>
+            <button onClick={() => set('method')}>{t.back}</button>
+          </>
+        ) : (
+          <>
+            {settings && !session.recent ? (
+              <p>{t.recent}</p>
+            ) : (
+              <>
+                {session.oidc && (login || !session.linked) && (
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      run(async () => {
+                        const { url } = await request<{ url: string }>('/auth/oidc', {})
+                        location.assign(url)
+                      })
+                    }
+                  >
+                    <ShieldCheck />
+                    {settings ? t.addOidc : t.oidc}
+                  </button>
+                )}
+                {(login ? session.passkey : !session.passkey) && (
+                  <button onClick={() => run(passkey)}>
+                    <Fingerprint />
+                    {settings ? t.addKey : t.passkey}
+                  </button>
+                )}
+                {(login ? session.password : !session.local) && (
+                  <button onClick={() => set('password')}>
+                    <KeyRound />
+                    {settings ? t.addLocal : t.local}
+                  </button>
+                )}
+                {settings && session.local && (
+                  <>
+                    <button
+                      disabled={session.password && !session.passkey && !session.linked}
+                      onClick={() =>
+                        run(async () => {
+                          await request('/auth/password-enabled', { enabled: !session.password })
+                          reload()
+                        })
+                      }
+                    >
+                      {session.password ? t.disable : t.enable}
+                    </button>
+                    {!session.passkey && !session.linked && <small>{t.alternative}</small>}
+                  </>
+                )}
+              </>
+            )}
+            {settings && (
+              <>
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      await request('/auth/logout', {})
+                      reload()
+                    })
+                  }
+                >
+                  {t.signOut}
+                </button>
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      report((await request<{ version: string }>('/api/version')).version)
+                      set('about')
+                    })
+                  }
+                >
+                  {t.about}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
+    </div>
+  )
+}

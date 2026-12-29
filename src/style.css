@@ -5,6 +5,114 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+.actions {
+  justify-self: end;
+}
+.gate {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(ellipse at 50% 30%, var(--cp-bg-elevated), var(--cp-bg));
+}
+.account {
+  padding: 24px;
+  width: min(390px, 100%);
+  overflow-wrap: anywhere;
+}
+.account h2 {
+  margin: 24px 0 12px;
+}
+.account fieldset,
+.account form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+.account fieldset button,
+.account input,
+.filters input,
+.filters select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cp-text);
+  font: inherit;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+.account fieldset button:hover {
+  border-color: var(--cp-accent);
+}
+.account input {
+  width: 100%;
+  margin-top: 6px;
+}
+.account fieldset button.primary {
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  justify-content: center;
+}
+.account img {
+  max-width: 100%;
+  justify-self: center;
+}
+.account [role='alert'] {
+  color: var(--cp-danger);
+  margin: 12px 0;
+}
+.settings {
+  border: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  width: min(390px, 92vw);
+}
+.settings::backdrop {
+  background: color-mix(in srgb, var(--cp-text) 32%, transparent);
+}
+.views {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+}
+.views h2 {
+  font-size: 22px;
+}
+.filters,
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.columns section {
+  flex: 1 1 190px;
+}
+.views .card {
+  width: 100%;
+  padding: 14px;
+  margin-bottom: 8px;
+}
+.views .card:hover {
+  background: var(--cp-surface-soft);
+}
+.views .card small {
+  display: block;
+  margin-top: 4px;
+}
+.views .card:disabled {
+  opacity: 1;
+  cursor: default;
+}
 * {
   box-sizing: border-box;
 }
@@ -604,6 +712,22 @@ header {
     display: none;
   }
 }
+@media (max-width: 1140px) {
+  header {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .toggle {
+    grid-row: 2;
+    grid-column: 1/-1;
+    justify-self: center;
+    max-width: 100%;
+    overflow: auto;
+  }
+  .toggle button {
+    flex: none;
+  }
+}
 @media (max-width: 720px) {
   main {
     --rail: 100%;
@@ -636,7 +760,7 @@ header {
     display: none;
   }
   .toggle button {
-    padding: 6px 8px;
+    padding: 8px 6px;
     font-size: 12px;
   }
   .workspace {
@@ -671,6 +795,19 @@ header {
     bottom: 10px;
     width: calc(100% - 20px);
     max-height: 63%;
+    padding-top: 0;
+  }
+  .details > .row {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 12px 0;
+    background: var(--cp-surface);
+  }
+  .details .icon {
+    width: 44px;
+    height: 44px;
   }
   .list .card {
     padding: 12px 8px;

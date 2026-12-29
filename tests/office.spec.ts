@@ -1,4 +1,38 @@
 import { test, expect } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+import { TOTP } from 'otpauth'
+import { buildApp } from '../server/app'
+import { config } from '../server/config'
+
+const secret = () => randomBytes(32).toString('hex')
+const cfg = config({
+  DATA_PATH: '/srv/test',
+  PUBLIC_ORIGIN: 'http://localhost:4198',
+  SETUP_KEY: secret(),
+  COLLECTOR_TOKEN: secret(),
+  APP_KEY: secret(),
+})
+let app: Awaited<ReturnType<typeof buildApp>>
+test.beforeEach(async ({ page }, info) => {
+  const live = info.title.startsWith('live:')
+  app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
+  await app.listen({ host: '127.0.0.1', port: 4198 })
+  if (live) return
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post('/auth/' + path, {
+      headers: { origin: cfg.PUBLIC_ORIGIN },
+      data,
+    })
+    expect(res.status()).toBe(200)
+    return res.json()
+  }
+  await post('setup', { key: cfg.SETUP_KEY })
+  const enrollment = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: enrollment.secret }).generate() })
+})
+test.afterEach(async () => {
+  await app.close()
+})
 
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {
   const errors: string[] = []
@@ -37,10 +71,10 @@ test('supports outages and a changing roster without WebGL', async ({ page }) =>
   )
   await page.goto('/')
   await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
-  await page.getByRole('combobox').selectOption('busy')
+  await page.getByLabel('Simulatie').selectOption('busy')
   await expect(page.locator('.list button')).toHaveCount(12)
   await expect(page.locator('.request').first()).toContainText('Mila')
-  await page.getByRole('combobox').selectOption('outage')
+  await page.getByLabel('Simulatie').selectOption('outage')
   await expect(page.getByRole('alert')).toContainText('Verbinding met collector verloren')
   await expect(page.getByText('Offline', { exact: true })).toHaveCount(0)
   await expect(page.locator('.list button')).toHaveCount(7)
@@ -54,6 +88,94 @@ test('phone starts in the lightweight roster without downloading the office', as
   await expect(page.getByRole('button', { name: 'Lijst' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: /Finn/ }).click()
   await expect(page.getByText('Op bezoek:', { exact: false })).toBeVisible()
+  const panel = page.getByRole('complementary', { name: 'Finn' })
+  const close = panel.getByRole('button', { name: 'Sluiten' })
+  const initial = await close.boundingBox()
+  await panel.getByText('Geplande taken').scrollIntoViewIfNeeded()
+  await expect(panel.getByText('Huidige taak')).not.toBeInViewport()
+  await expect(close).toBeInViewport({ ratio: 1 })
+  expect(await close.boundingBox()).toEqual(initial)
+  await close.click()
+  await expect(panel).toBeHidden()
   expect(downloads.some((url) => url.includes('/Office-'))).toBe(false)
-  expect(downloads.every((url) => new URL(url).hostname === '127.0.0.1')).toBe(true)
+  expect(downloads.every((url) => new URL(url).origin === cfg.PUBLIC_ORIGIN)).toBe(true)
+})
+
+test('filters the activity timeline and opens a read-only task from the board', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Takenbord' }).click()
+  await page.getByRole('button', { name: /Inlogflow testen/ }).click()
+  await expect(page.getByRole('complementary', { name: 'Noor' })).toContainText(
+    'database niet bereikbaar',
+  )
+  await page.getByRole('button', { name: 'Sluiten' }).click()
+  await page.getByRole('button', { name: 'Activiteit' }).click()
+  await page.getByLabel('Alle statussen').selectOption('error')
+  await expect(page.locator('.views button')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Planning' }).click()
+  await expect(page.locator('.views')).toContainText('Mislukt')
+})
+
+test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  })
+  await page.goto('/')
+  await page.getByLabel('Installatiesleutel').fill(cfg.SETUP_KEY)
+  await page.getByRole('button', { name: 'Verder' }).click()
+  await page.getByRole('button', { name: 'Passkey' }).click()
+  await expect(page.getByText('Nog geen agenten ontvangen')).toBeVisible()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('button', { name: 'Wachtwoord met MFA instellen' }).click()
+  await page.getByLabel('Gebruikersnaam').fill('owner')
+  await page.getByLabel('Wachtwoord', { exact: true }).fill(secret())
+  await page.getByRole('button', { name: 'Verder' }).click()
+  const token = await page.locator('code').innerText()
+  await page.getByLabel('Zescijferige code').fill(new TOTP({ secret: token }).generate())
+  await page.getByRole('button', { name: 'Bevestigen' }).click()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('button', { name: 'Wachtwoordlogin uitschakelen' }).click()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await expect(page.getByRole('button', { name: 'Wachtwoordlogin inschakelen' })).toBeVisible()
+  await page.getByRole('button', { name: 'Uitloggen' }).click()
+  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Wachtwoord met MFA' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Passkey' }).click()
+  await expect(page.getByText('Nog geen agenten ontvangen')).toBeVisible()
+  const envelope = { version: 1, mode: 'live', sourceId: 'office', observedAt: new Date().toISOString() }
+  const sent = await page.request.post('/api/v1/events', {
+    headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+    data: [
+      { ...envelope, eventId: 'h', sequence: 1, type: 'heartbeat', data: { observing: true } },
+      {
+        ...envelope,
+        eventId: 'a',
+        sequence: 2,
+        type: 'agent.snapshot',
+        agentId: 'dynamic',
+        data: {
+          name: '<b>New</b>',
+          state: { kind: 'working' },
+          sessions: [],
+          jobs: [],
+          visitors: [],
+        },
+      },
+    ],
+  })
+  expect(sent.status()).toBe(204)
+  await expect(page.locator('.list').getByText('<b>New</b>')).toBeVisible()
+  await expect(page.getByText('DEMO')).toHaveCount(0)
 })

@@ -2,8 +2,9 @@
 
 The executable contract is `eventSchema` in `src/events.ts`. A source sends one
 strict object per observation. Unknown keys fail validation, including in nested
-objects. This is an allowlist, **not** a free-text secret scrubber. No live data
-is accepted by this demo.
+objects. This is an allowlist, **not** a free-text secret scrubber. Collectors must
+remove sensitive content locally. The server accepts only `live` with its configured
+`SOURCE_ID`; the example below is a local simulator event.
 
 ```json
 {
@@ -29,13 +30,20 @@ IDs are opaque (1–96 characters). `sequence` is a nonnegative, increasing inte
 per source, retained on retries. `observedAt` is UTC observation time, never replay
 time. The projection ignores equal or older sequence numbers per agent, heartbeat
 and day stream. Each store holds one source and one mode (`demo` or `live`).
-Durable server deduplication by `(sourceId,eventId)` belongs to the next stage.
+POST an ordered JSON array to `/api/v1/events`. A 204 acknowledges the SQLite
+transaction, not individual items. Retry using identical sequence numbers and IDs.
+The server checks retained event IDs and persists sequence watermarks per stream.
+History retains 500 agent observations per source, plus the latest snapshot for
+each agent, the heartbeat, totals and up to 500 recent task snapshots. The
+authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
+`update` arrays; reconnects rebuild the projection from the retained snapshot.
 
 | Type | Data |
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
 | `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `lastError`. Omission clears a prior optional value. |
+| `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
 `files` or `github`), `handoff` (requires `target` agent ID), `waiting` (requires
