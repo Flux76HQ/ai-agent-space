@@ -11,6 +11,7 @@ import {
   Hand,
   History,
   List,
+  MessageCircleQuestion,
   Moon,
   Radio,
   Sun,
@@ -77,6 +78,39 @@ function Summary({ data }: { data: OfficeView }) {
   )
 }
 
+function NoticeList({
+  title,
+  items,
+  open,
+}: {
+  title: string
+  items: OfficeView['questions']
+  open: (id: string) => void
+}) {
+  if (!items.length) return null
+  return (
+    <div className="notice-list">
+      <h3>
+        {title}
+        <span className="count">{items.length}</span>
+      </h3>
+      {items.map(({ agent, since, label, stale, kind }) => (
+        <button key={agent.id} className="notice-link" onClick={() => open(agent.id)}>
+          <span className="row">
+            {kind === 'question' ? <MessageCircleQuestion size={16} /> : <History size={16} />}
+            <strong className="grow">{agent.name}</strong>
+            <small>
+              {stale && `${t.state.stale} · `}
+              {time(since)}
+            </small>
+          </span>
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function Details({ a, agents, close }: { a: Agent; agents: Agent[]; close: () => void }) {
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -104,6 +138,12 @@ function Details({ a, agents, close }: { a: Agent; agents: Agent[]; close: () =>
           {target && t.handoff(target.name)}
         </div>
         {state.kind === 'waiting' && <p className="notice">{state.request}</p>}
+        {a.notices?.map(({ kind, label, since }) => (
+          <div className="notice-link" key={kind}>
+            <strong>{label}</strong> · {time(since)}
+            <small>{kind === 'question' ? t.questionInfo : t.inputInfo}</small>
+          </div>
+        ))}
         {a.visitors.length > 0 && (
           <p>
             {t.visitors}: {a.visitors.map((v) => v.role).join(', ')}
@@ -304,6 +344,8 @@ function App({ session }: { session?: Session }) {
                 {t.clear}
               </p>
             )}
+            <NoticeList title={t.questions} items={data.questions} open={open} />
+            <NoticeList title={t.unconfirmed} items={data.unconfirmed} open={open} />
           </section>
           <section className="roster card">
             <h2>

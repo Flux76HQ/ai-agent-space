@@ -277,6 +277,33 @@ class Fixtures(unittest.TestCase):
             self.observe("end", NOW + 64, completed=False)[0][2]["state"]["kind"], "unknown"
         )
 
+    def test_possible_questions_survive_completion_but_not_a_new_turn_in_that_session(self):
+        self.office.scan(NOW)
+        self.observe("question", assistant_response="must stay private?")
+        completed = self.observe("end", NOW + 1, completed=True)[0][2]
+        self.assertEqual(completed["state"]["kind"], "idle")
+        self.assertNotIn("private", str(completed))
+        self.assertEqual(
+            completed["notices"],
+            [{"kind": "question", "since": iso(NOW), "label": "@space:discord-question"}],
+        )
+        self.assertEqual(self.office.day(NOW + 1)[2]["waiting"], 0)
+        other = self.observe("thinking", NOW + 2, session=opaque("other"), turn=opaque("new"))
+        self.assertEqual(other[0][2]["notices"], completed["notices"])
+        self.assertNotIn("notices", self.observe("thinking", NOW + 3, turn=opaque("next"))[0][2])
+        self.observe("question", NOW + 4)
+        self.assertNotIn("notices", self.office.snapshot(self.agent, NOW + 86405)[2])
+
+    def test_old_unresolved_prompt_is_only_a_reminder_until_resolution(self):
+        self.office.scan(NOW)
+        ref = opaque("pending")
+        self.observe("ask", id=ref, reason="clarify")
+        expired = self.office.snapshot(self.agent, NOW + 61)
+        self.assertEqual(expired[1], NOW)
+        self.assertNotEqual(expired[2]["state"]["kind"], "waiting")
+        self.assertEqual(expired[2]["notices"][0]["label"], "@space:clarify")
+        self.assertNotIn("notices", self.observe("answer", NOW + 62, id=ref)[0][2])
+
     def test_kanban_routes_only_human_waits_and_counts_distinct_terminal_failures(self):
         second = self.home / "profiles/reviewer"
         second.mkdir(parents=True)
@@ -296,7 +323,8 @@ class Fixtures(unittest.TestCase):
             db.executemany(
                 "INSERT INTO task_events(task_id,kind,created_at) VALUES(?,?,?)",
                 [
-                    ("one", "blocked", NOW),
+                    ("one", "blocked", NOW - 7200),
+                    ("one", "assigned", NOW - 5),
                     ("two", "dependency_wait", NOW),
                     ("old", "completed", NOW - 86400),
                     ("three", "completed", NOW),
@@ -311,23 +339,29 @@ class Fixtures(unittest.TestCase):
             day = snapshots[-1][2]
             self.assertEqual((day["done"], day["failed"], day["waiting"]), (1, 1, 1))
             self.assertEqual(self.office.snapshot(self.agent, NOW)[2]["state"]["kind"], "waiting")
+            self.office.scan(NOW + 90)
+            waiting = self.office.snapshot(self.agent, NOW + 91)
+            self.assertEqual(waiting[1], NOW + 90)
+            self.assertEqual(waiting[2]["state"]["since"], iso(NOW - 7200))
+            self.assertEqual(waiting[2]["state"]["kind"], "waiting")
             db.execute(
                 "UPDATE tasks SET assignee='reviewer',status='running',last_heartbeat_at=? WHERE id='one'",
-                (NOW + 1,),
+                (NOW + 91,),
             )
             db.execute(
-                "INSERT INTO task_events(task_id,kind,created_at) VALUES('one','assigned',?)", (NOW + 1,)
+                "INSERT INTO task_events(task_id,kind,created_at) VALUES('one','assigned',?)",
+                (NOW + 91,),
             )
             db.commit()
-            self.office.scan(NOW + 2)
-            self.assertEqual(self.office.snapshot(self.agent, NOW + 2)[2]["state"]["kind"], "handoff")
+            self.office.scan(NOW + 92)
+            self.assertEqual(self.office.snapshot(self.agent, NOW + 92)[2]["state"]["kind"], "handoff")
             self.assertEqual(
-                self.office.snapshot(opaque("reviewer"), NOW + 2)[2]["task"], "Review report"
+                self.office.snapshot(opaque("reviewer"), NOW + 92)[2]["task"], "Review report"
             )
-            after = self.office.scan(NOW + 65)
+            after = self.office.scan(NOW + 155)
             self.assertEqual(after[-1][2]["done"], 0)
             self.assertIsNone(after[-1][2]["running"])
-            self.assertEqual(self.office.snapshot(opaque("reviewer"), NOW + 65)[1], NOW + 1)
+            self.assertEqual(self.office.snapshot(opaque("reviewer"), NOW + 155)[1], NOW + 91)
 
     def test_outbox_survives_restart_and_preserves_retries_and_sequence(self):
         outbox = self.outbox()
@@ -364,7 +398,11 @@ class Fixtures(unittest.TestCase):
             self.skipTest("Node is not installed")
         self.group_chat()
         q = self.outbox()
-        q.enqueue(self.office.scan(NOW) + self.observe("ask", id=opaque("ask"), reason="sudo"))
+        q.enqueue(
+            self.office.scan(NOW)
+            + self.observe("question")
+            + self.observe("ask", id=opaque("ask"), reason="sudo")
+        )
         payload = json.loads(q.batch()[1]) + json.loads(q.heartbeat(True))
         self.assertTrue(any(e["data"].get("state", {}).get("kind") == "meeting" for e in payload))
         subprocess.run(
@@ -408,7 +446,7 @@ class Fixtures(unittest.TestCase):
             ),
             tool=SimpleNamespace(started="on_tool_start", finished="post_tool_call"),
             subagent=SimpleNamespace(started="subagent_start", stopped="subagent_stop"),
-            turn=SimpleNamespace(end="on_session_end"),
+            turn=SimpleNamespace(end="on_session_end", reply_ready="post_llm_call"),
         )
         with (
             patch.dict(sys.modules, {"hermes_sdk": sdk}),
@@ -440,6 +478,18 @@ class Fixtures(unittest.TestCase):
             self.assertNotIn(b"private", body)
             self.assertEqual(json.loads(body)["profile"], self.agent)
             self.assertEqual(json.loads(body)["tool"], "terminal")
+            reply = events["post_llm_call"]
+            event.platform = "discord"
+            event.assistant_response = "Private question?   \n"
+            self.assertIsNone(reply(ctx, event))
+            hint = sock.recv(2048)
+            self.assertNotIn(b"private", hint.lower())
+            self.assertEqual(json.loads(hint)["kind"], "question")
+            event.platform = "cli"
+            reply(ctx, event)
+            event.platform = "discord"
+            event.assistant_response = "Question? Already answered."
+            reply(ctx, event)
             room_event = SimpleNamespace(
                 room_id="private-room",
                 member_id="private-member",

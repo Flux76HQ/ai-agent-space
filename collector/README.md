@@ -124,6 +124,36 @@ change, and check a clarification if one occurs naturally. No messages, voice
 recordings, transcripts or tool arguments are required by this integration.
 Do not assume that every client, provider or voice path emits the same hooks.
 
+## Requests and Discord questions
+
+**Upgrade the app to 0.0.10 or newer before the collector.** Earlier servers
+reject the optional `notices` field with HTTP 400. The new server accepts
+older collectors, but they cannot send possible questions. Follow the
+[update steps](#update-rotate-stop-or-remove) including `refresh-plugins`.
+
+- **Jij bent nodig** counts agents with confirmed requests. An assigned
+  `blocked` card with `block_kind=needs_input` remains visible while the
+  collector can verify it on the board. The most recent block timestamp
+  determines its age, or the first observation if no event time is available.
+  Ordinary dependencies, reviews and generic blocks do not imply a human wait.
+- **Niet meer bevestigd** shows a previously reported blocking prompt after
+  60 seconds without a resolution. It no longer counts or raises a hand.
+  A matching `input.resolved` clears it, including timeouts and withdrawals.
+- **Mogelijke vragen** shows an advisory when a Discord assistant reply
+  ends in `?` after trimming trailing whitespace. The read-only `turn.reply_ready`
+  observer examines the suffix locally; no reply, prompt or history is forwarded
+  or logged. This is not delivery confirmation. A new model request for a
+  different turn of that same session clears its hint, not proof of an answer.
+  Only the newest hint and the oldest unresolved input per profile are surfaced.
+  Notices are in memory, bounded to 24 hours and reset on collector restart.
+
+To test, ask the agent to finish an ordinary Discord reply with a question
+mark. Check for a separate hint, then start another turn in the same session.
+For an actual blocking question ask the agent to use the
+[Discord `clarify` tool](https://hermesagent.com/docs/user-guide/messaging/discord#interactive-prompts-clarify).
+Check that it counts while fresh and clears on resolution. Reply in Discord,
+never in the read-only office.
+
 ## Live meetings
 
 Use **New Group Chat** in Hermes Desktop or the Hermes Webapp, connected to
@@ -219,7 +249,7 @@ It is only available to the same Unix user. There is no listener on the LAN.
 | [Human input and subagents](https://hermesagent.com/docs/user-guide/features/hooks) | `input.requested`/`resolved` pair by request ID. Approval and sudo rank ahead of clarification; this is a display rule, not a Hermes urgency field. `subagent.started`/`stopped` pair by child session where available. Waits and visitors expire without evidence. |
 | [Session storage](https://hermesagent.com/docs/developer-guide/session-storage) | Up to eight recent sessions by `started_at`. Model and nonzero input + output token counts are from the newest session, not daily totals or subscription costs. No message table. |
 | [Cron](https://hermesagent.com/docs/developer-guide/cron-internals) | Up to twelve enabled jobs with a dated `next_run_at`. `ok` is confirmed success, `error`, `blocked_config` and `delivery_failed` indicate problems; pending delivery is unknown. |
-| [Kanban](https://hermesagent.com/docs/user-guide/features/kanban) and [1.1.1 schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py) | Up to 500 cards, with running and blocked cards first. Recent `assigned` plus a confirmed change between known owners shows a handoff. Only `needs_input` with a recent block is a human request. Distinct `completed` and `gave_up` events count since Amsterdam midnight. Running requires a fresh start/worker heartbeat; ambiguous totals are unknown. A card is not a Discord prompt. |
+| [Kanban](https://hermesagent.com/docs/user-guide/features/kanban) and [1.1.1 schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py) | Up to 500 cards, with running and blocked cards first. Recent `assigned` plus a confirmed change between known owners shows a handoff. A current `blocked` row with `needs_input` confirms a human request regardless of when it started. Distinct `completed` and `gave_up` events count since Amsterdam midnight. Running requires a fresh start/worker heartbeat; ambiguous totals are unknown. A card is not a Discord prompt. |
 
 An inactive profile, a silent gateway or a missed notification is **not** an
 offline signal. The collector never synthesizes `offline`. Re-reading files

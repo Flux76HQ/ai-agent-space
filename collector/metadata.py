@@ -191,7 +191,11 @@ def board(path, now):
     midnight = int(today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     with reader(path) as db:
         rows = db.execute("""
-            SELECT id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at
+            SELECT id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at,
+                   CASE WHEN status='blocked' AND block_kind='needs_input' THEN (
+                       SELECT created_at FROM task_events
+                       WHERE task_id=tasks.id AND kind='blocked' ORDER BY id DESC LIMIT 1
+                   ) END AS blocked_at
             FROM tasks WHERE status != 'archived'
             ORDER BY status IN ('running','blocked') DESC, status!='done' DESC, created_at DESC LIMIT 500
         """).fetchall()
@@ -234,5 +238,5 @@ def board(path, now):
             card["assignee"] = opaque(row["assignee"])
         signal = signals.get(row["id"])
         seen = row["last_heartbeat_at"] or row["started_at"]
-        cards.append((card, seen, row["block_kind"], signal))
+        cards.append((card, seen, row["block_kind"], signal, row["blocked_at"]))
     return cards, dict(totals), archived

@@ -137,6 +137,10 @@ break after 15 seconds and the return to desks after 30 seconds. The office
 reserves individual seats and expands the shared area for larger teams.
 For live meetings, use a [gateway-hosted Hermes Group Chat](collector/README.md#live-meetings)
 with the updated collector and observer. Ordinary task delegation is not a meeting.
+**Vragen en verzoeken** demonstrates the difference between confirmed requests,
+possible Discord questions and unconfirmed older prompts. Only confirmed waits
+count towards **Jij bent nodig** or raise a hand. Upgrade the server before
+the [0.0.10 collector and observer](collector/README.md#requests-and-discord-questions).
 In the working day, tools change every 15 seconds, a visitor
 leaves after 40 seconds and the one-minute cycle repeats. The samples are invented
 test fixtures. Names, requests and summaries are not real user data.

@@ -1,5 +1,5 @@
 name: ai-agent-space
-version: 0.0.9
+version: 0.0.10
 description: Forward metadata-only observations to the local AI Agent Space collector.
 provides_hooks:
   - api_request_error
@@ -9,6 +9,7 @@ provides_hooks:
   - on_session_end
   - on_tool_start
   - post_api_request
+  - post_llm_call
   - post_tool_call
   - pre_api_request
   - subagent_start

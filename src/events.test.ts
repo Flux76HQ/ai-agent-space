@@ -97,4 +97,45 @@ describe('office state', () => {
     expect(day(late + 5000)).toBe('2026-06-11')
     expect(view(simulator(late, 'live')(late), late + 5000).totals).toBeUndefined()
   })
+
+  it('keeps possible questions and expired prompts separate from confirmed requests', () => {
+    const store = simulator(now, 'live')(now)
+    const since = new Date(now).toISOString()
+    const signal = {
+      ...example,
+      sourceId: 'studio',
+      sequence: 90,
+      data: {
+        ...example.data,
+        state: { kind: 'waiting', request: 'Check', urgency: 2, since },
+        notices: [
+          { kind: 'input', label: 'Check', since },
+          { kind: 'question', label: 'Discord', since },
+        ],
+      },
+    }
+    const open = ingest(store, signal)
+    const current = view(open, now)
+    expect(current.questions).toHaveLength(1)
+    expect(current.unconfirmed).toHaveLength(0)
+    expect(current.needs).toHaveLength(2)
+    const later = ingest(open, {
+      type: 'heartbeat',
+      sourceId: 'studio',
+      mode: 'demo',
+      version: 1,
+      sequence: 91,
+      eventId: 'beat',
+      observedAt: new Date(now + 61000).toISOString(),
+      data: { observing: true },
+    })
+    const stale = view(later, now + 61000)
+    expect(stale.needs).toHaveLength(0)
+    expect(stale.unconfirmed).toHaveLength(1)
+    expect(stale.questions[0].stale).toBe(true)
+    expect(view(later, now + 125000).questions).toHaveLength(0)
+    const answered = ingest(later, { ...signal, sequence: 92, eventId: 'updated', data: example.data })
+    expect(view(answered, now + 61000).unconfirmed).toHaveLength(0)
+    expect(view(answered, now + 61000).questions).toHaveLength(0)
+  })
 })
