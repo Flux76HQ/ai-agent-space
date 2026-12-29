@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container and collector beta 0.0.5, 2026-12-29. The first deployment uses a single Node
+Container and collector beta 0.0.6, 2026-12-29. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -140,7 +140,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 104 | Infrastructure as Code | applies | docker-compose.yml and .env.example. | application |
 | 105 | Terraform | n/a | No cloud resources. | |
 | 106 | Helm charts | n/a | No Kubernetes. | |
-| 107 | Build caching | applies | checks.yml caches npm downloads. | application |
+| 107 | Build caching | applies | checks.yml caches npm downloads. Dockerfile shares one locked BuildKit npm cache across dependency stages. | application |
 | 108 | Dependency hell | applies | npm ci uses package-lock.json. | application |
 | 109 | Production incidents | not-now | No production until authenticated release. | |
 | 110 | On-call | not-now | Review with operator at deployment. | |

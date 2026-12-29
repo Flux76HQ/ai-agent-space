@@ -1,11 +1,13 @@
 ARG NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS base
 WORKDIR /app
+ENV npm_config_maxsockets=4 npm_config_prefer_offline=true
 COPY package.json package-lock.json ./
 COPY scripts/hooks.mjs scripts/hooks.mjs
 
 FROM base AS build
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,id=ai-agent-space-npm,target=/root/.npm,sharing=locked \
+    npm ci --no-audit --no-fund
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src src
 COPY public public
@@ -14,7 +16,8 @@ RUN npm run build
 
 FROM base AS production
 ARG TARGETARCH
-RUN case "$TARGETARCH" in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; *) exit 1 ;; esac \
+RUN --mount=type=cache,id=ai-agent-space-npm,target=/root/.npm,sharing=locked \
+    case "$TARGETARCH" in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; *) exit 1 ;; esac \
     && npm ci --omit=dev --no-audit --no-fund --cpu="$cpu" --os=linux --libc=glibc \
     && test -d "node_modules/@node-rs/argon2-linux-$cpu-gnu"
 
