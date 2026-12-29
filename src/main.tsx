@@ -26,43 +26,11 @@ import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
 import { describe, hour, t, time } from './nl'
-import { look } from './people'
+import { Portrait } from './Portrait'
 import { scenarios, type Scenario } from './simulator'
 import './style.css'
 
 const Office = lazy(() => import('./office/Office'))
-
-function Portrait({ id }: { id: string }) {
-  const { hair, skin, shirt, style } = look(id)
-  return (
-    <svg className="portrait" viewBox="0 0 44 44" aria-hidden="true">
-      <circle cx="22" cy="22" r="22" fill={shirt} opacity=".21" />
-      {style % 2 === 1 && <rect x="7" width="30" y="8" height="29" rx="12" fill={hair} />}
-      <ellipse cx="22" cy="44" rx="17" ry="12" fill={shirt} />
-      <rect x="10" y="10" width="24" height="25" rx="11" fill={skin} />
-      <path d="M9 23 Q4 5 21 5 Q37 4 35 23 L30 17 Q26 18 18 14 L12 20Z" fill={hair} />
-      {(style === 1 || style === 5) && <circle cx="28" cy="7" r="6" fill={hair} />}
-      {style === 6 && <path fill={shirt} d="M8 15Q8 2 22 2T36 15Z M9 14H38V17H9Z" />}
-      {(style === 2 || style === 4) && (
-        <path
-          d="M8 22V18a14 14 0 0 1 28 0v4M8 19v8m28-8v8"
-          stroke="var(--cp-text)"
-          strokeWidth="3"
-          fill="none"
-        />
-      )}
-      {[17, 27].map((x) => (
-        <g key={x}>
-          <ellipse cx={x} cy="23" rx="1.6" ry="2.1" fill={hair} />
-          {style % 3 === 0 && (
-            <circle cx={x} cy="23" r="4.6" stroke={hair} fill="none" strokeWidth="1.6" />
-          )}
-        </g>
-      ))}
-      <path d="M20 29q2 2 4 0" fill="none" stroke={hair} strokeLinecap="round" />
-    </svg>
-  )
-}
 
 function Summary({ data }: { data: OfficeView }) {
   const s = data.totals

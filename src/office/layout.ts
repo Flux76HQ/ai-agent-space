@@ -7,7 +7,7 @@ const spacing = 4.25
 const sharedDepth = 6.9
 
 export type Point = { x: number; z: number }
-export type Place = { path: Point[]; yaw: number; seated: boolean }
+export type Place = { path: Point[]; yaw: number; seated: boolean; lounge?: 'sofa' | 'stool' }
 export const stationary = new Set(['error', 'unknown', 'stale'])
 
 const rowZ = (row: number) => row * spacing - 3.65
@@ -75,6 +75,7 @@ export function loungePlace(room: Layout, slot: number): Place {
     ],
     yaw: stool ? Math.PI + offset * 0.68 : -offset * 0.16,
     seated: true,
+    lounge: stool ? 'stool' : 'sofa',
   }
 }
 
