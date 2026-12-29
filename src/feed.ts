@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react'
+import { ingest, view, type Space } from './events'
+import { simulator, type Scenario } from './simulator'
+
+export function useFeed(demo: boolean, scenario: Scenario) {
+  const [now, setTime] = useState(Date.now)
+  const [store, set] = useState<Space>(() =>
+    demo ? simulator(now, scenario)(now) : { agents: new Map() },
+  )
+  const [disconnected, mark] = useState(false)
+  useEffect(() => {
+    if (demo) {
+      const run = simulator(Date.now(), scenario)
+      const refresh = () => {
+        const ms = Date.now()
+        set(run(ms))
+        setTime(ms)
+      }
+      refresh()
+      const timer = setInterval(refresh, 5000)
+      return () => clearInterval(timer)
+    }
+    const events = new EventSource('/api/v1/live')
+    const update = (e: MessageEvent<string>) => {
+      const batch: unknown = JSON.parse(e.data)
+      if (!Array.isArray(batch)) throw Error('Invalid event batch')
+      set((old) => batch.reduce<Space>(ingest, e.type === 'snapshot' ? { agents: new Map() } : old))
+      setTime(Date.now())
+      mark(false)
+    }
+    events.addEventListener('snapshot', update)
+    events.addEventListener('update', update)
+    events.onerror = () => {
+      mark(true)
+      if (events.readyState === EventSource.CLOSED) location.reload()
+    }
+    const refresh = () => setTime(Date.now())
+    const timer = setInterval(refresh, 1000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      events.close()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [demo, scenario])
+  return { data: view(store, now), now, disconnected }
+}

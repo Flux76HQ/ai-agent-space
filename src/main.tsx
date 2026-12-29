@@ -16,13 +16,17 @@ import {
   Sun,
   Unplug,
   Users,
+  Settings,
   X,
 } from 'lucide-react'
-import { view, type Agent, type OfficeView } from './events'
+import type { Agent, OfficeView } from './events'
+import { Access, Account, type Session } from './Account'
+import { useFeed } from './feed'
+import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
 import { describe, hour, t, time } from './nl'
 import { look } from './people'
-import { scenarios, simulator, type Scenario } from './simulator'
+import { scenarios, type Scenario } from './simulator'
 import './style.css'
 
 const Office = lazy(() => import('./office/Office'))
@@ -184,30 +188,22 @@ function useMedia(query: string) {
   return on
 }
 
-function App() {
+function App({ session }: { session?: Session }) {
   const [scenario, setScenario] = useState<Scenario>('live')
-  const [now, setNow] = useState(Date.now)
-  const [space, setSpace] = useState(() => simulator(now, scenario)(now))
+  const demo = session ? !!session.demo : import.meta.env.DEV
+  const { data, now, disconnected } = useFeed(demo, scenario)
+  const settings = useRef<HTMLDialogElement>(null)
   const [focus, select] = useState<string>()
   const lastFocus = useRef<HTMLElement | null>(null)
-  const [list, setList] = useState(() => matchMedia('(max-width: 720px)').matches)
+  const [page, go] = useState<Page>(() => (matchMedia('(max-width: 720px)').matches ? 'list' : 'office'))
   const [failed, setFailed] = useState(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
-  const data = view(space, now)
   const selected = data.agents.find((a) => a.id === focus)
-  const flat = list || failed
-  useEffect(() => {
-    const start = Date.now()
-    const simulate = simulator(start, scenario)
-    const refresh = () => {
-      const ms = Date.now()
-      setSpace(simulate(ms))
-      setNow(ms)
-    }
-    refresh()
-    const timer = setInterval(refresh, 5000)
-    return () => clearInterval(timer)
-  }, [scenario])
+  const flat = page !== 'office' || failed
+  function navigate(next: Page) {
+    select(undefined)
+    go(next)
+  }
   function open(id: string) {
     if (document.activeElement instanceof HTMLElement) lastFocus.current = document.activeElement
     select(id)
@@ -221,7 +217,7 @@ function App() {
     <main
       className={flat ? 'flat' : ''}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && selected) close()
+        if (e.key === 'Escape' && selected && !settings.current?.open) close()
       }}
     >
       <header>
@@ -230,24 +226,54 @@ function App() {
             <Boxes size={25} />
           </span>
           <h1>{t.title}</h1>
-          <span className="demo">{t.demo}</span>
+          {demo && <span className="demo">{t.demo}</span>}
+          {session?.beta && <span className="demo">{t.beta}</span>}
         </div>
         <div className="toggle">
-          <button aria-pressed={!flat} disabled={failed} onClick={() => setList(false)}>
+          <button aria-pressed={!flat} disabled={failed} onClick={() => navigate('office')}>
             <Box />
             {t.office}
           </button>
-          <button aria-pressed={flat} onClick={() => setList(true)}>
+          <button
+            aria-pressed={page === 'list' || (page === 'office' && failed)}
+            onClick={() => navigate('list')}
+          >
             <List />
             {t.list}
           </button>
+          {pages.slice(2).map((p) => (
+            <button key={p} aria-pressed={page === p} onClick={() => navigate(p)}>
+              {t[p]}
+            </button>
+          ))}
         </div>
-        <div className="clock">
-          <DayIcon size={20} />
-          <span>{t.city}</span>
-          <b>{time(now)}</b>
+        <div className="actions row">
+          <div className="clock">
+            <DayIcon size={20} />
+            <span>{t.city}</span>
+            <b>{time(now)}</b>
+          </div>
+          {session && (
+            <button
+              className="icon"
+              aria-label={t.account}
+              onClick={() => settings.current?.showModal()}
+            >
+              <Settings />
+            </button>
+          )}
         </div>
       </header>
+      {session && (
+        <dialog className="settings" ref={settings}>
+          <Account session={session} close={() => settings.current?.close()} />
+        </dialog>
+      )}
+      {disconnected && (
+        <p className="notice" role="alert">
+          {t.transport}
+        </p>
+      )}
       <div className="workspace">
         <aside className="rail">
           <section className="attention card" aria-live="polite">
@@ -304,28 +330,34 @@ function App() {
               ))}
             </div>
           </section>
-          <label className="scenario">
-            <Clock3 size={15} />
-            {t.scenario}
-            <select
-              value={scenario}
-              onChange={(e) => {
-                const option = scenarios.find((s) => s === e.target.value)
-                if (option) {
-                  select(undefined)
-                  setScenario(option)
-                }
-              }}
-            >
-              {scenarios.map((s) => (
-                <option key={s} value={s}>
-                  {t[s]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {demo && (
+            <label className="scenario">
+              <Clock3 size={15} />
+              {t.scenario}
+              <select
+                value={scenario}
+                onChange={(e) => {
+                  const option = scenarios.find((s) => s === e.target.value)
+                  if (option) {
+                    select(undefined)
+                    setScenario(option)
+                  }
+                }}
+              >
+                {scenarios.map((s) => (
+                  <option key={s} value={s}>
+                    {t[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </aside>
-        {flat ? (
+        {page !== 'office' && page !== 'list' ? (
+          <Views key={page} page={page} data={data} open={open} />
+        ) : !data.agents.length ? (
+          <p className="loading">{t.empty}</p>
+        ) : flat ? (
           <section className="list">
             {failed && <p role="status">{t.no3d}</p>}
             <Summary data={data} />
@@ -361,10 +393,12 @@ function App() {
             />
           </Suspense>
         )}
-        {selected && <Details a={selected} agents={data.agents} close={close} />}
+        {selected && <Details key={selected.id} a={selected} agents={data.agents} close={close} />}
       </div>
     </main>
   )
 }
 document.title = t.title
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  import.meta.env.DEV ? <App /> : <Access>{(session) => <App session={session} />}</Access>,
+)

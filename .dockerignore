@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!scripts/hooks.mjs
+!index.html
+!src
+!src/**
+!public
+!public/**
+!server
+!server/**
+!vite.config.ts
+!tsconfig.json
+!VERSION
+**/*.test.ts

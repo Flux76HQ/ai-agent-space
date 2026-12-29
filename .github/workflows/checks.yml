@@ -1,4 +1,4 @@
-name: Demo checks
+name: Application checks
 on:
   pull_request:
     branches: [beta, main]
@@ -14,7 +14,7 @@ jobs:
       - if: github.base_ref == 'main' && (github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository)
         run: echo "::error::Target beta instead. Only this repository's beta branch can be promoted to main." && exit 1
       - run: echo "Valid integration target."
-  demo:
+  application:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     steps:
@@ -35,3 +35,10 @@ jobs:
       - run: npm test
       - run: npx playwright install --only-shell chromium
       - run: npm run test:browser
+      - name: Build image and verify data survives container replacement
+        run: |
+          image="ai-agent-space:ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --tag "$image" .
+          trap 'docker image rm "$image"' EXIT
+          node scripts/check-container.mjs "$image"
+          docker buildx build --platform linux/arm64 --output type=cacheonly .

@@ -1,9 +1,114 @@
 # AI Agent Space
 
-**Local visual review only.** This is a read-only simulator, not an authenticated service.
-It never connects to a VM. Do not publish `dist/` or expose the preview through a proxy.
+Read-only agent monitor. One Node 24 container serves React, authentication,
+an authenticated event stream and a local SQLite store. The optional simulator
+is separate from live ingestion. The VM collector is a later deliverable.
 
-## Run and stop
+## Unraid and Dockhand
+
+1. Create a dedicated folder on the Unraid pool or array, for example
+   `/mnt/user/appdata/ai-agent-space-beta`. Give the container UID/GID write
+   access (default `99:100`). Do not use `./data`, `/appdata`, `/tmp` or `/data`
+   as a host location. Avoid network filesystems. The directory must already exist.
+2. In Dockhand create a stack with [docker-compose.yml](docker-compose.yml)
+   and copy [.env.example](.env.example) into its environment editor. Use
+   `DATA_PATH=/mnt/user/appdata/ai-agent-space-beta` for this example. This is
+   the **Docker host** path, not a path inside Dockhand. The only bind mount
+   maps that folder to `/data`; SQLite stores `space.sqlite` and journal files
+   there. Container replacement does not delete them. No named volumes.
+3. Select `AI_AGENT_SPACE_TAG=beta` after the first beta image is published.
+   Use a different folder for stable. Configure a GHCR registry credential
+   with package read access in Dockhand if the package is private. Never put
+   registry credentials into the Compose file.
+4. Set `PUBLIC_ORIGIN` to the exact browser origin, e.g. `https://agents.example.org`
+   without a trailing slash. Set `WEB_PORT` to a free host port. Generate three
+   independent values with `openssl rand -hex 32` for `APP_KEY`, `SETUP_KEY`
+   and `COLLECTOR_TOKEN`. Keep them out of git. Back up `APP_KEY` separately:
+   changing it breaks access to existing encrypted TOTP factors.
+5. Choose `OFFICE_MODE=demo` for a logged-in visual trial, or `live` to start
+   with an empty office until a collector connects. `SOURCE_ID` identifies the
+   only permitted source. Demo mode refuses nonempty ingestion batches.
+6. Deploy in Dockhand, configure the proxy below and open the public origin.
+   Enter `SETUP_KEY` once and finish one sign-in method. Clear `SETUP_KEY`
+   in Dockhand and redeploy. Add an independent recovery method under Account.
+
+For a local Docker build before publication, run `docker build -t
+ghcr.io/flux76hq/ai-agent-space:local .` and use `AI_AGENT_SPACE_TAG=local`
+with `docker compose up -d --pull never`. Use `docker compose down` to stop.
+On the Docker host `curl -i http://127.0.0.1:3080/healthz` returns 204 with no
+application data (substitute the configured port). Only the login shell,
+public assets, authentication handshake and this health probe are public.
+`/api/version` and the live feed require an owner session.
+
+### Nginx Proxy Manager and isolated network
+
+| Source | Destination | TCP | Purpose |
+|---|---|---|---|
+| Hermes VM | Proxy only | 443 outbound | Verified HTTPS event delivery; no inbound VM rule |
+| Browser | Proxy | 443 | HTTPS and SSE |
+| Proxy | Unraid | `WEB_PORT` | HTTP on an isolated trusted link; restrict access to the proxy |
+| Browser and app | Authentik | 443 outbound | OIDC, when enabled |
+
+Set a valid certificate, force HTTPS, preserve `Host` and `Authorization`,
+and disable caching. The app handles login. If forward auth is also configured,
+exclude **only exact POST `/api/v1/events`** from browser auth. This endpoint
+always requires `Authorization: Bearer <COLLECTOR_TOKEN>`, even with a valid
+session. Keep tokens and callback query strings out of proxy logs. For the
+authenticated `/api/v1/live` location use HTTP/1.1, `proxy_buffering off;`,
+`proxy_cache off;`, `gzip off;` and `proxy_read_timeout 90s;`. The stream
+sends keepalives every 15 seconds. No WebSocket upgrade or shared network,
+filesystem or database with the VM is needed.
+
+Before installing the collector, set `SPACE_URL` on the VM to the HTTPS origin.
+An anonymous probe should return **401**, not a redirect or success:
+
+```sh
+curl --proto '=https' --connect-timeout 5 --max-time 10 -sS -o /dev/null \
+  -w 'HTTP %{http_code}\n' -H 'Content-Type: application/json' -d '[]' \
+  "${SPACE_URL%/}/api/v1/events"
+```
+
+An authenticated empty batch returns 204 without writing. Accept up to 100
+events / 524,288 bytes per POST. To rotate, replace the collector token in
+Dockhand, recreate the container and update the collector; the old token
+stops working. The server never calls Hermes.
+
+### Access policy
+
+One owner, no registration, invitations, agent controls or email matching.
+All three methods share an eight-hour opaque in-memory session. Restarts require
+sign-in. Enrollment and credential changes require a five-minute setup grant
+or recent authentication. Password sign-in always requires a second factor.
+The server uses Argon2, encrypted TOTP and one-time confirmation; no recovery
+codes. The owner can disable password login only with a registered passkey or
+linked configured OIDC identity. Test that alternative first.
+
+For Authentik, set `OIDC_ISSUER` to the exact discovery issuer (including its
+trailing slash if present), `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` together.
+Use a confidential client with code flow, PKCE, a signing key and exact redirect
+`<PUBLIC_ORIGIN>/auth/callback`. The validated issuer and subject, not email,
+identify the owner. Only the initial setup grant or recently signed-in owner
+can link an identity. Configure provider MFA in Authentik. Empty all three
+settings to disable OIDC; changes take effect on container replacement.
+
+### Upgrade, backup, migration and recovery
+
+Stop the stack and back up the complete `DATA_PATH` folder and the protected
+Dockhand settings separately before an update. Pull and recreate with the same
+path, check `/healthz`, then sign in. For restoration stop the stack, restore
+the folder with its original permissions, restore the matching `APP_KEY` and
+image tag and start it again. To move data, stop first, copy the entire folder
+to a new empty persistent directory, compare the copies, change `DATA_PATH`,
+then deploy. Keep the original until verified. Changing the variable alone
+does **not** move data. The first demo had no database to migrate.
+
+If all login methods are lost, a trusted host operator can stop the stack,
+back it up, set a new `SETUP_KEY` in its environment, and run
+`docker compose run --rm --no-deps space node server/recover.ts --reset-owner`
+from the same stack with the same settings. This deletes the owner credentials,
+not events. Start the stack, enroll again and remove the setup key.
+
+## Local design preview
 
 Use Node.js 24 LTS and npm. From the checkout:
 
@@ -12,9 +117,9 @@ npm ci
 npm run dev
 ```
 
-Open the loopback address Vite prints. Stop with Ctrl+C. A successful `GET /` and the
-visible **DEMO** badge are the preview smoke check. There is no service health endpoint,
-database, backup, restore or deployment yet. Refreshing resets the in-memory simulation.
+Open the loopback address Vite prints. Stop with Ctrl+C. Vite development mode
+only runs the simulator, without login or real data. Never publish the dev server.
+Refreshing resets the in-memory simulation.
 To update, switch to the reviewed revision, repeat `npm ci` and restart.
 
 Select a name, desk, character or request to focus it. Use Tab and Enter to reach the
@@ -36,10 +141,10 @@ keeps bounded history and derives fresh state. The React roster, inspector and l
 Three.js scene read only this projection. Dutch copy and sample text live in `src/nl.ts`.
 There are no remote assets, analytics or browser storage. See [credits](CREDITS.md).
 
-The intended next boundary is an authenticated application with its own SQLite store
-and server-sent events. A later, isolated collector initiates HTTPS **outbound** to the
-reverse proxy; neither the app nor the browser will read VM files or dial the VM.
-Those parts, including collector-side redaction, are **not** in this preview.
+In production `server/app.ts` receives the same schema, `server/store.ts` writes
+it to SQLite and `src/feed.ts` consumes the authenticated stream. History and
+current observations are distinct. Only send pre-sanitised summaries; the future
+collector is responsible for removing secrets before transmission.
 
 ## Checks and release boundaries
 
@@ -50,17 +155,19 @@ npx playwright install --only-shell chromium
 npm run test:browser
 ```
 
-Browser tests serve the compiled build on loopback. Both CI jobs require Flux76HQ
+Browser tests serve the compiled build through a temporary Node server. CI jobs require Flux76HQ
 `self-hosted`, `linux`, `x64` runners with access to this repository. The demo
 job runs only for same-repository branches. Provision the Chromium system libraries
 once on the host following the [runner guide](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/infrastructure/github-runners.md);
-CI installs only the matching headless browser, without `sudo`.
+CI installs only the matching headless browser, without `sudo`. CI also builds the
+image and runs `node scripts/check-container.mjs <image>` with a private test bind.
 `npm ci` configures `.githooks` for this worktree unless another hooks path exists.
 All paths except Markdown and text docs are protected. Stage changes, run `npm run bump`,
 then `git add VERSION` before committing. The helper raises the patch once against `HEAD`;
 CI compares to the PR base. Target `beta`; only the owner promotes `beta` to `main` via PR.
 The owner configures the default branch and required protection checks in GitHub.
-No images are published at this stage. Future `beta` builds track integration; `latest`
-and `stable` are reserved for tagged `vX.Y.Z` releases on `main`.
+Pushes to `beta` publish GHCR `beta` and `beta-<sha>` for amd64 and arm64. A
+`vX.Y.Z` tag matching `VERSION` on the stable branch publishes `X.Y.Z`, `latest`
+and `stable`. PR builds do not push an image.
 
 See [engineering scope and measurements](app-engineering-conformance.md).

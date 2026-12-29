@@ -41,6 +41,17 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('agent.snapshot'), agentId: id, data: profile }),
   z.strictObject({
     ...envelope,
+    type: z.literal('task.snapshot'),
+    data: z.strictObject({
+      id,
+      title: text,
+      assignee: id.optional(),
+      priority: z.int(),
+      status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
+    }),
+  }),
+  z.strictObject({
+    ...envelope,
     type: z.literal('day.snapshot'),
     data: z.strictObject({
       day: z.iso.date(),
@@ -66,10 +77,12 @@ export type Agent = Omit<Profile, 'state'> & {
   activity: { state: State; at: string }[]
 }
 type Observation = { at: string; sequence: number }
-interface Space {
+export type Task = Extract<SpaceEvent, { type: 'task.snapshot' }>['data'] & Observation
+export interface Space {
   sourceId?: string
   mode?: SpaceEvent['mode']
   agents: Map<string, { agent: Agent; sequence: number }>
+  tasks?: Map<string, Task>
   heartbeat?: Observation & { observing: boolean }
   totals?: Observation & Extract<SpaceEvent, { type: 'day.snapshot' }>['data']
 }
@@ -81,6 +94,14 @@ export function ingest(space: Space, input: unknown): Space {
   }
   const next = { ...space, sourceId: e.sourceId, mode: e.mode }
   const stamp = { at: e.observedAt, sequence: e.sequence }
+  if (e.type === 'task.snapshot') {
+    const tasks = new Map(space.tasks)
+    if ((tasks.get(e.data.id)?.sequence ?? -1) >= e.sequence) return space
+    tasks.delete(e.data.id)
+    tasks.set(e.data.id, { ...e.data, ...stamp })
+    if (tasks.size > 500) tasks.delete(tasks.keys().next().value!)
+    return { ...next, tasks }
+  }
   if (e.type === 'heartbeat' || e.type === 'day.snapshot') {
     const key = e.type === 'heartbeat' ? 'heartbeat' : 'totals'
     const previous = space[key]
@@ -123,6 +144,12 @@ export function view(space: Space, now: number) {
   return {
     agents,
     needs,
+    tasks: Array.from(space.tasks?.values() ?? [], (task) => ({
+      ...task,
+      stale: !observing || !fresh(task.at),
+    }))
+      .filter((task) => task.status !== 'archived')
+      .sort((a, b) => b.priority - a.priority),
     mode: space.mode,
     connection: !connected ? 'lost' : observing ? 'ok' : 'blind',
     totals: observing && totals && fresh(totals.at) && totals.day === day(now) ? totals : undefined,

@@ -1,0 +1,29 @@
+services:
+  space:
+    image: ghcr.io/flux76hq/ai-agent-space:${AI_AGENT_SPACE_TAG:-latest}
+    restart: unless-stopped
+    user: "${PUID:-99}:${PGID:-100}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${WEB_PORT:-3080}:3000"
+    environment:
+      AI_AGENT_SPACE_TAG: ${AI_AGENT_SPACE_TAG:-latest}
+      DATA_PATH: ${DATA_PATH:?Set DATA_PATH in .env to an absolute persistent host folder}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the public HTTPS origin}
+      SETUP_KEY: ${SETUP_KEY:-}
+      APP_KEY: ${APP_KEY:?Set APP_KEY to 32 random bytes in hex}
+      COLLECTOR_TOKEN: ${COLLECTOR_TOKEN:?Set a separate random collector token}
+      SOURCE_ID: ${SOURCE_ID:-office}
+      OFFICE_MODE: ${OFFICE_MODE:-live}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+    volumes:
+      - type: bind
+        source: ${DATA_PATH:?Set DATA_PATH in .env to an absolute persistent host folder}
+        target: /data
+        bind:
+          create_host_path: false
