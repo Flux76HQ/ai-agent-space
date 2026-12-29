@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container and collector beta 0.0.10, 2026-12-29. The first deployment uses a single Node
+Container beta 0.0.11, compatible with collector 0.0.10, 2026-12-30. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -8,13 +8,13 @@ One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
 Target: at least 60 rendered frames/s at 1366×768, DPR 1 with 12 agents on a
 hardware-accelerated laptop. Production build, headless Edge, Intel Iris Xe,
-3 s warm-up and 12 s in the expanded scenario: 1,439 animation frames with
-instanced WebGL draws (119.9/s; p95 interval 8.5 ms). These are submitted
+3 s warm-up and 12 s in the 12-agent night scene: 1,323 animation frames with
+instanced WebGL draws (110.1/s; p95 interval 16.6 ms). These are submitted
 frames, not a measurement of physical display refresh. Chromium SwiftShader
 managed only about 3 fps on this host; use the list on software renderers.
 
-The initial JS is about 104 kB gzip. The separately imported office is about
-258 kB gzip and exceeds Vite's 500 kB uncompressed chunk warning threshold.
+The initial JS is about 109 kB gzip. The separately imported office is about
+268 kB gzip and exceeds Vite's 500 kB uncompressed chunk warning threshold.
 The phone test checks that the list skips it. Bundled assets are hashed;
 application-data caching, CDN, WebP, search debounce and font preloads do
 not apply to this local procedural scene. A loading message accompanies import.

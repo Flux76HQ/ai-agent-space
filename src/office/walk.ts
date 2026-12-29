@@ -9,6 +9,7 @@ export class Walker {
   yaw: number
   stride = 0
   seated = 0
+  lounge: Place['lounge']
   moving = false
   private trail: Point[]
 
@@ -17,6 +18,7 @@ export class Walker {
     this.yaw = place.yaw
     this.trail = [...place.path]
     this.seated = Number(place.seated)
+    this.lounge = place.lounge
   }
 
   advance(place: Place, dt: number, reduced: boolean) {
@@ -27,6 +29,7 @@ export class Walker {
       this.trail = [...path]
       this.yaw = place.yaw
       this.seated = Number(place.seated)
+      this.lounge = place.lounge
       this.moving = false
       return
     }
@@ -46,6 +49,7 @@ export class Walker {
     const distance = Math.hypot(dx, dz)
     this.moving = distance > 0.0001
     const sitting = !this.moving && place.seated
+    if (sitting) this.lounge = place.lounge
     this.seated = Math.max(0, Math.min(1, this.seated + dt * (sitting ? 4 : -5)))
     const heading = this.moving ? Math.atan2(dx, dz) : place.yaw
     const angle = heading - this.yaw

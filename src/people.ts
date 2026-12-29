@@ -1,21 +1,37 @@
-// The portrait and the 3D figure use the same stable visual identity.
-const outfits = [
-  ['#226e72', '#453129', '#e5a16d'],
-  ['#df7144', '#653829', '#ffd0a0'],
-  ['#397ac4', '#292331', '#aa6242'],
-  ['#ca4c62', '#282433', '#f7bf8e'],
-  ['#8054ad', '#c46a3c', '#ffce9e'],
-  ['#e2a339', '#462929', '#914d32'],
-  ['#65945e', '#915629', '#ffc08a'],
-  ['#b64d41', '#432c24', '#b97141'],
-  ['#3d7494', '#d69853', '#ffc794'],
-  ['#b16388', '#432d31', '#d5875c'],
-  ['#587343', '#222434', '#e79967'],
-  ['#b27438', '#6d3625', '#ffbf81'],
-]
+// The SVG portrait and the animated rig share the same factory finishes.
+const finishes = [
+  ['#e55943', '#ffcf85', '#ffedda', 'twin'],
+  ['#24847e', '#92ffee', '#edfff9', 'audio'],
+  ['#9771ca', '#e0cbff', '#faf1ff', 'leaf'],
+  ['#617493', '#bbecff', '#ebf0fc', 'fin'],
+  ['#cc6440', '#ffe1a2', '#fff4e7', 'aerial'],
+  ['#3578bf', '#91ebff', '#edf7ff', 'peak'],
+  ['#869f48', '#e2ff9b', '#fcffeb', 'crest'],
+  ['#ab587d', '#ffbada', '#ffedf2', 'twin'],
+  ['#598891', '#abf5ed', '#eefeff', 'audio'],
+  ['#406eb4', '#95eaff', '#eff5ff', 'aerial'],
+  ['#e38824', '#ffe57b', '#fff4d7', 'fin'],
+  ['#577d66', '#b0ffcd', '#f4ffef', 'audio'],
+] as const
+
 export function look(id: string) {
-  const n = [...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 0)
-  const style = n % outfits.length
-  const [shirt, hair, skin] = outfits[style]
-  return { shirt, hair, skin, style }
+  let seed = 2166136261
+  for (const char of id) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0
+  const style = seed % finishes.length
+  const [paint, light, shell, crown] = finishes[style]
+  return {
+    paint,
+    light,
+    shell,
+    crown,
+    eyes: (seed >>> 10) % 4,
+    badge: (seed >>> 16) % 3,
+    width: 0.96 + ((seed >>> 12) % 5) * 0.02,
+    height: 0.94 + ((seed >>> 20) % 5) * 0.03,
+    side: seed & 1 ? 1 : -1,
+  }
 }
+
+export type Look = ReturnType<typeof look>
+export const graphite = '#263341'
+export const alloy = '#85959e'

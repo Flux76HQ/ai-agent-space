@@ -41,8 +41,12 @@ it('walks via the aisles to meetings, breaks and handoffs, then returns to work'
   }
   walk(meetingPlace(room, 1))
   walk(loungePlace(room, 4))
+  expect(walker.lounge).toBe('sofa')
+  walk(loungePlace(room, 7))
+  expect(walker.lounge).toBe('stool')
   walk(deskPlace(room, 5, true))
   walk(home)
+  expect(walker.lounge).toBeUndefined()
   expect(walker.stride).toBeGreaterThan(0)
 })
 

@@ -11,15 +11,17 @@ import {
   type ComponentRef,
   type RefObject,
 } from 'react'
-import { Group, MathUtils, OrthographicCamera, PCFShadowMap, Vector3 } from 'three'
+import { Group, MathUtils, OrthographicCamera, PCFShadowMap, PMREMGenerator, Vector3 } from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
 import { describe, t } from '../nl'
 import { Status } from '../Status'
 import { Board, Monitor } from './Screens'
+import { City, Floor, Prints } from './Interior'
 import { Model } from './kit'
 import { Figure } from './Figure'
-import { rear, studio, windows } from './studio'
+import { lamps, rear, studio, windows } from './studio'
 import {
   back,
   deskPlace,
@@ -61,7 +63,7 @@ const BaseShadow = memo(({ end }: { end: number }) => (
     blur={2.6}
     opacity={0.5}
     color="#734420"
-    far={2}
+    far={1.22}
     frames={1}
     resolution={512}
   />
@@ -78,7 +80,21 @@ function Room(props: CameraProps) {
     hour,
     reset,
   } = props
-  const { camera, size, gl, invalidate } = useThree()
+  const { camera, size, gl, scene, invalidate } = useThree()
+  useLayoutEffect(() => {
+    const studioLights = new RoomEnvironment()
+    const generator = new PMREMGenerator(gl)
+    const reflections = generator.fromScene(studioLights, 0.03, 0.1, 100, { size: 64 })
+    scene.environment = reflections.texture
+    scene.environmentIntensity = 0.16
+    studioLights.dispose()
+    generator.dispose()
+    return () => {
+      scene.environment = null
+      scene.environmentIntensity = 1
+      reflections.dispose()
+    }
+  }, [gl, scene])
   const previous = useRef({ idle: new Map<string, number>(), meeting: new Map<string, number>() })
   const n = agents.length
   // Silence is not a return-to-work signal. Reserve a stopped figure's last place.
@@ -104,7 +120,8 @@ function Room(props: CameraProps) {
     night = hour < 7 || hour >= 19
   const floor = useMemo(() => studio(n, room), [n, room])
   const wall = useMemo(rear, [])
-  const side = useMemo(() => windows(end, night), [end, night])
+  const bulbs = useMemo(() => lamps(room, night), [room, night])
+  const side = useMemo(() => windows(end), [end])
   const rearGroup = useRef<Group>(null),
     sideGroup = useRef<Group>(null)
   const focus = agents.findIndex((a) => a.id === selected?.id)
@@ -118,7 +135,8 @@ function Room(props: CameraProps) {
   const depth = end - back
   const fit = Math.min(
     (size.width - 28) / (Math.cos(yaw) * width + Math.sin(yaw) * depth + 1),
-    (size.height - 96) / ((depth * Math.cos(yaw) + width * Math.sin(yaw)) * Math.sin(elevation) + 4.55),
+    (size.height - 96) /
+      ((depth * Math.cos(yaw) + width * Math.sin(yaw)) * Math.sin(elevation) + 4.55),
   )
   const zoom = Math.max(9, fit)
   const factor = focus < 0 ? 1 : Math.min(3.2, Math.max(1.4, (size.width - 340) / (zoom * 5.3)))
@@ -190,7 +208,9 @@ function Room(props: CameraProps) {
         y = Math.round((size.height * (1 - v.y)) / 2)
       const hidden =
         (focus >= 0 && i !== focus) ||
-        placed.some((p) => Math.abs(p.x - x) < (camera.zoom < 35 ? 78 : 147) && Math.abs(p.y - y) < 35)
+        placed.some(
+          (p) => Math.abs(p.x - x) < (camera.zoom < 35 ? 78 : 147) && Math.abs(p.y - y) < 35,
+        )
       node.hidden = hidden
       if (hidden) continue
       placed.push({ x, y })
@@ -222,11 +242,11 @@ function Room(props: CameraProps) {
           fly.current = false
         }}
       />
-      <hemisphereLight args={[night ? '#b7caff' : '#fff5e8', '#ffd7c4', night ? 1.22 : 1.85]} />
+      <hemisphereLight args={[night ? '#c1cfff' : '#fff5ed', '#ffcaba', night ? 1.13 : 1.46]} />
       <directionalLight
         position={[-6, 16, 4]}
-        intensity={night ? 1.5 : 2.16}
-        color={night ? '#ffc48b' : '#fff2d8'}
+        intensity={night ? 1.68 : 2.31}
+        color={night ? '#ffce9d' : '#ffedce'}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-15}
@@ -237,19 +257,45 @@ function Room(props: CameraProps) {
         shadow-bias={-0.00015}
         shadow-radius={3}
       />
-      <directionalLight position={[6, 6, -5]} intensity={0.62} color="#ffe4c1" />
+      <directionalLight
+        position={[6, 6, -5]}
+        intensity={0.83}
+        color={night ? '#b6c8ff' : '#fff2de'}
+      />
+      {night && (
+        <pointLight
+          position={[9.18, 2.41, room.aisle + 4.4]}
+          color="#ffbc6b"
+          intensity={7}
+          distance={6}
+        />
+      )}
+      {night && (
+        <pointLight
+          position={[-4.63, 3.08, back + 1.14]}
+          color="#ffba6b"
+          intensity={6}
+          distance={5.5}
+        />
+      )}
       <BaseShadow end={end} />
+      <Floor room={room} count={n} night={night} />
       <Model kit={floor} />
+      <Model kit={bulbs} finish="lit" />
       <group ref={rearGroup}>
         <Model kit={wall} />
+        <City end={end} night={night} />
+        <Prints />
         <Board totals={totals} />
       </group>
       <group ref={sideGroup}>
         <Model kit={side} />
+        <City end={end} night={night} side />
       </group>
       {agents.map((agent, i) => {
         const { state, id } = agent
-        const target = state.kind === 'handoff' ? agents.findIndex((a) => a.id === state.target) : -1
+        const target =
+          state.kind === 'handoff' ? agents.findIndex((a) => a.id === state.target) : -1
         const home = deskPlace(room, i)
         const place =
           state.kind === 'idle'
@@ -401,7 +447,12 @@ export default function Office(props: Props) {
         })}
       </div>
       <div role="group" aria-label={t.controls} className="camera card">
-        <button className="icon" title={t.left} aria-label={t.left} onClick={() => adjust(-Math.PI / 6)}>
+        <button
+          className="icon"
+          title={t.left}
+          aria-label={t.left}
+          onClick={() => adjust(-Math.PI / 6)}
+        >
           <RotateCcw />
         </button>
         <button
