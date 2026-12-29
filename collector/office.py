@@ -1,0 +1,242 @@
+"""Reduce local observations into the provider-independent v1 snapshots."""
+
+import logging
+import math
+import re
+import sqlite3
+from datetime import datetime
+
+from metadata import ZONE, board, iso, metadata, opaque, profiles
+
+logger = logging.getLogger("space.office")
+
+
+def identifier(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{24}", value)
+
+
+class Activity:
+    def __init__(self):
+        self.turns = {}
+        self.waits = {}
+        self.tools = {}
+        self.children = {}
+        self.last_error = None
+        self.last = (0, {"kind": "unknown"})
+
+    def observe(self, event, at):
+        kind = event.get("kind")
+        session = event.get("session", "")
+        turn = event.get("turn", "")
+        ref = event.get("id", "")
+        if not all(isinstance(v, str) and (not v or identifier(v)) for v in (session, turn, ref)):
+            return False
+        if session in self.children:
+            return False
+        key = (session, turn)
+        if kind in ("ask", "answer"):
+            if not ref:
+                return False
+            if kind == "ask":
+                reason = event.get("reason")
+                if reason not in ("approval", "clarify", "sudo", "input"):
+                    return False
+                self.waits[ref] = (
+                    at,
+                    {
+                        "kind": "waiting",
+                        "request": "@space:" + reason,
+                        "since": iso(at),
+                        "urgency": 2 if reason != "clarify" else 1,
+                    },
+                )
+            else:
+                self.waits.pop(ref, None)
+        elif kind in ("join", "leave"):
+            if not ref:
+                return False
+            if kind == "join":
+                self.children[ref] = (at, key)
+            else:
+                self.children.pop(ref, None)
+        elif kind == "tool":
+            tool = event.get("tool")
+            if tool in ("terminal", "files", "browser", "github"):
+                self.tools[(key, ref)] = (at, {"kind": "tool", "tool": tool})
+            self.turns[key] = (at, {"kind": "working"})
+        elif kind == "returned":
+            self.tools.pop((key, ref), None)
+            self.turns[key] = (at, {"kind": "working"})
+            if event.get("error") == "tool":
+                self.last_error = "@space:tool"
+        elif kind in ("thinking", "working"):
+            self.turns[key] = (at, {"kind": kind})
+        elif kind == "attempt_failed":
+            self.turns.pop(key, None)
+            self.last = (at, {"kind": "unknown"})
+        elif kind == "end":
+            self.turns.pop(key, None)
+            self.tools = {k: v for k, v in self.tools.items() if k[0] != key}
+            self.children = {k: v for k, v in self.children.items() if v[1] != key}
+            code = event.get("error")
+            if code in ("rate_limit", "billing", "timeout", "server_error", "overloaded", "failed"):
+                self.last_error = "@space:" + code
+                self.last = (at, {"kind": "error", "reason": self.last_error})
+            else:
+                self.last = (at, {"kind": "idle" if event.get("completed") is True else "unknown"})
+        else:
+            return False
+        return True
+
+    def state(self, now):
+        expired = []
+        for table in (self.turns, self.tools, self.waits, self.children):
+            for key, (at, _) in list(table.items()):
+                if now - at > 60:
+                    expired.append(at)
+                    del table[key]
+        if expired and max(expired) > self.last[0]:
+            self.last = (max(expired), {"kind": "unknown"})
+        if self.waits:
+            return max(self.waits.values(), key=lambda pair: (pair[1]["urgency"], -pair[0]))
+        for table in (self.tools, self.turns):
+            if table:
+                return max(table.values(), key=lambda pair: pair[0])
+        return self.last
+
+
+class Office:
+    def __init__(self, home, kanban, aliases, roles):
+        self.home, self.kanban = home, kanban
+        self.aliases, self.roles = aliases, roles
+        self.people = {}
+        self.activity = {}
+        self.cards = {}
+        self.moves = {}
+        self.totals = {}
+        self.observing = False
+
+    def scan(self, now):
+        try:
+            found = profiles(self.home)
+        except OSError as error:
+            logger.warning("Profile discovery failed (%s)", type(error).__name__)
+            found = {}
+        self.observing = bool(found)
+        if not found:
+            logger.warning("No readable Hermes profile found")
+            return []
+        self.people = {
+            opaque(name): metadata(name, home, self.aliases, self.roles) for name, home in found.items()
+        }
+        self.activity = {key: self.activity.get(key) or Activity() for key in self.people}
+        events = []
+        self.totals = {"done": None, "failed": None, "running": None}
+        try:
+            if self.kanban.is_file():
+                rows, counts, archived = board(self.kanban, now)
+                current = {}
+                running = 0
+                for card, seen, block, signal in rows:
+                    key = card["id"]
+                    owner = card.get("assignee")
+                    previous = self.cards.get(key)
+                    if previous and owner and signal and signal["kind"] == "assigned":
+                        old = previous[0].get("assignee")
+                        if (
+                            old in self.people
+                            and owner in self.people
+                            and old != owner
+                            and now - signal["created_at"] <= 16
+                        ):
+                            self.moves[old] = (signal["created_at"], owner, card["title"], now)
+                    at = now
+                    if card["status"] == "running":
+                        at = seen if isinstance(seen, (float, int)) and 0 < seen <= now else 0
+                        if now - at > 60:
+                            running = None
+                        elif running is not None:
+                            running += 1
+                    current[key] = (card, at, block, signal)
+                    events.append(("task.snapshot", at, card, None))
+                for key in self.cards.keys() & set(archived):
+                    events.append(
+                        ("task.snapshot", now, {**self.cards[key][0], "status": "archived"}, None)
+                    )
+                self.cards = current
+                self.totals = {**counts, "running": running}
+            else:
+                self.cards.clear()
+        except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError) as error:
+            logger.warning("Kanban unavailable (%s)", type(error).__name__)
+            self.cards.clear()
+        return events + [self.snapshot(key, now) for key in self.people] + [self.day(now)]
+
+    def observe(self, event, now):
+        if not isinstance(event, dict):
+            return []
+        profile = event.get("profile")
+        at = event.get("at")
+        if not identifier(profile) or profile not in self.people or type(at) not in (int, float):
+            return []
+        if not math.isfinite(at) or not 0 <= now - at <= 60:
+            return []
+        if not self.activity[profile].observe(event, at):
+            return []
+        events = [self.snapshot(profile, now)]
+        if event["kind"] in ("ask", "answer"):
+            events.append(self.day(now))
+        return events
+
+    def snapshot(self, profile, now):
+        activity = self.activity[profile]
+        at, state = activity.state(now)
+        info = dict(self.people[profile])
+        if activity.last_error:
+            info["lastError"] = activity.last_error
+        assigned = [row for row in self.cards.values() if row[0].get("assignee") == profile]
+        move = self.moves.get(profile)
+        if state["kind"] != "waiting" and move and 0 <= now - move[3] < 15 and move[0] >= at:
+            at, state = move[0], {"kind": "handoff", "target": move[1]}
+            info["task"] = move[2]
+        for card, seen, block, signal in assigned:
+            if card["status"] == "blocked" and signal and 0 <= now - signal["created_at"] <= 60:
+                if state["kind"] == "waiting" and now - at <= 60:
+                    continue
+                if signal["kind"] == "blocked" and block == "needs_input":
+                    at = signal["created_at"]
+                    state = {
+                        "kind": "waiting",
+                        "request": card["title"],
+                        "since": iso(at),
+                        "urgency": max(0, card["priority"]),
+                    }
+                    info["task"] = card["title"]
+                elif signal["kind"] == "gave_up" and signal["created_at"] > at:
+                    at = signal["created_at"]
+                    info["lastError"] = "@space:failed"
+                    info["task"] = card["title"]
+                    state = {"kind": "error", "reason": info["lastError"]}
+            if card["status"] == "running" and 0 < seen <= now:
+                if seen > at and (state["kind"] in ("unknown", "idle", "working") or now - at > 60):
+                    at, state = seen, {"kind": "working"}
+                if now - seen <= 60 and state["kind"] in ("working", "thinking", "tool"):
+                    info.setdefault("task", card["title"])
+        visitors = [{"id": key, "role": "@space:visitor"} for key in list(activity.children)[:12]]
+        return ("agent.snapshot", at or now, {**info, "state": state, "visitors": visitors}, profile)
+
+    def day(self, now):
+        states = [self.snapshot(key, now)[2]["state"]["kind"] for key in self.people]
+        waiting = states.count("waiting")
+        if not waiting and all(s == "unknown" for s in states):
+            waiting = None
+        return (
+            "day.snapshot",
+            now,
+            {
+                **self.totals,
+                "waiting": waiting,
+                "day": datetime.fromtimestamp(now, ZONE).date().isoformat(),
+            },
+            None,
+        )

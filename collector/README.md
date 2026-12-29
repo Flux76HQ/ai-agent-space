@@ -1,0 +1,210 @@
+# Connect Hermes 1.1.1 to AI Agent Space
+
+Install on **the Ubuntu VM running Hermes**, as its unprivileged service user.
+The small SDK plugin sends local nonblocking datagrams, not HTTP. A separate
+systemd user service reads metadata locally, filters it, maintains a private
+queue and initiates HTTPS to the application. Neither part starts, approves,
+changes or messages agents. No Hermes API server or legacy dashboard is needed.
+
+```mermaid
+flowchart LR
+  subgraph VM["Isolated Ubuntu VM"]
+    P["Hermes SDK plugin per profile"] -->|Unix datagram| C["Collector + bounded spool"]
+    M["Profile, session, job and board metadata"] -->|local read only| C
+  end
+  C -->|"HTTPS POST /api/v1/events"| N["Nginx Proxy Manager"]
+  N --> S["Unraid: Node + SQLite"]
+  B["Browser"] -->|"HTTPS + authenticated SSE"| N
+```
+
+## Before installation
+
+1. In Dockhand keep the existing `DATA_PATH` and `APP_KEY`. Use the server
+   release matching this collector. Set `OFFICE_MODE=live`, `SOURCE_ID=office`
+   (or your own ID) and a dedicated random `COLLECTOR_TOKEN` of at least
+   32 characters. Redeploy. Real data never mixes with DEMO. An empty office
+   is normal until the first delivery.
+2. Allow outbound TCP 443 (or the chosen HTTPS port) **from this VM to the
+   proxy only**. No port forwarding towards Hermes, remote SQLite access,
+   shared volume, or additional Docker network. Keep DNS and time sync working.
+   See the [connection table and NPM settings](../README.md#nginx-proxy-manager-and-isolated-network).
+   Only the exact event POST bypasses proxy browser login; **do not** disable
+   token authentication or TLS verification. Do not send the token to Authentik.
+3. From the VM, substitute the actual origin including any non-standard port:
+
+```bash
+SPACE_URL=https://agents.example.org
+curl --proto '=https' --connect-timeout 5 --max-time 10 -sS -o /dev/null \
+  -w 'HTTP %{http_code}\n' -H 'Content-Type: application/json' -d '[]' \
+  "${SPACE_URL%/}/api/v1/events"
+```
+
+Expect **401**. A redirect means proxy login intercepted the POST. A 2xx
+without a token is wrong. For a private CA use `curl --cacert` and configure
+`ca_file` below; never use `-k`. A 401 does not by itself validate the token.
+
+## Install and verify
+
+Ubuntu 22.04 or newer, Python 3.10+, SQLite 3.35+, PyYAML, systemd user services,
+a local filesystem and a normal home directory are required. No packages are
+installed into the Hermes environment. As the Hermes account, install the OS
+prerequisites and enable startup independent of interactive logins if needed:
+
+```bash
+sudo apt-get install python3 python3-yaml tzdata ca-certificates
+sudo loginctl enable-linger "$(id -un)"
+hermes profile list
+```
+
+Get the reviewed `collector/` directory from the private repository. For example,
+after merge, using an already authorized Git checkout:
+
+```bash
+git clone --branch beta --single-branch https://github.com/Flux76HQ/ai-agent-space.git
+cd ai-agent-space/collector
+bash setup.sh install
+nano ~/.config/ai-agent-space/config.ini
+```
+
+Set `origin` to `SPACE_URL`'s literal value (no path) and `source_id` to the
+same value as `SOURCE_ID`. Defaults: `hermes_home = ~/.hermes` and the board at
+`<hermes_home>/kanban.db`. To observe a named board, specify the absolute path
+of **one** `kanban.db`. The collector discovers profile homes automatically.
+The `[names]` and `[roles]` sections contain optional display overrides by
+canonical profile ID. For example, uncomment `default = Henk` under `[names]`
+if the default profile has no display name. Never put tokens into the INI.
+
+In Bash, paste the same dedicated token as in Dockhand at the hidden prompt:
+
+```bash
+umask 077
+read -rsp 'Collector token: ' space_token; echo
+printf '%s\n' "$space_token" > ~/.config/ai-agent-space/token
+unset space_token
+chmod 600 ~/.config/ai-agent-space/token
+/usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check
+```
+
+Expect a nonzero profile count and a verified **204** for an empty batch.
+This checks token acceptance, not live mode or the source ID. Start the service:
+
+```bash
+systemctl --user enable --now ai-agent-space.service
+systemctl --user status ai-agent-space.service
+journalctl --user -u ai-agent-space.service -n 30 --no-pager
+```
+
+Open the app. Metadata should appear within a scan interval. Without fresh
+evidence a desk is unknown, not offline. Then enable live signals for each
+profile you choose. Review the plugin first: like any plugin it runs in the
+profile's trust boundary. Validate from `collector/` using your installed Hermes:
+
+```bash
+hermes plugins manifest ./ai-agent-space --check
+hermes plugins validate ./ai-agent-space --require-sdk
+bash setup.sh plugin default
+hermes -p default plugins enable ai-agent-space
+```
+
+Repeat the last two commands with the canonical name of each additional
+profile, including profiles created later. A new profile gets a desk without
+this step but needs plugin activation for live tool and input signals.
+For a custom root use `bash setup.sh plugin NAME /absolute/hermes/root`
+and point the Hermes CLI at the same installation. The helper copies only
+the plugin files. It never edits profile configuration or restarts Hermes.
+Reload active clients and restart the gateway **at a safe time**:
+
+```bash
+hermes gateway restart
+hermes gateway status
+```
+
+Send a normal request through Discord, verify the right desk and activity
+change, and check a clarification if one occurs naturally. No messages, voice
+recordings, transcripts or tool arguments are required by this integration.
+Do not assume that every client, provider or voice path emits the same hooks.
+
+## Update, rotate, stop or remove
+
+- **Update:** back up the private config and state folders. From this checkout
+  run `git pull --ff-only`, review changes, then `bash setup.sh update`.
+  Existing configuration, credentials and spool remain in place. Re-run
+  `bash setup.sh plugin NAME` for each previously enabled profile, validate
+  again and reload the relevant Hermes clients. The service restarts only
+  if already running. A collector restart never restarts Hermes.
+- **Rotate:** replace `COLLECTOR_TOKEN` in Dockhand, redeploy, repeat the
+  hidden token prompt and `--check`, then `systemctl --user restart ai-agent-space`.
+  Keep the source ID stable. A spool cannot be replayed under a different
+  source. Stop and archive the old spool before intentionally changing sources.
+- **Stop:** `systemctl --user stop ai-agent-space`. The SDK observer drops
+  datagrams rather than waiting. After 60 seconds the app marks the connection
+  lost. Start again with `systemctl --user start ai-agent-space`.
+- **Remove:** for each installed profile run
+  `hermes -p NAME plugins disable ai-agent-space` and then
+  `hermes -p NAME plugins remove ai-agent-space`. Reload active clients.
+  Run `bash setup.sh remove` as the same user. Revoke the old token on Unraid.
+  This deliberately leaves `~/.config/ai-agent-space` (including the token)
+  and `~/.local/state/ai-agent-space` for recovery. After verifying that no
+  pending data is needed, remove those two application folders yourself.
+  Do not delete Hermes files or disable lingering for unrelated services.
+- **Restore:** stop the collector, restore both private directories from a
+  consistent stopped backup, check ownership (directories 0700, token 0600),
+  run `bash setup.sh install`, `--check` as above and start again. Do not
+  run two collectors against one source. Restore the Unraid database separately.
+
+## Signals and limitations
+
+The service reads at 15-second intervals, with immediate processing of SDK
+notifications. The private socket is `~/.local/state/ai-agent-space/observer.sock`.
+It is only available to the same Unix user. There is no listener on the LAN.
+
+| Source | Mapping |
+|---|---|
+| [Profiles](https://hermesagent.com/docs/user-guide/profiles) | Default home and `profiles/<id>` with an identity file; `profile.yaml` display name or alias. No hardcoded roster. Presence of `.env` can identify a profile; its contents are never read. |
+| [Observer hooks](https://hermesagent.com/docs/developer-guide/observer-hooks) and [SDK targets](https://hermesagent.com/docs/developer-guide/plugins/sdk/hooks) | `model.request.started` → thinking, `.finished` → working, `.failed` → unknown pending a final result; `tool.started`/`finished` track known terminal, file, browser and GitHub families. Unknown tool names are not exported. Only `turn.end` with `failed` confirms a turn failure. A completed observed turn without other work is momentarily idle. No directive hooks, no reply manipulation. |
+| [Human input and subagents](https://hermesagent.com/docs/user-guide/features/hooks) | `input.requested`/`resolved` pair by request ID. Approval and sudo rank ahead of clarification; this is a display rule, not a Hermes urgency field. `subagent.started`/`stopped` pair by child session where available. Waits and visitors expire without evidence. |
+| [Session storage](https://hermesagent.com/docs/developer-guide/session-storage) | Up to eight recent sessions by `started_at`. Model and nonzero input + output token counts are from the newest session, not daily totals or subscription costs. No message table. |
+| [Cron](https://hermesagent.com/docs/developer-guide/cron-internals) | Up to twelve enabled jobs with a dated `next_run_at`. `ok` is confirmed success, `error`, `blocked_config` and `delivery_failed` indicate problems; pending delivery is unknown. |
+| [Kanban](https://hermesagent.com/docs/user-guide/features/kanban) and [1.1.1 schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py) | Up to 500 cards, with running and blocked cards first. Recent `assigned` plus a confirmed change between known owners shows a handoff. Only `needs_input` with a recent block is a human request. Distinct `completed` and `gave_up` events count since Amsterdam midnight. Running requires a fresh start/worker heartbeat; ambiguous totals are unknown. A card is not a Discord prompt. |
+
+An inactive profile, a silent gateway or a missed notification is **not** an
+offline signal. The collector never synthesizes `offline`. Re-reading files
+does not renew a worker's last observation. A reachable collector without
+readable profile inventory sends `observing: false`. There is no guarantee of
+catching a very short handoff or a hook missed while the service was down.
+Transient plugin state starts unknown after restart. Jobs and recent sessions
+are metadata, not evidence of active work.
+
+Only one Hermes root and one board are supported per deployment. Multiple
+independent collectors require server-side source isolation and separate
+credentials. Other tools can implement the [same event contract](../EVENTS.md)
+without depending on Hermes.
+
+## Privacy and failure handling
+
+The plugin transmits only fixed classifications and opaque correlation IDs over
+the local socket. Metadata filtering runs **before** durable queuing. No raw
+messages, prompts, command arguments, file contents, tool outputs, request
+bodies, environment values or exception strings are exported. Titles, names
+and models are limited to short printable labels. Credential-like text, URLs,
+assignments, multi-line text, long opaque values and prompt-derived cron
+labels are replaced or omitted, never partially masked. Do not use secrets
+as free-form titles: an arbitrary short secret is indistinguishable from a name.
+
+The SQLite queue under `~/.local/state/ai-agent-space` holds at most 10 MiB of
+serialized payloads plus database/index/journal overhead. FIFO data batches
+retry after 1–60 seconds with exponential backoff and jitter. A 204 commits
+the acknowledgement. Lost acknowledgements replay the original IDs; the
+server deduplicates them. Overflow drops the oldest queued samples and logs
+the count. A fresh heartbeat bypasses a backlog every 15 seconds. Server
+responses cannot execute commands. No token, payload or response body is logged.
+
+For 401 check the matching token, for 302 the proxy login exception, for 400
+the source ID, schema and clock, and for 409 switch Dockhand from demo to live.
+Check certificate names and trust for TLS errors. The service does not follow
+redirects or disable verification. For missing metadata check the journal for
+locked databases, file permissions or an incompatible schema. Do not make
+Hermes files writable to solve an observation problem.
+
+Maintainers: on Linux with Node 24, `npm ci`, Python, PyYAML and OpenSSL,
+run `python3 collector/test_collector.py -v` from the repository root.

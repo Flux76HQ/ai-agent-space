@@ -1,0 +1,238 @@
+"""Read-only Hermes 1.1.1 metadata. No message, task body or run output queries."""
+
+import hashlib
+import json
+import logging
+import re
+import sqlite3
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import yaml
+
+ZONE = ZoneInfo("Europe/Amsterdam")
+logger = logging.getLogger("space.metadata")
+PROFILE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+IDENTITY = ("config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "state.db")
+UNSAFE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f$=`\\{}<>@]|://|www\.|"
+    r"(?:bearer|authorization|cookie|password|passwd|secret|token|private[ _-]?key|"
+    r"api[ _-]?key|access[ _-]?key|credentials?|otp|environment|\benv\b|\bbasic\b)|"
+    r"(?:gh[pousr]_|github_pat_|glpat-|sk[-_]|xox[baprs]-|AKIA|ASIA|eyJ|-----BEGIN)|"
+    r"(?-i:[A-Z][A-Z0-9]*_[A-Z0-9_]+)|[a-zA-Z0-9_+/-]{24,}|\d{8,}",
+    re.IGNORECASE,
+)
+STATUSES = {"triage", "todo", "ready", "running", "blocked", "review", "done", "archived"}
+
+
+def opaque(value):
+    return hashlib.sha256(str(value)[:512].encode()).hexdigest()[:24]
+
+
+def summary(value, fallback=None, limit=96):
+    if not isinstance(value, str) or UNSAFE.search(value) or not value.isprintable():
+        return fallback
+    clean = " ".join(value.split())
+    if not clean or len(clean.encode("utf-16-le")) > 2 * limit:
+        return fallback
+    return clean
+
+
+def iso(when):
+    return (
+        datetime.fromtimestamp(when, timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def profiles(home):
+    result = {}
+    if any((home / marker).is_file() for marker in IDENTITY):
+        result["default"] = home
+    folder = home / "profiles"
+    if folder.is_dir() and not folder.is_symlink():
+        for path in sorted(folder.iterdir()):
+            if (
+                path.is_symlink()
+                or not path.is_dir()
+                or path.name == "default"
+                or not PROFILE.fullmatch(path.name)
+            ):
+                continue
+            if any((path / marker).is_file() for marker in IDENTITY):
+                result[path.name] = path
+    return result
+
+
+@contextmanager
+def reader(path):
+    if path.is_symlink() or not path.is_file():
+        raise OSError("Expected a local SQLite file")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA query_only=ON")
+        db.execute("PRAGMA trusted_schema=OFF")
+        yield db
+
+
+def document(path, maximum):
+    if path.is_symlink() or path.stat().st_size > maximum:
+        raise ValueError("Unsafe metadata file")
+    with path.open("rb") as f:
+        data = f.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("Oversize metadata")
+    return data
+
+
+def sessions(path):
+    with reader(path) as db:
+        rows = db.execute(
+            "SELECT id, started_at, title, model, input_tokens, output_tokens "
+            "FROM sessions ORDER BY started_at DESC LIMIT 8"
+        ).fetchall()
+    data = {"sessions": []}
+    for row in rows:
+        if not isinstance(row["started_at"], (int, float)):
+            continue
+        data["sessions"].append(
+            {
+                "id": opaque(row["id"]),
+                "at": iso(row["started_at"]),
+                "title": summary(row["title"], "@space:session"),
+            }
+        )
+    if rows:
+        latest = rows[0]
+        model = summary(latest["model"])
+        if model:
+            data["model"] = model
+        counts = (latest["input_tokens"], latest["output_tokens"])
+        if all(type(n) is int and n >= 0 for n in counts) and 0 < sum(counts) < 2**53:
+            data["tokens"] = sum(counts)
+    return data
+
+
+def jobs(path):
+    if path.parent.is_symlink():
+        raise ValueError("Linked cron folder")
+    records = json.loads(document(path, 8 * 1024 * 1024))["jobs"]
+    if not isinstance(records, list):
+        raise TypeError("Unknown cron schema")
+    items = []
+    for job in records:
+        if not isinstance(job, dict) or job.get("enabled") is False or not job.get("next_run_at"):
+            continue
+        try:
+            next_run = datetime.fromisoformat(job["next_run_at"].replace("Z", "+00:00"))
+        except (ValueError, TypeError, AttributeError):
+            logger.warning("Skipping invalid scheduled timestamp")
+            continue
+        if next_run.tzinfo is None:
+            logger.warning("Skipping scheduled timestamp without offset")
+            continue
+        name = summary(job.get("name"))
+        # A job name can be derived from the prompt. Do not export such excerpts.
+        prompt = job.get("prompt")
+        if (
+            name
+            and isinstance(prompt, str)
+            and name.rstrip(".…").casefold() in " ".join(prompt.split()).casefold()
+        ):
+            name = None
+        result = {
+            "ok": "ok",
+            "error": "error",
+            "blocked_config": "error",
+            "delivery_failed": "error",
+        }.get(job.get("last_status"), "unknown")
+        items.append({"name": name or "@space:job", "next": iso(next_run.timestamp()), "result": result})
+    return sorted(items, key=lambda item: item["next"])[:12]
+
+
+def metadata(name, home, aliases, roles):
+    result = {"name": summary(name, "@space:agent"), "sessions": [], "jobs": []}
+    for part in ("profile.yaml", "state.db", "cron/jobs.json"):
+        path = home / part
+        try:
+            if not path.is_file():
+                continue
+            if part == "profile.yaml":
+                doc = yaml.safe_load(document(path, 65536))
+                if isinstance(doc, dict):
+                    result["name"] = summary(doc.get("display_name"), result["name"])
+            elif part == "state.db":
+                result.update(sessions(path))
+            else:
+                result["jobs"] = jobs(path)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            OverflowError,
+            sqlite3.Error,
+            yaml.YAMLError,
+        ) as error:
+            logger.warning(
+                "Unavailable %s for profile %s (%s)", part, opaque(name), type(error).__name__
+            )
+    result["name"] = summary(aliases.get(name), result["name"])
+    role = summary(roles.get(name))
+    if role:
+        result["role"] = role
+    return result
+
+
+def board(path, now):
+    today = datetime.fromtimestamp(now, ZONE)
+    midnight = int(today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    with reader(path) as db:
+        rows = db.execute("""
+            SELECT id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at
+            FROM tasks WHERE status != 'archived'
+            ORDER BY status IN ('running','blocked') DESC, status!='done' DESC, created_at DESC LIMIT 500
+        """).fetchall()
+        archived = [
+            opaque(row[0])
+            for row in db.execute(
+                "SELECT id FROM tasks WHERE status='archived' ORDER BY created_at DESC LIMIT 500"
+            )
+        ]
+        totals = db.execute(
+            """
+            SELECT count(DISTINCT CASE WHEN kind='completed' THEN task_id END) AS done,
+                   count(DISTINCT CASE WHEN kind='gave_up' THEN task_id END) AS failed
+            FROM task_events WHERE created_at BETWEEN ? AND ? AND kind IN ('completed','gave_up')
+        """,
+            (midnight, now),
+        ).fetchone()
+        recent = db.execute(
+            """
+            SELECT task_id, kind, created_at FROM task_events
+            WHERE created_at BETWEEN ? AND ? AND kind IN ('assigned','blocked','gave_up')
+            ORDER BY id DESC LIMIT 500
+        """,
+            (now - 60, now),
+        ).fetchall()
+    signals = {}
+    for event in recent:
+        signals.setdefault(event["task_id"], event)
+    cards = []
+    for row in rows:
+        if row["status"] not in STATUSES:
+            continue
+        card = {
+            "id": opaque(row["id"]),
+            "title": summary(row["title"], "@space:task"),
+            "priority": max(-1000000, min(1000000, int(row["priority"] or 0))),
+            "status": row["status"],
+        }
+        if row["assignee"] and PROFILE.fullmatch(row["assignee"]):
+            card["assignee"] = opaque(row["assignee"])
+        signal = signals.get(row["id"])
+        seen = row["last_heartbeat_at"] or row["started_at"]
+        cards.append((card, seen, row["block_kind"], signal))
+    return cards, dict(totals), archived

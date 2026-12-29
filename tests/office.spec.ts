@@ -167,7 +167,7 @@ test('live: passkey setup, logout and login, authenticated event stream and text
         agentId: 'dynamic',
         data: {
           name: '<b>New</b>',
-          state: { kind: 'working' },
+          state: { kind: 'waiting', request: '@space:approval', urgency: 2, since: envelope.observedAt },
           sessions: [],
           jobs: [],
           visitors: [],
@@ -177,5 +177,6 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   })
   expect(sent.status()).toBe(204)
   await expect(page.locator('.list').getByText('<b>New</b>')).toBeVisible()
+  await expect(page.locator('.request')).toContainText('Goedkeuring nodig')
   await expect(page.getByText('DEMO')).toHaveCount(0)
 })

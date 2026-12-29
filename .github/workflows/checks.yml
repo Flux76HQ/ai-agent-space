@@ -33,6 +33,14 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Verify read-only collector and wire compatibility
+        run: |
+          bash -n collector/setup.sh
+          shellcheck collector/setup.sh
+          venv="$RUNNER_TEMP/space-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install -r collector/requirements.txt
+          "$venv/bin/python" collector/test_collector.py -v
       - run: npx playwright install --only-shell chromium
       - run: npm run test:browser
       - name: Build image and verify data survives container replacement

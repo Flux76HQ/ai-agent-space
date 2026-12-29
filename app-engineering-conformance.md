@@ -1,8 +1,8 @@
 # AI Agent Space — engineering conformance
 
-Container beta 0.0.3, 2026-12-29. The first deployment uses a single Node
+Container and collector beta 0.0.4, 2026-12-29. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
-Reassess transport before attaching the VM collector.
+One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
 ## Performance and release gates
 
@@ -43,19 +43,19 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 7 | Docker | applies | Dockerfile and docker-compose.yml bind /data. | application |
 | 8 | Kubernetes | n/a | Single-host target. | |
 | 9 | Service discovery | n/a | No cluster. | |
-| 10 | Circuit breakers | not-now | Assess at collector stage. | |
-| 11 | Timeouts | partial | server/app.ts bounds requests. Gap: collector retry timeouts. | application |
-| 12 | Retries | not-now | No delivery until collector stage. | |
-| 13 | Exponential backoff | not-now | Collector transport pending. | |
+| 10 | Circuit breakers | n/a | One sender with bounded backoff, no synchronous remote dependency in Hermes. | |
+| 11 | Timeouts | applies | server/app.ts bounds requests and collector/delivery.py sets a five-second socket timeout. | application |
+| 12 | Retries | applies | collector/test_collector.py verifies HTTP 503 and restart replay. | application |
+| 13 | Exponential backoff | applies | collector/delivery.py retries with jitter capped at 60 seconds. | application |
 | 14 | Idempotency | applies | server/app.test.ts checks durable deduplication and replay. | application |
-| 15 | Message queues | not-now | Local spool belongs to collector. | |
+| 15 | Message queues | applies | collector/delivery.py persists up to 10 MiB of filtered payloads. | application |
 | 16 | Pub/Sub | n/a | No broker. | |
 | 17 | Event-driven architecture | applies | simulator.ts emits events through ingest. | application |
 | 18 | Distributed transactions | n/a | Read-only projection. | |
 | 19 | Saga pattern | n/a | No multi-service mutation. | |
-| 20 | Dead letter queues | not-now | Assess rejected events during collector work. | |
-| 21 | Cron jobs | partial | Job fixtures in simulator.ts. Gap: no live schedule reads. | application |
-| 22 | WebSockets | n/a | Browser transport will be SSE. | |
+| 20 | Dead letter queues | n/a | Rejections keep FIFO order and emit a journal warning rather than a second sensitive store. | |
+| 21 | Cron jobs | applies | collector/metadata.py reads scheduled metadata only. | application |
+| 22 | WebSockets | n/a | Browser transport is SSE. | |
 | 23 | Long polling | n/a | No command channel. | |
 | 24 | Server-Sent Events | applies | tests/office.spec.ts exercises authenticated live delivery. | application |
 | 25 | Database indexing | applies | server/store.ts indexes source, stream, sequence and event identity. | application |
@@ -68,7 +68,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 32 | Replication | n/a | No shared database. | |
 | 33 | Leader election | n/a | No cluster. | |
 | 34 | CAP theorem | n/a | No replicated database. | |
-| 35 | Eventual consistency | partial | events.ts expires observations. Gap: collector reconciliation. | application |
+| 35 | Eventual consistency | applies | events.ts expires observations and collector/office.py refreshes snapshots. | application |
 | 36 | Optimistic locking | n/a | No concurrent editing. | |
 | 37 | Pessimistic locking | n/a | No user writes. | |
 | 38 | Distributed locks | n/a | One writer planned. | |
@@ -77,7 +77,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 41 | Memory leaks | partial | Screens.tsx disposes replaced textures. Gap: long soak test. | |
 | 42 | Garbage collection | applies | events.ts retains eight transitions per agent. | |
 | 43 | Thread safety | n/a | Single JS event loop. | |
-| 44 | Backpressure | partial | server/app.ts disconnects slow consumers. Gap: collector buffering. | |
+| 44 | Backpressure | applies | server/app.ts disconnects slow consumers; the collector tests cover spool overflow and socket saturation. | application |
 | 45 | Autoscaling | n/a | Fixed host. | |
 | 46 | Horizontal scaling | n/a | Single instance. | |
 | 47 | Vertical scaling | not-now | Assess server resource use after packaging. | |
@@ -99,7 +99,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 63 | SLOs | not-now | No running service before deployment. | |
 | 64 | SLIs | not-now | Set with server monitoring. | |
 | 65 | Error budgets | not-now | Await availability objective. | |
-| 66 | Observability | partial | events.test.ts checks stale state. Gap: real heartbeat. | application |
+| 66 | Observability | applies | collector/collector.py sends heartbeats independently of the data queue. | application |
 | 67 | Secrets management | partial | server/config.ts requires independent credentials. Gap: operator backup policy. | application |
 | 68 | IAM | applies | server/auth.ts restricts access to one enrolled owner. | application |
 | 69 | OAuth | partial | Signed OIDC fixtures in server/app.test.ts. Gap: live Authentik. | application |
@@ -128,7 +128,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 92 | Throughput | partial | Rendering measurement above. Gap: ingestion load test. | |
 | 93 | P99 latency | not-now | Await API workload. | |
 | 94 | Tail latency | not-now | Measure with server storage. | |
-| 95 | Network partitions | partial | Outage scenario in simulator.ts. Gap: real transport replay. | application |
+| 95 | Network partitions | partial | collector/test_collector.py replays to a local HTTPS receiver. Gap: live firewall test. | application |
 | 96 | Clock skew | partial | events.ts rejects future freshness. Gap: server time comparison. | |
 | 97 | DNS | not-now | No service hostname until proxy setup. | |
 | 98 | TCP vs UDP | applies | README specifies TCP and HTTPS for the reverse proxy. | |

@@ -2,7 +2,8 @@
 
 Read-only agent monitor. One Node 24 container serves React, authentication,
 an authenticated event stream and a local SQLite store. The optional simulator
-is separate from live ingestion. The VM collector is a later deliverable.
+is separate from live ingestion. See the [Ubuntu collector guide](collector/README.md)
+to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
 
 ## Unraid and Dockhand
 
@@ -143,8 +144,10 @@ There are no remote assets, analytics or browser storage. See [credits](CREDITS.
 
 In production `server/app.ts` receives the same schema, `server/store.ts` writes
 it to SQLite and `src/feed.ts` consumes the authenticated stream. History and
-current observations are distinct. Only send pre-sanitised summaries; the future
-collector is responsible for removing secrets before transmission.
+current observations are distinct. Only send pre-sanitised summaries. The
+collector filters locally before enqueueing; the server never reads Hermes files.
+One installation accepts one source with many profiles, not multiple independent
+collectors sharing a token.
 
 ## Checks and release boundaries
 

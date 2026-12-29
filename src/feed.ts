@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ingest, view, type Space } from './events'
 import { simulator, type Scenario } from './simulator'
+import { localizeCaption } from './nl'
 
 export function useFeed(demo: boolean, scenario: Scenario) {
   const [now, setTime] = useState(Date.now)
@@ -22,7 +23,7 @@ export function useFeed(demo: boolean, scenario: Scenario) {
     }
     const events = new EventSource('/api/v1/live')
     const update = (e: MessageEvent<string>) => {
-      const batch: unknown = JSON.parse(e.data)
+      const batch: unknown = JSON.parse(e.data, localizeCaption)
       if (!Array.isArray(batch)) throw Error('Invalid event batch')
       set((old) => batch.reduce<Space>(ingest, e.type === 'snapshot' ? { agents: new Map() } : old))
       setTime(Date.now())
