@@ -1,0 +1,390 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { ContactShadows, OrbitControls } from '@react-three/drei'
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type RefObject,
+} from 'react'
+import { Group, MathUtils, OrthographicCamera, PCFShadowMap, Vector3 } from 'three'
+import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
+import type { Agent, OfficeView } from '../events'
+import { describe, t } from '../nl'
+import { Status } from '../Status'
+import { Board, Monitor } from './Screens'
+import { Model } from './kit'
+import { Figure } from './Figure'
+import { back, front, rear, seat, studio, width, windows } from './studio'
+
+interface Props {
+  data: OfficeView
+  selected?: Agent
+  onSelect: (id: string) => void
+  onClose: () => void
+  reduced: boolean
+  hour: number
+  onFail: () => void
+}
+type Controls = ComponentRef<typeof OrbitControls>
+interface CameraProps extends Props {
+  labels: RefObject<HTMLDivElement | null>
+  controls: RefObject<Controls | null>
+  reset: number
+}
+const yaw = 0.47,
+  elevation = 0.655
+const direction = new Vector3(
+  Math.sin(yaw) * Math.cos(elevation),
+  Math.sin(elevation),
+  Math.cos(yaw) * Math.cos(elevation),
+)
+const BaseShadow = memo(({ end }: { end: number }) => (
+  <ContactShadows
+    position={[0, -0.61, (end + back) / 2]}
+    scale={[width + 6, end - back + 6]}
+    blur={2.6}
+    opacity={0.5}
+    color="#734420"
+    far={2}
+    frames={1}
+    resolution={512}
+  />
+))
+
+function Room(props: CameraProps) {
+  const {
+    data: { agents, totals },
+    selected,
+    controls,
+    labels,
+    onSelect,
+    reduced,
+    hour,
+    reset,
+  } = props
+  const { camera, size, gl, invalidate } = useThree()
+  const n = agents.length,
+    end = front(n),
+    night = hour < 7 || hour >= 19
+  const floor = useMemo(() => studio(n), [n])
+  const wall = useMemo(rear, [])
+  const side = useMemo(() => windows(end, night), [end, night])
+  const rearGroup = useRef<Group>(null),
+    sideGroup = useRef<Group>(null)
+  const focus = agents.findIndex((a) => a.id === selected?.id)
+  const target = useRef(new Vector3())
+  const fly = useRef(false)
+  const project = useRef(true)
+  useLayoutEffect(() => {
+    project.current = true
+  })
+  const v = useMemo(() => new Vector3(), [])
+  const depth = end - back
+  const fit = Math.min(
+    (size.width - 28) / (Math.cos(yaw) * width + Math.sin(yaw) * depth + 1),
+    (size.height - 96) / ((depth * Math.cos(yaw) + width * Math.sin(yaw)) * Math.sin(elevation) + 4.55),
+  )
+  const zoom = Math.max(9, fit)
+  const factor = focus < 0 ? 1 : Math.min(3.2, Math.max(1.4, (size.width - 340) / (zoom * 5.3)))
+  useEffect(() => {
+    const c = controls.current
+    if (!c || !(camera instanceof OrthographicCamera)) return
+    const { x, z } = seat(focus)
+    const offset = focus >= 0 && size.width > 600 ? 176 / (zoom * factor) : 0
+    if (focus < 0) target.current.set(0, 1.35, (end + back) / 2)
+    else target.current.set(x + offset * Math.cos(yaw), 1.1, z - offset * Math.sin(yaw))
+    const jump = reduced || camera.zoom === 1
+    if (jump) {
+      c.target.copy(target.current)
+      camera.position.copy(direction).multiplyScalar(40).add(c.target)
+      camera.zoom = zoom * factor
+      camera.updateProjectionMatrix()
+      c.update()
+    }
+    fly.current = !jump
+    project.current = true
+    invalidate()
+  }, [
+    focus,
+    reset,
+    camera,
+    controls,
+    zoom,
+    factor,
+    end,
+    reduced,
+    size.width,
+    size.height,
+    invalidate,
+    n,
+  ])
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false
+    gl.shadowMap.needsUpdate = true
+    invalidate()
+  }, [gl, n, night, invalidate])
+  useFrame((_, delta) => {
+    const orbit = controls.current
+    if (!orbit || !(camera instanceof OrthographicCamera)) return
+    if (fly.current) {
+      const f = 1 - Math.exp(-9 * delta)
+      orbit.target.lerp(target.current, f)
+      const pos = v.copy(direction).multiplyScalar(40).add(target.current)
+      camera.position.lerp(pos, f)
+      camera.zoom = MathUtils.lerp(camera.zoom, zoom * factor, f)
+      if (camera.position.distanceTo(pos) < 0.01 && Math.abs(camera.zoom - zoom * factor) < 0.05)
+        fly.current = false
+      camera.updateProjectionMatrix()
+      orbit.update()
+    }
+    rearGroup.current!.visible = camera.position.z > back
+    sideGroup.current!.visible = camera.position.x > -width / 2
+    if (!labels.current || !project.current) return
+    project.current = false
+    camera.updateMatrixWorld()
+    const placed: { x: number; y: number }[] = []
+    for (const node of labels.current.querySelectorAll('button')) {
+      const i = Number(node.dataset.index)
+      const pos = seat(i)
+      v.set(pos.x + 1.53, 0.71, pos.z + 1.08).project(camera)
+      const x = Math.round((size.width * (v.x + 1)) / 2),
+        y = Math.round((size.height * (1 - v.y)) / 2)
+      const hidden =
+        (focus >= 0 && i !== focus) ||
+        placed.some((p) => Math.abs(p.x - x) < (camera.zoom < 42 ? 78 : 147) && Math.abs(p.y - y) < 35)
+      node.hidden = hidden
+      if (hidden) continue
+      placed.push({ x, y })
+      node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
+      node.classList.toggle('compact', camera.zoom < 42)
+      const signal = node.querySelector<HTMLElement>('.signal')
+      if (signal) {
+        v.set(pos.x - 0.98, 2.63, pos.z + 0.55).project(camera)
+        signal.style.left = `calc(50% + ${Math.round((size.width * (v.x + 1)) / 2) - x}px)`
+        signal.style.top = `calc(50% + ${Math.round((size.height * (1 - v.y)) / 2) - y}px)`
+      }
+    }
+  })
+  return (
+    <>
+      <OrbitControls
+        ref={controls}
+        enablePan={false}
+        enableDamping={!reduced}
+        dampingFactor={0.16}
+        minPolarAngle={0.62}
+        maxPolarAngle={1.26}
+        minZoom={zoom * 0.65}
+        maxZoom={zoom * 4}
+        onChange={() => {
+          project.current = true
+        }}
+        onStart={() => {
+          fly.current = false
+        }}
+      />
+      <hemisphereLight args={[night ? '#b7caff' : '#fff5e8', '#ffd7c4', night ? 1.22 : 1.85]} />
+      <directionalLight
+        position={[-6, 16, 4]}
+        intensity={night ? 1.5 : 2.16}
+        color={night ? '#ffc48b' : '#fff2d8'}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-15}
+        shadow-camera-right={15}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
+        shadow-normalBias={0.027}
+        shadow-bias={-0.00015}
+        shadow-radius={3}
+      />
+      <directionalLight position={[6, 6, -5]} intensity={0.62} color="#ffe4c1" />
+      <BaseShadow end={end} />
+      <Model kit={floor} />
+      <group ref={rearGroup}>
+        <Model kit={wall} />
+        <Board totals={totals} />
+      </group>
+      <group ref={sideGroup}>
+        <Model kit={side} />
+      </group>
+      {agents.map((agent, i) => {
+        const { state, id } = agent
+        const target = state.kind === 'handoff' ? agents.findIndex((a) => a.id === state.target) : -1
+        const props = {
+          index: i,
+          reduced,
+          target,
+          loungeX: n <= 7 ? 3.64 : 0,
+          loungeZ: end - 1.96,
+          onClick: () => onSelect(id),
+        }
+        return (
+          <Fragment key={id}>
+            <Monitor agent={agent} index={i} onClick={props.onClick} />
+            {state.kind !== 'offline' && (
+              <Figure key={state.kind + target} id={id} state={state} {...props} />
+            )}
+            {agent.visitors.map((visitor) => (
+              <Figure key={visitor.id} id={visitor.id} state={{ kind: 'working' }} visitor {...props} />
+            ))}
+          </Fragment>
+        )
+      })}
+    </>
+  )
+}
+
+export default function Office(props: Props) {
+  const { data, selected, onSelect, onClose, reduced, onFail } = props
+  const [hidden, setHidden] = useState(document.hidden)
+  const [show, setShow] = useState(true)
+  const [reset, setReset] = useState(0)
+  const labels = useRef<HTMLDivElement>(null),
+    controls = useRef<Controls>(null)
+  const [supported] = useState(() => !!document.createElement('canvas').getContext('webgl2'))
+  useEffect(() => {
+    if (!supported) onFail()
+    const change = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', change)
+    return () => document.removeEventListener('visibilitychange', change)
+  }, [supported, onFail])
+  function adjust(angle: number, amount = 1, tilt = 0) {
+    const c = controls.current
+    if (!c || !(c.object instanceof OrthographicCamera)) return
+    const cam = c.object
+    const right = new Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
+    cam.position
+      .sub(c.target)
+      .applyAxisAngle(right, tilt)
+      .applyAxisAngle(new Vector3(0, 1, 0), angle)
+      .add(c.target)
+    cam.zoom = MathUtils.clamp(cam.zoom * amount, c.minZoom, c.maxZoom)
+    cam.updateProjectionMatrix()
+    c.update()
+    c.dispatchEvent({ type: 'change', target: c })
+  }
+  return (
+    <section
+      className="stage"
+      aria-label={t.office}
+      onKeyDown={(event) => {
+        switch (event.key) {
+          case 'ArrowLeft':
+            adjust(-Math.PI / 12)
+            break
+          case 'ArrowRight':
+            adjust(Math.PI / 12)
+            break
+          case 'ArrowUp':
+            adjust(0, 1, -0.1)
+            break
+          case 'ArrowDown':
+            adjust(0, 1, 0.1)
+            break
+          case '+':
+            adjust(0, 1.22)
+            break
+          case '-':
+            adjust(0, 0.82)
+            break
+          default:
+            return
+        }
+        event.preventDefault()
+      }}
+    >
+      {supported && (
+        <Canvas
+          orthographic
+          camera={{ position: [12, 22, 31], near: 0.1, far: 120 }}
+          gl={{ antialias: true, alpha: true }}
+          dpr={[1, 1.5]}
+          shadows={{ type: PCFShadowMap }}
+          frameloop={hidden ? 'never' : reduced ? 'demand' : 'always'}
+          onCreated={({ gl }) =>
+            gl.domElement.addEventListener('webglcontextlost', onFail, { once: true })
+          }
+        >
+          <Room {...props} controls={controls} labels={labels} reset={reset} />
+        </Canvas>
+      )}
+      <div className="tags" ref={labels}>
+        {data.agents.map(({ id, name, role, state }, i) => {
+          const urgent = state.kind === 'waiting' || state.kind === 'error'
+          return (
+            <button
+              key={id}
+              className="tag"
+              data-index={i}
+              style={{ visibility: show || urgent ? 'visible' : 'hidden' }}
+              aria-label={`${t.focus} ${name}, ${role ?? t.role}, ${describe(state)}`}
+              onClick={() => onSelect(id)}
+            >
+              <Status state={state} />
+              <strong>{name}</strong>
+              <small>{role}</small>
+              {(urgent || state.kind === 'tool') && (
+                <span className={`signal ${state.kind}`}>
+                  {state.kind === 'waiting' ? (
+                    <Hand size={17} />
+                  ) : state.kind === 'tool' ? (
+                    <Status state={state} />
+                  ) : (
+                    <CircleAlert size={18} />
+                  )}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      <div role="group" aria-label={t.controls} className="camera card">
+        <button className="icon" title={t.left} aria-label={t.left} onClick={() => adjust(-Math.PI / 6)}>
+          <RotateCcw />
+        </button>
+        <button
+          className="icon"
+          title={t.right}
+          aria-label={t.right}
+          onClick={() => adjust(Math.PI / 6)}
+        >
+          <RotateCw />
+        </button>
+        <span className="divider" />
+        <button className="icon" title={t.out} aria-label={t.out} onClick={() => adjust(0, 0.82)}>
+          <Minus />
+        </button>
+        <button
+          className="icon"
+          title={t.reset}
+          aria-label={t.reset}
+          onClick={() => {
+            if (selected) onClose()
+            setReset((r) => r + 1)
+          }}
+        >
+          <Maximize />
+        </button>
+        <button className="icon" title={t.in} aria-label={t.in} onClick={() => adjust(0, 1.22)}>
+          <Plus />
+        </button>
+        <span className="divider" />
+        <button
+          className="icon"
+          title={t.labels}
+          aria-label={t.labels}
+          aria-pressed={show}
+          onClick={() => setShow(!show)}
+        >
+          <Tags />
+        </button>
+      </div>
+    </section>
+  )
+}

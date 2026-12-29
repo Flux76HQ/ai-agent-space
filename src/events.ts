@@ -1,0 +1,131 @@
+import { z } from 'zod'
+
+const id = z.string().trim().min(1).max(96)
+const text = z.string().trim().min(1).max(140)
+const time = z.iso.datetime()
+const count = z.int().nonnegative()
+const state = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('working') }),
+  z.strictObject({ kind: z.literal('thinking') }),
+  z.strictObject({ kind: z.literal('tool'), tool: z.enum(['terminal', 'browser', 'files', 'github']) }),
+  z.strictObject({ kind: z.literal('handoff'), target: id }),
+  z.strictObject({ kind: z.literal('waiting'), urgency: count, since: time, request: text }),
+  z.strictObject({ kind: z.literal('error'), reason: text }),
+  z.strictObject({ kind: z.literal('idle') }),
+  z.strictObject({ kind: z.literal('offline') }),
+  z.strictObject({ kind: z.literal('unknown') }),
+])
+const profile = z.strictObject({
+  name: text,
+  role: text.optional(),
+  state,
+  task: text.optional(),
+  model: text.optional(),
+  tokens: count.optional(),
+  visitors: z.array(z.strictObject({ id, role: text })).max(12),
+  sessions: z.array(z.strictObject({ id, title: text, at: time })).max(8),
+  jobs: z
+    .array(z.strictObject({ name: text, next: time, result: z.enum(['ok', 'error', 'unknown']) }))
+    .max(12),
+  lastError: text.optional(),
+})
+const envelope = {
+  version: z.literal(1),
+  sourceId: id,
+  sequence: count,
+  eventId: id,
+  observedAt: time,
+  mode: z.enum(['demo', 'live']),
+}
+export const eventSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...envelope, type: z.literal('agent.snapshot'), agentId: id, data: profile }),
+  z.strictObject({
+    ...envelope,
+    type: z.literal('day.snapshot'),
+    data: z.strictObject({
+      day: z.iso.date(),
+      done: count.nullable(),
+      failed: count.nullable(),
+      running: count.nullable(),
+      waiting: count.nullable(),
+    }),
+  }),
+  z.strictObject({
+    ...envelope,
+    type: z.literal('heartbeat'),
+    data: z.strictObject({ observing: z.boolean() }),
+  }),
+])
+export type SpaceEvent = z.infer<typeof eventSchema>
+export type Profile = z.infer<typeof profile>
+export type State = Profile['state'] | { kind: 'stale' }
+export type Agent = Omit<Profile, 'state'> & {
+  id: string
+  state: State
+  observedAt: string
+  activity: { state: State; at: string }[]
+}
+type Observation = { at: string; sequence: number }
+interface Space {
+  sourceId?: string
+  mode?: SpaceEvent['mode']
+  agents: Map<string, { agent: Agent; sequence: number }>
+  heartbeat?: Observation & { observing: boolean }
+  totals?: Observation & Extract<SpaceEvent, { type: 'day.snapshot' }>['data']
+}
+
+export function ingest(space: Space, input: unknown): Space {
+  const e = eventSchema.parse(input)
+  if (space.sourceId && (space.sourceId !== e.sourceId || space.mode !== e.mode)) {
+    throw Error('Different sources and demo/live data require separate stores')
+  }
+  const next = { ...space, sourceId: e.sourceId, mode: e.mode }
+  const stamp = { at: e.observedAt, sequence: e.sequence }
+  if (e.type === 'heartbeat' || e.type === 'day.snapshot') {
+    const key = e.type === 'heartbeat' ? 'heartbeat' : 'totals'
+    const previous = space[key]
+    if (previous && previous.sequence >= e.sequence) return space
+    return { ...next, [key]: { ...stamp, ...e.data } }
+  }
+  const old = space.agents.get(e.agentId)
+  if (old && old.sequence >= e.sequence) return space
+  const state = e.data.state
+  const history = old?.agent.activity ?? []
+  const activity =
+    JSON.stringify(old?.agent.state) === JSON.stringify(state)
+      ? history
+      : [{ state, at: e.observedAt }, ...history].slice(0, 8)
+  const agent = { ...e.data, id: e.agentId, observedAt: e.observedAt, activity }
+  return { ...next, agents: new Map(space.agents).set(e.agentId, { agent, sequence: e.sequence }) }
+}
+
+export const zone = 'Europe/Amsterdam'
+const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone })
+export const day = (ms: number) => calendar.format(ms)
+export function view(space: Space, now: number) {
+  const fresh = (at: string) => now - Date.parse(at) <= 60_000 && Date.parse(at) <= now
+  const connected = space.heartbeat && fresh(space.heartbeat.at)
+  const observing = connected && space.heartbeat?.observing
+  const agents: Agent[] = Array.from(space.agents.values(), ({ agent }) =>
+    observing && fresh(agent.observedAt)
+      ? agent
+      : {
+          ...agent,
+          state: { kind: 'stale' },
+          task: undefined,
+          visitors: [],
+        },
+  )
+  const needs = agents
+    .flatMap((a) => (a.state.kind === 'waiting' ? [{ agent: a, ...a.state }] : []))
+    .sort((a, b) => b.urgency - a.urgency || Date.parse(a.since) - Date.parse(b.since))
+  const totals = space.totals
+  return {
+    agents,
+    needs,
+    mode: space.mode,
+    connection: !connected ? 'lost' : observing ? 'ok' : 'blind',
+    totals: observing && totals && fresh(totals.at) && totals.day === day(now) ? totals : undefined,
+  } as const
+}
+export type OfficeView = ReturnType<typeof view>

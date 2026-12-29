@@ -1,0 +1,37 @@
+name: Demo checks
+on:
+  pull_request:
+    branches: [beta, main]
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  only-from-beta:
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - if: github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "::error::Self-hosted CI requires a reviewed branch in this repository. Do not run fork code on these runners." && exit 1
+      - if: github.base_ref == 'main' && (github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository)
+        run: echo "::error::Target beta instead. Only this repository's beta branch can be promoted to main." && exit 1
+      - run: echo "Valid integration target."
+  demo:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Version guard
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/version.mjs check "$BASE"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --only-shell chromium
+      - run: npm run test:browser

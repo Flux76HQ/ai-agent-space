@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { day, eventSchema, ingest, view } from './events'
+import { simulator } from './simulator'
+
+const now = Date.parse('2026-12-29T13:00:00Z')
+const example = {
+  version: 1,
+  sourceId: 'example',
+  mode: 'demo',
+  sequence: 1,
+  eventId: 'a',
+  observedAt: new Date(now).toISOString(),
+  type: 'agent.snapshot',
+  agentId: 'any-id',
+  data: {
+    name: '<img onerror=alert()>',
+    state: { kind: 'offline' },
+    jobs: [],
+    sessions: [],
+    visitors: [],
+  },
+}
+
+describe('v1 wire format', () => {
+  it('accepts plain untrusted labels, but rejects unknown payloads and incomplete states', () => {
+    expect(eventSchema.parse(example)).toEqual(example)
+    for (const data of [
+      { ...example.data, prompt: 'not allowed' },
+      { ...example.data, task: 'a'.repeat(141) },
+      { ...example.data, state: { kind: 'tool' } },
+      { ...example.data, state: { kind: 'waiting', urgency: -1 } },
+    ])
+      expect(eventSchema.safeParse({ ...example, data }).success).toBe(false)
+    expect(eventSchema.safeParse({ ...example, version: 2 }).success).toBe(false)
+  })
+  it('never combines simulated events with live events', () => {
+    const store = ingest({ agents: new Map() }, example)
+    expect(() => ingest(store, { ...example, mode: 'live' })).toThrow(/separate stores/)
+  })
+})
+describe('office state', () => {
+  it('ignores replays, preserves desk order, and ages evidence independently of heartbeats', () => {
+    const store = ingest({ agents: new Map() }, example)
+    const updated = ingest(store, {
+      ...example,
+      sequence: 3,
+      eventId: 'new',
+      data: { ...example.data, state: { kind: 'working' } },
+    })
+    expect(ingest(updated, example)).toBe(updated)
+    const next = ingest(updated, {
+      version: 1,
+      mode: 'demo',
+      sourceId: 'example',
+      eventId: 'beat',
+      sequence: 4,
+      type: 'heartbeat',
+      observedAt: new Date(now + 60000).toISOString(),
+      data: { observing: true },
+    })
+    expect(view(next, now + 60000).agents[0].state.kind).toBe('working')
+    expect(view(next, now + 60001).agents[0].state.kind).toBe('stale')
+    expect(view(next, now + 60001).connection).toBe('ok')
+  })
+  it('shows a connection loss rather than reporting offline agents, requests or zero totals', () => {
+    const s = view(simulator(now, 'outage')(now), now)
+    expect(s.connection).toBe('lost')
+    expect(s.agents.every((a) => a.state.kind === 'stale' && !a.task && !a.visitors.length)).toBe(true)
+    expect(s.needs).toHaveLength(0)
+    expect(s.totals).toBeUndefined()
+  })
+  it('sorts blocking requests by urgency, then age, and removes finished visitors', () => {
+    const run = simulator(now, 'busy')
+    const store = run(now)
+    const s = view(store, now)
+    expect(s.needs.map((a) => a.urgency)).toEqual([2, 1])
+    const more = ingest(store, {
+      ...example,
+      sourceId: 'studio',
+      sequence: 99,
+      data: {
+        ...example.data,
+        state: {
+          kind: 'waiting',
+          since: new Date(now - 500000).toISOString(),
+          urgency: 2,
+          request: '?',
+        },
+      },
+    })
+    expect(view(more, now).needs[0].agent.id).toBe(example.agentId)
+    expect(s.agents.flatMap((a) => a.visitors)).toHaveLength(1)
+    expect(view(run(now + 45000), now + 45000).agents.flatMap((a) => a.visitors)).toHaveLength(0)
+  })
+  it('uses Amsterdam day boundaries and invalidates yesterday’s totals', () => {
+    const late = Date.parse('2026-06-10T21:59:55Z')
+    expect(day(late + 5000)).toBe('2026-06-11')
+    expect(view(simulator(late, 'live')(late), late + 5000).totals).toBeUndefined()
+  })
+})
