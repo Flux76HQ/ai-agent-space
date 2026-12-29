@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Local demo 0.0.1, 2026-12-29. This is the scope of the first visual review,
+Local demo 0.0.2, 2026-12-29. This is the scope of the first visual review,
 not a production readiness claim. Reassess server topics before deployment
 and transport topics before connecting a real source.
 
@@ -34,7 +34,7 @@ targets await the server review. This build is not eligible for deployment.
 | 3 | Load balancing | n/a | One local process. | |
 | 4 | Reverse proxies | not-now | No authenticated origin until server stage. | |
 | 5 | API gateways | n/a | No gateway tier. | |
-| 6 | CI/CD | partial | Ubuntu checks in checks.yml. Gap: no deployment. | demo |
+| 6 | CI/CD | partial | Self-hosted Linux x64 checks in checks.yml. Gap: no deployment. | demo |
 | 7 | Docker | not-now | Package the authenticated server, not the demo. | |
 | 8 | Kubernetes | n/a | Single-host target. | |
 | 9 | Service discovery | n/a | No cluster. | |
