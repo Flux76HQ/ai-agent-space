@@ -54,7 +54,9 @@ is not proof of idle or offline.
 
 Only an explicit `meeting` observation seats an agent at the shared table.
 The simulator emits it in the meeting and break scenario. The Hermes 1.1.1
-collector does not infer meetings from concurrent tasks or a handoff.
+collector uses local participation in a running hosted Group Chat discussion.
+Concurrent tasks, mere membership, a direct message or a handoff are not
+evidence of a meeting. No room identifiers or transcript are sent to the server.
 
 Visitors have `id` and `role`; removing one from the next snapshot ends its visit.
 Sessions carry `id`, `title`, UTC `at`; jobs have `name`, UTC `next` and `result`
@@ -75,7 +77,7 @@ The [collector](collector/README.md) emits the same contract. Session, profile
 and task IDs are opaque local digests. For a fixed caption in a display field
 (`name`, `role`, `title`, `task`, `request`, `reason` or `lastError`), producers
 may use the reserved `@space:` prefix followed by `agent`, `visitor`, `session`,
-`job`, `task`, `input`, `clarify`, `approval`, `sudo`, `failed`, `tool`,
+`job`, `task`, `discussion`, `input`, `clarify`, `approval`, `sudo`, `failed`, `tool`,
 `rate_limit`, `billing`, `timeout`, `server_error` or `overloaded`. The Dutch
 catalogue translates these exact captions; unknown text stays plain text.
 This allows a request or failure to be classified without transmitting its text.

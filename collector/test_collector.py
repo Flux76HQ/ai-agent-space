@@ -57,6 +57,112 @@ class Fixtures(unittest.TestCase):
         }
         return self.office.observe(packet, when)
 
+    def group_chat(self):
+        for profile in ("coder", "reviewer", "writer"):
+            folder = self.home / "profiles" / profile
+            folder.mkdir(parents=True)
+            (folder / "config.yaml").touch()
+        db = sqlite3.connect(self.home / "shared-state.db")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE hosted_rooms (room_id, members_json, disbanded_at);
+            CREATE TABLE hosted_room_driver_tasks (
+                room_id, thread_id, source_event_seq, task_id, execution_generation,
+                status, started_at, terminal_at, payload_json
+            );
+        """)
+        members = [
+            {"profile": "default", "member_id": "chair"},
+            {"profile": "coder", "member_id": "dev", "target": {"kind": "local", "profile": "coder"}},
+            {"profile": "reviewer", "member_id": "reviewer"},
+            {"profile": "writer", "member_id": "guest", "target": {"kind": "peer", "profile": "writer"}},
+        ]
+        db.execute("INSERT INTO hosted_rooms VALUES('private-room', ?, NULL)", (json.dumps(members),))
+        for index, member in enumerate(members):
+            payload = {
+                "target_profile": member["profile"],
+                "target_member_id": member["member_id"],
+                "prompt": "confidential group message",
+            }
+            db.execute(
+                "INSERT INTO hosted_room_driver_tasks VALUES ('private-room','thread',8,?,2,?,?,NULL,?)",
+                (f"task-{index}", "running" if index == 0 else "queued", NOW, json.dumps(payload)),
+            )
+        db.commit()
+        return db
+
+    def test_only_local_speakers_join_and_leave_when_the_same_discussion_finishes(self):
+        db = self.group_chat()
+        db.execute("UPDATE hosted_room_driver_tasks SET status='running' WHERE task_id='task-3'")
+        db.execute(
+            "UPDATE hosted_room_driver_tasks SET source_event_seq=7,status='settled',terminal_at=? WHERE task_id='task-2'",
+            (NOW,),
+        )
+        db.commit()
+        events = self.office.scan(NOW)
+        self.assertEqual(self.office.meetings.active, {self.agent: NOW})
+        self.assertEqual(self.office.snapshot(self.agent, NOW)[2]["state"], {"kind": "meeting"})
+        self.assertNotIn("confidential", str(events))
+        self.assertNotIn("private-room", str(events))
+        db.execute(
+            "UPDATE hosted_room_driver_tasks SET status='settled',terminal_at=? WHERE task_id='task-0'",
+            (NOW + 2,),
+        )
+        db.execute(
+            "UPDATE hosted_room_driver_tasks SET status='running',started_at=? WHERE task_id='task-1'",
+            (NOW + 3,),
+        )
+        db.commit()
+        self.office.refresh_meetings(NOW + 4)
+        self.assertEqual(self.office.meetings.active, {self.agent: NOW + 2, opaque("coder"): NOW + 3})
+        self.assertEqual(
+            self.observe("ask", NOW + 5, id=opaque("q"), reason="approval")[0][2]["state"]["kind"],
+            "waiting",
+        )
+        self.assertEqual(
+            self.observe("answer", NOW + 6, id=opaque("q"))[0][2]["state"]["kind"], "meeting"
+        )
+        db.execute("UPDATE hosted_room_driver_tasks SET status='cancelled' WHERE task_id='task-1'")
+        db.commit()
+        ended = self.office.refresh_meetings(NOW + 7)
+        self.assertEqual({e[3] for e in ended}, {self.agent, opaque("coder")})
+        self.assertTrue(all(e[2]["state"]["kind"] != "meeting" for e in ended))
+
+    def test_only_fresh_matching_room_pulses_extend_running_turns(self):
+        db = self.group_chat()
+        self.office.scan(NOW)
+        ids = {"room": opaque("private-room"), "task": opaque("task-0"), "member": opaque("chair")}
+        self.observe("room", NOW + 58, generation=1, **ids)
+        self.office.refresh_meetings(NOW + 61)
+        self.assertFalse(self.office.meetings.active)
+        refreshed = self.observe("room", NOW + 62, generation=2, **ids)
+        self.assertEqual(refreshed[0][1], NOW + 62)
+        self.assertEqual(refreshed[0][2]["state"]["kind"], "meeting")
+        self.assertEqual(self.observe("end", NOW + 64, error="timeout")[0][2]["state"]["kind"], "error")
+        db.execute("UPDATE hosted_rooms SET disbanded_at=?", (NOW + 65,))
+        db.commit()
+        self.office.refresh_meetings(NOW + 66)
+        self.assertFalse(self.office.meetings.active)
+
+    def test_first_group_created_between_scans_and_profile_local_store(self):
+        self.office.scan(NOW)
+        self.assertFalse(self.office.meetings.paths)
+        db = self.group_chat()
+        db.close()
+        path = self.home / "state.db"
+        (self.home / "shared-state.db").rename(path)
+        before = path.read_bytes()
+        events = self.observe(
+            "room",
+            NOW + 1,
+            generation=2,
+            room=opaque("private-room"),
+            member=opaque("chair"),
+            task=opaque("task-0"),
+        )
+        self.assertEqual(events[0][2]["state"]["kind"], "meeting")
+        self.assertEqual(path.read_bytes(), before)
+
     def test_metadata_is_read_only_and_does_not_export_credentials(self):
         (self.home / ".env").write_text("APP_SECRET=should-never-appear")
         (self.home / "profiles/logs").mkdir(parents=True)
@@ -256,9 +362,11 @@ class Fixtures(unittest.TestCase):
     def test_real_typescript_schema_accepts_emitted_events(self):
         if not shutil.which("node"):
             self.skipTest("Node is not installed")
+        self.group_chat()
         q = self.outbox()
         q.enqueue(self.office.scan(NOW) + self.observe("ask", id=opaque("ask"), reason="sudo"))
         payload = json.loads(q.batch()[1]) + json.loads(q.heartbeat(True))
+        self.assertTrue(any(e["data"].get("state", {}).get("kind") == "meeting" for e in payload))
         subprocess.run(
             [
                 "node",
@@ -289,6 +397,7 @@ class Fixtures(unittest.TestCase):
 
         sdk = SimpleNamespace(
             Plugin=Plugin,
+            gateway=SimpleNamespace(room=SimpleNamespace(member_activity="on_room_member_activity")),
             model=SimpleNamespace(
                 request=SimpleNamespace(
                     started="pre_api_request", finished="post_api_request", failed="api_request_error"
@@ -331,6 +440,34 @@ class Fixtures(unittest.TestCase):
             self.assertNotIn(b"private", body)
             self.assertEqual(json.loads(body)["profile"], self.agent)
             self.assertEqual(json.loads(body)["tool"], "terminal")
+            room_event = SimpleNamespace(
+                room_id="private-room",
+                member_id="private-member",
+                task_id="private-task",
+                execution_generation=2,
+                kind="message.delta",
+                payload_view={"text": "private transcript", "args": {"command": "private command"}},
+            )
+            with patch("time.monotonic", return_value=100):
+                for _ in range(30):
+                    events["on_room_member_activity"](ctx, room_event)
+            packet = sock.recv(2048)
+            self.assertNotIn(b"private", packet)
+            self.assertEqual(
+                json.loads(packet),
+                {
+                    "profile": self.agent,
+                    "kind": "room",
+                    "room": opaque("private-room"),
+                    "task": opaque("private-task"),
+                    "member": opaque("private-member"),
+                    "generation": 2,
+                    "at": json.loads(packet)["at"],
+                },
+            )
+            sock.setblocking(False)
+            with self.assertRaises(BlockingIOError):
+                sock.recv(2048)
             for _ in range(50):
                 self.assertIsNone(emit(ctx, event))
 

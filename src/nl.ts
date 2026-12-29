@@ -3,6 +3,7 @@ import { zone, type State } from './events'
 const captions = new Map<string, string>([
   ['agent', 'Agent'],
   ['visitor', 'Subagent'],
+  ['discussion', 'Groepsgesprek'],
   ['session', 'Sessie zonder titel'],
   ['job', 'Geplande taak'],
   ['task', 'Taak zonder titel'],

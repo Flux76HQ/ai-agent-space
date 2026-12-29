@@ -18,7 +18,7 @@ if sys.version_info < (3,10) or sqlite3.sqlite_version_info < (3,35):
     sys.exit("Requires Python >= 3.10, SQLite >= 3.35, python3-yaml and tzdata")
 zoneinfo.ZoneInfo("Europe/Amsterdam")'
     install -d -m 700 "$lib" "$etc" "$state"
-    install -m 600 collector.py delivery.py metadata.py office.py "$lib/"
+    install -m 600 collector.py delivery.py meetings.py metadata.py office.py "$lib/"
     install -D -m 600 ai-agent-space.service "$unit"
     if [[ ! -e "$etc/config.ini" ]]; then
       install -m 600 config.example.ini "$etc/config.ini"
@@ -28,6 +28,19 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
       systemctl --user try-restart ai-agent-space.service
     fi
     echo "Configuration: $etc/config.ini. See collector/README.md for the token, plugin and activation."
+    ;;
+  refresh-plugins)
+    root="${2:-$HOME/.hermes}"
+    [[ -d "$root" && ! -L "$root" && ! -L "$root/profiles" ]] || { echo "Check the Hermes home" >&2; exit 1; }
+    count=0
+    for home in "$root" "$root"/profiles/*; do
+      [[ -f "$home/plugins/ai-agent-space/.space-managed" ]] || continue
+      profile="${home##*/}"
+      if [[ "$home" == "$root" ]]; then profile=default; fi
+      bash setup.sh plugin "$profile" "$root"
+      count=$((count + 1))
+    done
+    echo "Refreshed $count managed plugins; activation settings were not changed."
     ;;
   plugin)
     profile="${2:?Specify the canonical profile name, e.g. default}"
@@ -54,11 +67,11 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
       rm -- "$unit"
       systemctl --user daemon-reload
     fi
-    rm -f -- "$lib/collector.py" "$lib/delivery.py" "$lib/metadata.py" "$lib/office.py"
+    rm -f -- "$lib/collector.py" "$lib/delivery.py" "$lib/meetings.py" "$lib/metadata.py" "$lib/office.py"
     echo "Service removed. Remove each plugin separately. Config, token and spool retained."
     ;;
   *)
-    echo "Usage: bash setup.sh install|update|remove|plugin PROFILE [HERMES_ROOT]" >&2
+    echo "Usage: bash setup.sh install|update|remove|plugin PROFILE [HERMES_ROOT]|refresh-plugins [HERMES_ROOT]" >&2
     exit 2
     ;;
 esac

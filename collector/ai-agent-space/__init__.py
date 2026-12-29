@@ -4,9 +4,10 @@ import hashlib
 import json
 import socket
 import time
+from functools import lru_cache
 from pathlib import Path
 
-from hermes_sdk import Plugin, model, subagent, tool, turn
+from hermes_sdk import Plugin, gateway, model, subagent, tool, turn
 from hermes_sdk import input as human
 
 plugin = Plugin()
@@ -59,6 +60,10 @@ def send(kind, ctx, event):
                 else "failed"
             )
         data["completed"] = event.completed is True and not event.interrupted
+    emit(data)
+
+
+def emit(data):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
             channel.setblocking(False)
@@ -66,6 +71,47 @@ def send(kind, ctx, event):
     except OSError:
         # The daemon may be restarting or its socket full. Never wait or retry here.
         return
+
+
+@lru_cache(maxsize=256)
+def room_pulse(profile, room, member, task, generation, bucket):
+    # A streamed answer may have thousands of deltas. Send one liveness
+    # observation per attempt per five-second window, never the event body.
+    emit(
+        {
+            "kind": "room",
+            "at": time.time(),
+            "profile": profile,
+            "room": room,
+            "member": member,
+            "task": task,
+            "generation": generation,
+        }
+    )
+
+
+@plugin.on(gateway.room.member_activity)
+def in_discussion(ctx, event):
+    if event.kind not in (
+        "tool.started",
+        "tool.completed",
+        "message.delta",
+        "message.interim",
+        "reasoning.delta",
+        "request.opened",
+    ):
+        return
+    generation = str(event.execution_generation)
+    if not event.task_id or not generation.isdecimal() or len(generation) > 18:
+        return
+    room_pulse(
+        opaque(ctx.services.profile),
+        opaque(event.room_id),
+        opaque(event.member_id),
+        opaque(event.task_id),
+        int(generation),
+        int(time.monotonic() // 5),
+    )
 
 
 @plugin.on(model.request.started)

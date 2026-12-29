@@ -198,5 +198,29 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   expect(sent.status()).toBe(204)
   await expect(page.locator('.list').getByText('<b>New</b>')).toBeVisible()
   await expect(page.locator('.request')).toContainText('Goedkeuring nodig')
+  const meeting = await page.request.post('/api/v1/events', {
+    headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+    data: [
+      {
+        ...envelope,
+        eventId: 'meeting',
+        sequence: 3,
+        type: 'agent.snapshot',
+        agentId: 'dynamic',
+        data: {
+          name: '<b>New</b>',
+          state: { kind: 'meeting' },
+          task: '@space:discussion',
+          sessions: [],
+          jobs: [],
+          visitors: [],
+        },
+      },
+    ],
+  })
+  expect(meeting.status()).toBe(204)
+  await expect(page.locator('.list button')).toContainText('In overleg')
+  await expect(page.locator('.list button')).toContainText('Groepsgesprek')
+  await expect(page.locator('.request')).toHaveCount(0)
   await expect(page.getByText('DEMO')).toHaveCount(0)
 })

@@ -135,6 +135,8 @@ twelve agents, old observations and a lost connection. Select **Overleg en pauze
 to see four agents at the meeting table and three on the sofa, then a shared
 break after 15 seconds and the return to desks after 30 seconds. The office
 reserves individual seats and expands the shared area for larger teams.
+For live meetings, use a [gateway-hosted Hermes Group Chat](collector/README.md#live-meetings)
+with the updated collector and observer. Ordinary task delegation is not a meeting.
 In the working day, tools change every 15 seconds, a visitor
 leaves after 40 seconds and the one-minute cycle repeats. The samples are invented
 test fixtures. Names, requests and summaries are not real user data.
