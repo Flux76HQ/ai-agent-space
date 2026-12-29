@@ -1,7 +1,7 @@
 import { day, ingest, type Profile, type SpaceEvent } from './events'
 import { t } from './nl'
 
-export const scenarios = ['live', 'walk', 'social', 'busy', 'stale', 'outage'] as const
+export const scenarios = ['live', 'walk', 'social', 'attention', 'busy', 'stale', 'outage'] as const
 export type Scenario = (typeof scenarios)[number]
 const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -75,6 +75,11 @@ export function simulator(start: number, scenario: Scenario) {
           },
         ],
         lastError: state.kind === 'error' ? state.reason : undefined,
+      }
+      if (scenario === 'attention' && !warmup) {
+        if (i === 0) data.notices = [{ kind: 'question', since: iso(start), label: t.discordQuestion }]
+        if (i === 5)
+          data.notices = [{ kind: 'input', since: iso(start - 180_000), label: t.clarification }]
       }
       send(
         { type: 'agent.snapshot', agentId: `p${i}`, data },

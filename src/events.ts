@@ -23,6 +23,16 @@ const profile = z.strictObject({
   task: text.optional(),
   model: text.optional(),
   tokens: count.optional(),
+  notices: z
+    .array(
+      z.strictObject({
+        kind: z.enum(['question', 'input']),
+        since: time,
+        label: text,
+      }),
+    )
+    .max(2)
+    .optional(),
   visitors: z.array(z.strictObject({ id, role: text })).max(12),
   sessions: z.array(z.strictObject({ id, title: text, at: time })).max(8),
   jobs: z
@@ -128,23 +138,33 @@ export function view(space: Space, now: number) {
   const fresh = (at: string) => now - Date.parse(at) <= 60_000 && Date.parse(at) <= now
   const connected = space.heartbeat && fresh(space.heartbeat.at)
   const observing = connected && space.heartbeat?.observing
-  const agents: Agent[] = Array.from(space.agents.values(), ({ agent }) =>
-    observing && fresh(agent.observedAt)
-      ? agent
-      : {
-          ...agent,
-          state: { kind: 'stale' },
-          task: undefined,
-          visitors: [],
-        },
-  )
+  const agents: Agent[] = Array.from(space.agents.values(), ({ agent }) => {
+    const notices = agent.notices?.filter(({ kind, since }) => {
+      const age = now - Date.parse(since)
+      return observing && age >= 0 && age <= 86_400_000 && (kind === 'question' || age > 60_000)
+    })
+    return observing && fresh(agent.observedAt)
+      ? { ...agent, notices }
+      : { ...agent, notices, state: { kind: 'stale' }, task: undefined, visitors: [] }
+  })
   const needs = agents
     .flatMap((a) => (a.state.kind === 'waiting' ? [{ agent: a, ...a.state }] : []))
     .sort((a, b) => b.urgency - a.urgency || Date.parse(a.since) - Date.parse(b.since))
+  const notices = agents
+    .flatMap((agent) =>
+      (agent.notices ?? []).map((notice) => ({
+        ...notice,
+        agent,
+        stale: !fresh(notice.since),
+      })),
+    )
+    .sort((a, b) => Date.parse(b.since) - Date.parse(a.since))
   const totals = space.totals
   return {
     agents,
     needs,
+    questions: notices.filter((n) => n.kind === 'question'),
+    unconfirmed: notices.filter((n) => n.kind === 'input'),
     tasks: Array.from(space.tasks?.values() ?? [], (task) => ({
       ...task,
       stale: !observing || !fresh(task.at),

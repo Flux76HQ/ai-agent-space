@@ -336,16 +336,54 @@ header {
 }
 .attention {
   padding-bottom: 12px;
-  max-height: 36%;
+  max-height: 44%;
   overflow: auto;
+  scrollbar-width: thin;
   flex: none;
 }
 .attention h2 svg {
   color: var(--cp-accent);
 }
-.attention .count {
+.attention h2 {
+  position: sticky;
+  top: 0;
+  background: var(--cp-surface);
+}
+.attention h2 .count {
   background: var(--cp-accent);
   color: var(--cp-accent-fg);
+}
+.notice-list {
+  margin: 8px 12px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--cp-border);
+}
+.notice-list h3 {
+  margin: 0 6px 4px;
+  color: var(--cp-text);
+}
+.notice-link {
+  display: block;
+  width: 100%;
+  background: var(--cp-surface-soft);
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.notice-link + .notice-link,
+.details .notice-link {
+  margin-top: 6px;
+}
+button.notice-link:hover {
+  background: var(--cp-accent-soft);
+}
+.notice-link .row {
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.notice-link svg {
+  color: var(--cp-accent);
 }
 .request,
 .notice {
@@ -772,6 +810,9 @@ header {
     max-height: 35%;
     gap: 6px;
     flex-shrink: 1;
+  }
+  .rail:has(.notice-list) {
+    max-height: 50%;
   }
   .attention {
     max-height: none;

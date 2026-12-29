@@ -159,6 +159,17 @@ def departed(ctx, event):
     send("leave", ctx, event)
 
 
+@plugin.on(turn.reply_ready)
+def reply_ready(ctx, event):
+    # A question mark is a hint, not proof that the agent is blocked.
+    if (
+        event.platform == "discord"
+        and event.session_id
+        and event.assistant_response.rstrip().endswith("?")
+    ):
+        send("question", ctx, event)
+
+
 @plugin.on(turn.end)
 def ended(ctx, event):
     send("end", ctx, event)

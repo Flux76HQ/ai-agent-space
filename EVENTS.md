@@ -42,7 +42,7 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
-| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `lastError`. Omission clears a prior optional value. |
+| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `lastError`, `notices`. Omission clears a prior optional value. |
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
@@ -51,6 +51,19 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 `offline` or `unknown`. Higher urgency first, then oldest request. Tool and model
 activity are observable actions, not inferred reasoning. An absent agent signal
 is not proof of idle or offline.
+
+`waiting.since` is the start of a request, not the freshness timestamp.
+An assigned card still marked as needing input can be re-verified on every
+successful read while keeping its original `since`. A heartbeat alone is not
+verification. When several requests concern one agent, the collector prioritizes
+a current blocking prompt, then the highest-priority blocked card (oldest first).
+
+Optional `notices` holds up to two advisory records per agent. Each has `kind`
+(`question` or `input`), UTC `since` and a short `label`. `question` is a
+possible question, not proof of a wait. `input` records an unresolved prompt
+and appears separately only once it is older than 60 seconds. These records
+never change agent state or confirmed counts. The UI hides them on source
+loss and after 24 hours. The next snapshot without a notice clears it.
 
 Only an explicit `meeting` observation seats an agent at the shared table.
 The simulator emits it in the meeting and break scenario. The Hermes 1.1.1
@@ -75,9 +88,9 @@ figures also expire at local midnight. History retains eight transitions per age
 
 The [collector](collector/README.md) emits the same contract. Session, profile
 and task IDs are opaque local digests. For a fixed caption in a display field
-(`name`, `role`, `title`, `task`, `request`, `reason` or `lastError`), producers
+(`name`, `role`, `title`, `task`, `request`, `reason`, `label` or `lastError`), producers
 may use the reserved `@space:` prefix followed by `agent`, `visitor`, `session`,
-`job`, `task`, `discussion`, `input`, `clarify`, `approval`, `sudo`, `failed`, `tool`,
+`job`, `task`, `discussion`, `discord-question`, `input`, `clarify`, `approval`, `sudo`, `failed`, `tool`,
 `rate_limit`, `billing`, `timeout`, `server_error` or `overloaded`. The Dutch
 catalogue translates these exact captions; unknown text stays plain text.
 This allows a request or failure to be classified without transmitting its text.

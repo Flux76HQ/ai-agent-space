@@ -10,6 +10,7 @@ from meetings import Meetings
 from metadata import ZONE, board, iso, metadata, opaque, profiles
 
 logger = logging.getLogger("space.office")
+NOTICE_TTL = 24 * 60 * 60
 
 
 def identifier(value):
@@ -20,6 +21,7 @@ class Activity:
     def __init__(self):
         self.turns = {}
         self.waits = {}
+        self.questions = {}
         self.tools = {}
         self.children = {}
         self.last_error = None
@@ -32,10 +34,14 @@ class Activity:
         ref = event.get("id", "")
         if not all(isinstance(v, str) and (not v or identifier(v)) for v in (session, turn, ref)):
             return False
-        if session in self.children:
+        if session in self.children and kind not in ("ask", "answer"):
             return False
         key = (session, turn)
-        if kind in ("ask", "answer"):
+        if kind == "question":
+            if not session:
+                return False
+            self.questions[session] = (at, turn)
+        elif kind in ("ask", "answer"):
             if not ref:
                 return False
             if kind == "ask":
@@ -71,6 +77,10 @@ class Activity:
             if event.get("error") == "tool":
                 self.last_error = "@space:tool"
         elif kind in ("thinking", "working"):
+            if kind == "thinking" and session in self.questions:
+                since, previous = self.questions[session]
+                if at >= since and (not previous or turn != previous):
+                    del self.questions[session]
             self.turns[key] = (at, {"kind": kind})
         elif kind == "attempt_failed":
             self.turns.pop(key, None)
@@ -91,19 +101,41 @@ class Activity:
 
     def state(self, now):
         expired = []
-        for table in (self.turns, self.tools, self.waits, self.children):
+        for table in (self.turns, self.tools, self.children):
             for key, (at, _) in list(table.items()):
                 if now - at > 60:
                     expired.append(at)
                     del table[key]
         if expired and max(expired) > self.last[0]:
             self.last = (max(expired), {"kind": "unknown"})
-        if self.waits:
-            return max(self.waits.values(), key=lambda pair: (pair[1]["urgency"], -pair[0]))
+        active = []
+        for ref, (at, state) in list(self.waits.items()):
+            if now - at <= 60:
+                active.append((at, state))
+            elif now - at > NOTICE_TTL:
+                del self.waits[ref]
+            elif at > self.last[0]:
+                self.last = (at, {"kind": "unknown"})
+        if active:
+            return max(active, key=lambda pair: (pair[1]["urgency"], -pair[0]))
         for table in (self.tools, self.turns):
             if table:
                 return max(table.values(), key=lambda pair: pair[0])
         return self.last
+
+    def notices(self, now):
+        # No session, request or message identifiers leave the collector.
+        self.questions = {
+            key: item for key, item in self.questions.items() if now - item[0] <= NOTICE_TTL
+        }
+        notices = []
+        if self.questions:
+            at = max(item[0] for item in self.questions.values())
+            notices.append({"kind": "question", "since": iso(at), "label": "@space:discord-question"})
+        if self.waits:
+            at, wait = min(self.waits.values(), key=lambda pair: pair[0])
+            notices.append({"kind": "input", "since": iso(at), "label": wait["request"]})
+        return notices
 
 
 class Office:
@@ -145,7 +177,7 @@ class Office:
                 rows, counts, archived = board(self.kanban, now)
                 current = {}
                 running = 0
-                for card, seen, block, signal in rows:
+                for card, seen, block, signal, blocked_at in rows:
                     key = card["id"]
                     owner = card.get("assignee")
                     previous = self.cards.get(key)
@@ -165,7 +197,12 @@ class Office:
                             running = None
                         elif running is not None:
                             running += 1
-                    current[key] = (card, at, block, signal)
+                    if card["status"] == "blocked" and block == "needs_input":
+                        if not isinstance(blocked_at, (int, float)) or not 0 < blocked_at <= now:
+                            blocked_at = previous[4] if previous and previous[4] else now
+                    else:
+                        blocked_at = None
+                    current[key] = (card, at, block, signal, blocked_at)
                     events.append(("task.snapshot", at, card, None))
                 for key in self.cards.keys() & set(archived):
                     events.append(
@@ -211,6 +248,9 @@ class Office:
         activity = self.activity[profile]
         at, state = activity.state(now)
         info = dict(self.people[profile])
+        notices = activity.notices(now)
+        if notices:
+            info["notices"] = notices
         if activity.last_error:
             info["lastError"] = activity.last_error
         assigned = [row for row in self.cards.values() if row[0].get("assignee") == profile]
@@ -218,24 +258,31 @@ class Office:
         if state["kind"] != "waiting" and move and 0 <= now - move[3] < 15 and move[0] >= at:
             at, state = move[0], {"kind": "handoff", "target": move[1]}
             info["task"] = move[2]
-        for card, seen, block, signal in assigned:
-            if card["status"] == "blocked" and signal and 0 <= now - signal["created_at"] <= 60:
-                if state["kind"] == "waiting" and now - at <= 60:
-                    continue
-                if signal["kind"] == "blocked" and block == "needs_input":
-                    at = signal["created_at"]
-                    state = {
-                        "kind": "waiting",
-                        "request": card["title"],
-                        "since": iso(at),
-                        "urgency": max(0, card["priority"]),
-                    }
-                    info["task"] = card["title"]
-                elif signal["kind"] == "gave_up" and signal["created_at"] > at:
-                    at = signal["created_at"]
-                    info["lastError"] = "@space:failed"
-                    info["task"] = card["title"]
-                    state = {"kind": "error", "reason": info["lastError"]}
+        # The current blocked row is fresh evidence. Its original event is
+        # only the start of the wait and may predate the collector itself.
+        pending = [row for row in assigned if row[4] is not None and 0 <= now - row[1] <= 60]
+        if pending and state["kind"] != "waiting":
+            card, at, _, _, since = min(pending, key=lambda row: (-row[0]["priority"], row[4]))
+            state = {
+                "kind": "waiting",
+                "request": card["title"],
+                "since": iso(since),
+                "urgency": max(0, card["priority"]),
+            }
+            info["task"] = card["title"]
+        for card, seen, _, signal, _ in assigned:
+            if (
+                card["status"] == "blocked"
+                and signal
+                and signal["kind"] == "gave_up"
+                and state["kind"] != "waiting"
+                and 0 <= now - signal["created_at"] <= 60
+                and signal["created_at"] > at
+            ):
+                at = signal["created_at"]
+                info["lastError"] = "@space:failed"
+                info["task"] = card["title"]
+                state = {"kind": "error", "reason": info["lastError"]}
             if card["status"] == "running" and 0 < seen <= now:
                 if seen > at and (state["kind"] in ("unknown", "idle", "working") or now - at > 60):
                     at, state = seen, {"kind": "working"}

@@ -1,14 +1,17 @@
 import { zone, type State } from './events'
 
+const discordQuestion = 'Vraag in Discord'
+const clarification = 'Verduidelijking gevraagd'
 const captions = new Map<string, string>([
   ['agent', 'Agent'],
   ['visitor', 'Subagent'],
   ['discussion', 'Groepsgesprek'],
+  ['discord-question', discordQuestion],
   ['session', 'Sessie zonder titel'],
   ['job', 'Geplande taak'],
   ['task', 'Taak zonder titel'],
   ['input', 'Je reactie is nodig'],
-  ['clarify', 'Een vraag wacht op je antwoord'],
+  ['clarify', clarification],
   ['approval', 'Goedkeuring nodig'],
   ['sudo', 'Bevestiging nodig op de server'],
   ['failed', 'Uitvoering mislukt'],
@@ -22,7 +25,8 @@ const captions = new Map<string, string>([
 
 export function localizeCaption(key: string, value: unknown) {
   if (typeof value !== 'string' || !value.startsWith('@space:')) return value
-  if (!['name', 'role', 'title', 'task', 'request', 'reason', 'lastError'].includes(key)) return value
+  if (!['name', 'role', 'title', 'task', 'request', 'reason', 'lastError', 'label'].includes(key))
+    return value
   return captions.get(value.slice(7)) ?? value
 }
 
@@ -95,7 +99,13 @@ export const t = {
   office: 'Kantoor',
   list: 'Lijst',
   needs: 'Jij bent nodig',
-  clear: 'Geen open verzoeken',
+  clear: 'Geen bevestigde verzoeken',
+  questions: 'Mogelijke vragen',
+  discordQuestion,
+  clarification,
+  unconfirmed: 'Niet meer bevestigd',
+  questionInfo: 'Het antwoord eindigde op een vraagteken. Of je reactie nodig is, is niet bevestigd.',
+  inputInfo: 'Geen recente bevestiging. Controleer of dit verzoek nog openstaat.',
   team: 'Team',
   agents: 'agenten',
   loading: 'Kantoor inrichten…',
@@ -151,8 +161,16 @@ export const t = {
   outage: 'Verbinding weg',
   walk: 'Overdracht',
   social: 'Overleg en pauze',
+  attention: 'Vragen en verzoeken',
   stale: 'Oude gegevens',
-  ago: (min: number) => (min ? `${min} min` : 'Nu'),
+  ago: (min: number) =>
+    min >= 1440
+      ? `${Math.floor(min / 1440)} d`
+      : min >= 60
+        ? `${Math.floor(min / 60)} u`
+        : min
+          ? `${min} min`
+          : 'Nu',
   handoff: (name: string) => `Naar ${name}`,
   role: 'Agent',
   desk: 'Werkplek',

@@ -211,6 +211,14 @@ test('live: passkey setup, logout and login, authenticated event stream and text
           name: '<b>New</b>',
           state: { kind: 'meeting' },
           task: '@space:discussion',
+          notices: [
+            { kind: 'question', label: '@space:discord-question', since: envelope.observedAt },
+            {
+              kind: 'input',
+              label: '@space:approval',
+              since: new Date(Date.now() - 120000).toISOString(),
+            },
+          ],
           sessions: [],
           jobs: [],
           visitors: [],
@@ -222,5 +230,10 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await expect(page.locator('.list button')).toContainText('In overleg')
   await expect(page.locator('.list button')).toContainText('Groepsgesprek')
   await expect(page.locator('.request')).toHaveCount(0)
+  await expect(page.locator('.attention h2 .count')).toHaveText('0')
+  await expect(page.getByRole('heading', { name: /Mogelijke vragen/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Niet meer bevestigd/ })).toBeVisible()
+  await page.getByRole('button', { name: /Vraag in Discord/ }).click()
+  await expect(page.getByText(/Het antwoord eindigde op een vraagteken/)).toBeVisible()
   await expect(page.getByText('DEMO')).toHaveCount(0)
 })
