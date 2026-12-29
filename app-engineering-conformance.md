@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container beta 0.0.8 and collector 0.0.7, 2026-12-29. The first deployment uses a single Node
+Container and collector beta 0.0.9, 2026-12-29. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 

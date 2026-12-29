@@ -66,13 +66,17 @@ def run(source, endpoint, office):
         ):
             inbox.bind(str(path))
             inbox.setblocking(False)
-            next_scan = next_beat = retry_at = failures = 0
+            next_scan = next_rooms = next_beat = retry_at = failures = 0
             upload = beat = through = None
             while not stopping:
                 now = time.monotonic()
                 if now >= next_scan:
                     outbox.enqueue(office.scan(time.time()))
                     next_scan = now + 15
+                    next_rooms = now + 1
+                elif now >= next_rooms:
+                    outbox.enqueue(office.refresh_meetings(time.time()))
+                    next_rooms = now + 1
                 if now >= next_beat and (beat is None or beat.done()):
                     if beat:
                         beat.result()
@@ -125,6 +129,9 @@ if __name__ == "__main__":
     if args.check:
         office.scan(time.time())
         print(f"Discovered {len(office.people)} profiles and {len(office.cards)} cards")
+        print(
+            f"Hosted Group Chat stores: {len(office.meetings.paths)}; active local participants: {len(office.meetings.active)}"
+        )
         if not office.observing or not deliver(endpoint, b"[]"):
             raise SystemExit(1)
         print("Token accepted over verified HTTPS; no events written")

@@ -6,6 +6,7 @@ import re
 import sqlite3
 from datetime import datetime
 
+from meetings import Meetings
 from metadata import ZONE, board, iso, metadata, opaque, profiles
 
 logger = logging.getLogger("space.office")
@@ -113,6 +114,7 @@ class Office:
         self.activity = {}
         self.cards = {}
         self.moves = {}
+        self.meetings = Meetings()
         self.totals = {}
         self.observing = False
 
@@ -124,12 +126,18 @@ class Office:
             found = {}
         self.observing = bool(found)
         if not found:
+            self.meetings.discover([])
+            self.meetings.refresh(now)
             logger.warning("No readable Hermes profile found")
             return []
         self.people = {
             opaque(name): metadata(name, home, self.aliases, self.roles) for name, home in found.items()
         }
         self.activity = {key: self.activity.get(key) or Activity() for key in self.people}
+        self.meetings.discover(
+            [self.home / "shared-state.db", *(path / "state.db" for path in found.values())]
+        )
+        self.meetings.refresh(now)
         events = []
         self.totals = {"done": None, "failed": None, "running": None}
         try:
@@ -172,6 +180,10 @@ class Office:
             self.cards.clear()
         return events + [self.snapshot(key, now) for key in self.people] + [self.day(now)]
 
+    def refresh_meetings(self, now):
+        changed = self.meetings.refresh(now)
+        return [self.snapshot(profile, now) for profile in changed if profile in self.people]
+
     def observe(self, event, now):
         if not isinstance(event, dict):
             return []
@@ -180,6 +192,13 @@ class Office:
         if not identifier(profile) or profile not in self.people or type(at) not in (int, float):
             return []
         if not math.isfinite(at) or not 0 <= now - at <= 60:
+            return []
+        if event.get("kind") == "room":
+            if type(event.get("generation")) is int and all(
+                identifier(event.get(k)) for k in ("room", "member", "task")
+            ):
+                self.meetings.pulse(event, at)
+                return self.refresh_meetings(now)
             return []
         if not self.activity[profile].observe(event, at):
             return []
@@ -222,6 +241,11 @@ class Office:
                     at, state = seen, {"kind": "working"}
                 if now - seen <= 60 and state["kind"] in ("working", "thinking", "tool"):
                     info.setdefault("task", card["title"])
+        meeting = self.meetings.active.get(profile)
+        urgent = state["kind"] in ("waiting", "error") and 0 <= now - at <= 60
+        if meeting and 0 <= now - meeting <= 60 and not urgent:
+            at, state = meeting, {"kind": "meeting"}
+            info["task"] = "@space:discussion"
         visitors = [{"id": key, "role": "@space:visitor"} for key in list(activity.children)[:12]]
         return ("agent.snapshot", at or now, {**info, "state": state, "visitors": visitors}, profile)
 

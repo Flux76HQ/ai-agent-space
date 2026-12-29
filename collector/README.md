@@ -124,14 +124,68 @@ change, and check a clarification if one occurs naturally. No messages, voice
 recordings, transcripts or tool arguments are required by this integration.
 Do not assume that every client, provider or voice path emits the same hooks.
 
+## Live meetings
+
+Use **New Group Chat** in Hermes Desktop or the Hermes Webapp, connected to
+the gateway that hosts the agents. Choose local profiles and address them in
+that room, for example with `@all`. Test with a multi-turn discussion long
+enough to see each participant join. Only profiles that actually take a turn
+appear at the table. An invitation, a Discord channel message, `message_agent`,
+a Kanban assignment and concurrent jobs do not establish meeting attendance.
+No extra VM network access or new agent tools are required.
+
+The collector checks the root `shared-state.db` and discovered profile `state.db`
+files for Hermes hosted-room tables. `--check` prints the number of stores and
+active local participants, never chat contents. Zero stores is normal before
+the first hosted chat. Classic client-only rooms, remote peers and an inaccessible
+or unsupported room store are not treated as local meetings.
+
+Every second the collector checks active tasks against their room's local
+membership. A current `running` turn supplies the initial observation.
+`gateway.room.member_activity` supplies liveness for longer turns, coalesced
+per attempt in five-second windows. The callback never reads `payload_view`.
+Only opaque IDs, an execution generation and a timestamp cross the local socket.
+The plugin does not inspect any messages or infer intent from their wording.
+SQLite extracts only the target fields of task metadata, never the prompt.
+
+Hermes can schedule members serially. A participant who just finished a turn
+can remain seated while another turn in the **same room, thread and source
+event** runs. Each participant's own evidence expires after 60 seconds. When
+no fresh turn remains, the normal agent state takes over; human waits and
+errors have priority. A quick exchange entirely between observations may
+not be captured. The office receives only `meeting` and a generic discussion
+caption, so it cannot distinguish separate simultaneous rooms.
+
+Sources for v1.1.1: [Groups and group chats](https://hermesagent.com/docs/user-guide/bot-mode#groups-and-group-chats),
+[observer hook](https://hermesagent.com/docs/user-guide/features/hooks#on_room_member_activity),
+[SDK](https://hermesagent.com/docs/developer-guide/plugins/sdk/hooks#gateway-room-member_activity),
+[task schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/gateway/hosted_room_driver.py)
+and [membership checks](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/gateway/hosted_rooms.py).
+
 ## Update, rotate, stop or remove
 
 - **Update:** back up the private config and state folders. From this checkout
   run `git pull --ff-only`, review changes, then `bash setup.sh update`.
-  Existing configuration, credentials and spool remain in place. Re-run
-  `bash setup.sh plugin NAME` for each previously enabled profile, validate
-  again and reload the relevant Hermes clients. The service restarts only
-  if already running. A collector restart never restarts Hermes.
+  Existing configuration, credentials and spool remain in place. For a
+  transferred archive instead of a Git checkout, extract the new package
+  and use the same commands below from its `collector/` directory. The
+  update restarts only an already-running collector. `refresh-plugins` copies
+  the observer only into previously managed directories and does not enable
+  plugins. For a custom root append the absolute Hermes root as its argument.
+  Restart the gateway only when it is safe to interrupt work; reload other
+  active clients separately.
+
+  ```bash
+  hermes plugins manifest ./ai-agent-space --check &&
+  hermes plugins validate ./ai-agent-space --require-sdk &&
+  bash setup.sh update &&
+  bash setup.sh refresh-plugins &&
+  /usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check
+  ```
+
+  ```bash
+  hermes gateway restart
+  ```
 - **Rotate:** replace `COLLECTOR_TOKEN` in Dockhand, redeploy, repeat the
   hidden token prompt and `--check`, then `systemctl --user restart ai-agent-space`.
   Keep the source ID stable. A spool cannot be replayed under a different
