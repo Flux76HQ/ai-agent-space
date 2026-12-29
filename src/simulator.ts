@@ -1,0 +1,97 @@
+import { day, ingest, type Profile, type SpaceEvent } from './events'
+import { t } from './nl'
+
+export const scenarios = ['live', 'walk', 'busy', 'stale', 'outage'] as const
+export type Scenario = (typeof scenarios)[number]
+const iso = (ms: number) => new Date(ms).toISOString()
+
+export function simulator(start: number, scenario: Scenario) {
+  let sequence = 0
+  let space: Parameters<typeof ingest>[0] = { agents: new Map() }
+  const send = (payload: Pick<SpaceEvent, 'type' | 'data'> & { agentId?: string }, at: number) => {
+    sequence++
+    space = ingest(space, {
+      ...payload,
+      sourceId: 'studio',
+      version: 1,
+      mode: 'demo',
+      observedAt: iso(at),
+      sequence,
+      eventId: `demo-${sequence}`,
+    })
+  }
+  function generate(now: number, warmup = false) {
+    const tick = Math.floor((now - start) / 5000)
+    const phase = ((tick % 12) + 12) % 12
+    const tools = ['terminal', 'github', 'files', 'browser'] as const
+    const states: Profile['state'][] = [
+      scenario === 'walk' || (phase >= 6 && phase <= 7)
+        ? { kind: 'handoff', target: 'p1' }
+        : { kind: 'working' },
+      { kind: 'waiting', request: t.release, urgency: 2, since: iso(start - 240_000) },
+      { kind: 'tool', tool: tools[Math.floor(phase / 3)] },
+      { kind: 'error', reason: t.failure },
+      { kind: 'thinking' },
+      { kind: 'idle' },
+      { kind: 'offline' },
+      { kind: 'working' },
+      { kind: 'unknown' },
+      { kind: 'waiting', request: t.backup, urgency: 1, since: iso(start - 360_000) },
+      { kind: 'tool', tool: 'browser' },
+      { kind: 'handoff', target: 'p10' },
+    ]
+    if (scenario === 'stale') states[4] = { kind: 'unknown' }
+    const at = scenario === 'outage' && !warmup ? start - 90_000 : now
+    send({ type: 'heartbeat', data: { observing: true } }, at)
+    const active = states.slice(0, scenario === 'busy' ? states.length : 7)
+    active.forEach((status, i) => {
+      const [name, role, title] = t.fixtures[i]
+      const state = warmup && status.kind !== 'offline' ? ({ kind: 'working' } as const) : status
+      const task = ['offline', 'idle', 'unknown'].includes(state.kind) ? undefined : title
+      const data: Profile = {
+        name,
+        role,
+        state,
+        task,
+        model: ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3],
+        tokens: 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0),
+        visitors: !warmup && i === 2 && phase < 8 ? [{ id: 'child', role: t.visitor }] : [],
+        sessions: [
+          { id: `s${i}`, title, at: iso(start - 1200000) },
+          { id: `m${i}`, title: t.session, at: iso(start - 5400000) },
+        ],
+        jobs: [
+          {
+            name: i % 2 ? t.reports : t.job,
+            next: iso(start + (i + 1) * 3600000),
+            result: i === 3 ? 'error' : 'ok',
+          },
+        ],
+        lastError: state.kind === 'error' ? state.reason : undefined,
+      }
+      send(
+        { type: 'agent.snapshot', agentId: `p${i}`, data },
+        scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,
+      )
+    })
+    send(
+      {
+        type: 'day.snapshot',
+        data: {
+          day: day(at),
+          done: 18,
+          failed: 1,
+          running:
+            scenario === 'stale'
+              ? null
+              : active.filter((s) => ['working', 'thinking', 'tool', 'handoff'].includes(s.kind)).length,
+          waiting: active.filter((s) => s.kind === 'waiting').length,
+        },
+      },
+      at,
+    )
+    return space
+  }
+  generate(start - 300000, true)
+  return (now: number) => generate(now)
+}
