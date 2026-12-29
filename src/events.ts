@@ -9,6 +9,7 @@ const state = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('thinking') }),
   z.strictObject({ kind: z.literal('tool'), tool: z.enum(['terminal', 'browser', 'files', 'github']) }),
   z.strictObject({ kind: z.literal('handoff'), target: id }),
+  z.strictObject({ kind: z.literal('meeting') }),
   z.strictObject({ kind: z.literal('waiting'), urgency: count, since: time, request: text }),
   z.strictObject({ kind: z.literal('error'), reason: text }),
   z.strictObject({ kind: z.literal('idle') }),

@@ -19,7 +19,18 @@ import { Status } from '../Status'
 import { Board, Monitor } from './Screens'
 import { Model } from './kit'
 import { Figure } from './Figure'
-import { back, front, rear, seat, studio, width, windows } from './studio'
+import { rear, studio, windows } from './studio'
+import {
+  back,
+  deskPlace,
+  layout,
+  loungePlace,
+  meetingPlace,
+  reserve,
+  seat,
+  stationary,
+  width,
+} from './layout'
 
 interface Props {
   data: OfficeView
@@ -36,8 +47,8 @@ interface CameraProps extends Props {
   controls: RefObject<Controls | null>
   reset: number
 }
-const yaw = 0.47,
-  elevation = 0.655
+const yaw = 0.4,
+  elevation = 0.59
 const direction = new Vector3(
   Math.sin(yaw) * Math.cos(elevation),
   Math.sin(elevation),
@@ -68,10 +79,30 @@ function Room(props: CameraProps) {
     reset,
   } = props
   const { camera, size, gl, invalidate } = useThree()
-  const n = agents.length,
-    end = front(n),
+  const previous = useRef({ idle: new Map<string, number>(), meeting: new Map<string, number>() })
+  const n = agents.length
+  // Silence is not a return-to-work signal. Reserve a stopped figure's last place.
+  function occupants(zone: 'idle' | 'meeting') {
+    return agents
+      .filter(
+        ({ id, state }) =>
+          state.kind === zone || (stationary.has(state.kind) && previous.current[zone].has(id)),
+      )
+      .map((a) => a.id)
+  }
+  const attending = occupants('meeting')
+  const meetingCount = attending.length
+  const room = useMemo(() => layout(n, meetingCount), [n, meetingCount])
+  const spots = {
+    idle: reserve(occupants('idle'), previous.current.idle, room.rows * 12),
+    meeting: reserve(attending, previous.current.meeting, room.rows * 6),
+  }
+  useLayoutEffect(() => {
+    previous.current = spots
+  })
+  const end = room.end,
     night = hour < 7 || hour >= 19
-  const floor = useMemo(() => studio(n), [n])
+  const floor = useMemo(() => studio(n, room), [n, room])
   const wall = useMemo(rear, [])
   const side = useMemo(() => windows(end, night), [end, night])
   const rearGroup = useRef<Group>(null),
@@ -127,7 +158,7 @@ function Room(props: CameraProps) {
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
     invalidate()
-  }, [gl, n, night, invalidate])
+  }, [gl, room, night, invalidate])
   useFrame((_, delta) => {
     const orbit = controls.current
     if (!orbit || !(camera instanceof OrthographicCamera)) return
@@ -151,17 +182,20 @@ function Room(props: CameraProps) {
     for (const node of labels.current.querySelectorAll('button')) {
       const i = Number(node.dataset.index)
       const pos = seat(i)
-      v.set(pos.x + 1.53, 0.71, pos.z + 1.08).project(camera)
+      const away = ['idle', 'meeting', 'handoff'].includes(agents[i]?.state.kind)
+      if (away) v.set(pos.x + 0.3, 1.87, pos.z - 0.65)
+      else v.set(pos.x + 1.53, 0.71, pos.z + 1.08)
+      v.project(camera)
       const x = Math.round((size.width * (v.x + 1)) / 2),
         y = Math.round((size.height * (1 - v.y)) / 2)
       const hidden =
         (focus >= 0 && i !== focus) ||
-        placed.some((p) => Math.abs(p.x - x) < (camera.zoom < 42 ? 78 : 147) && Math.abs(p.y - y) < 35)
+        placed.some((p) => Math.abs(p.x - x) < (camera.zoom < 35 ? 78 : 147) && Math.abs(p.y - y) < 35)
       node.hidden = hidden
       if (hidden) continue
       placed.push({ x, y })
       node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
-      node.classList.toggle('compact', camera.zoom < 42)
+      node.classList.toggle('compact', camera.zoom < 35)
       const signal = node.querySelector<HTMLElement>('.signal')
       if (signal) {
         v.set(pos.x - 0.98, 2.63, pos.z + 0.55).project(camera)
@@ -216,22 +250,34 @@ function Room(props: CameraProps) {
       {agents.map((agent, i) => {
         const { state, id } = agent
         const target = state.kind === 'handoff' ? agents.findIndex((a) => a.id === state.target) : -1
+        const home = deskPlace(room, i)
+        const place =
+          state.kind === 'idle'
+            ? loungePlace(room, spots.idle.get(id)!)
+            : state.kind === 'meeting'
+              ? meetingPlace(room, spots.meeting.get(id)!)
+              : target >= 0
+                ? deskPlace(room, target, true)
+                : home
         const props = {
           index: i,
           reduced,
-          target,
-          loungeX: n <= 7 ? 3.64 : 0,
-          loungeZ: end - 1.96,
+          home,
           onClick: () => onSelect(id),
         }
         return (
           <Fragment key={id}>
             <Monitor agent={agent} index={i} onClick={props.onClick} />
-            {state.kind !== 'offline' && (
-              <Figure key={state.kind + target} id={id} state={state} {...props} />
-            )}
+            {state.kind !== 'offline' && <Figure id={id} state={state} place={place} {...props} />}
             {agent.visitors.map((visitor) => (
-              <Figure key={visitor.id} id={visitor.id} state={{ kind: 'working' }} visitor {...props} />
+              <Figure
+                key={visitor.id}
+                id={visitor.id}
+                state={{ kind: 'working' }}
+                place={home}
+                visitor
+                {...props}
+              />
             ))}
           </Fragment>
         )
@@ -247,7 +293,19 @@ export default function Office(props: Props) {
   const [reset, setReset] = useState(0)
   const labels = useRef<HTMLDivElement>(null),
     controls = useRef<Controls>(null)
-  const [supported] = useState(() => !!document.createElement('canvas').getContext('webgl2'))
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [supported] = useState(() => {
+    const probe = document.createElement('canvas').getContext('webgl2')
+    probe?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!probe
+  })
+  useLayoutEffect(() => {
+    const element = canvas.current
+    if (!element) return
+    element.addEventListener('webglcontextlost', onFail)
+    // Fiber deliberately releases the context when this view unmounts.
+    return () => element.removeEventListener('webglcontextlost', onFail)
+  }, [onFail])
   useEffect(() => {
     if (!supported) onFail()
     const change = () => setHidden(document.hidden)
@@ -301,15 +359,13 @@ export default function Office(props: Props) {
     >
       {supported && (
         <Canvas
+          ref={canvas}
           orthographic
           camera={{ position: [12, 22, 31], near: 0.1, far: 120 }}
           gl={{ antialias: true, alpha: true }}
           dpr={[1, 1.5]}
           shadows={{ type: PCFShadowMap }}
           frameloop={hidden ? 'never' : reduced ? 'demand' : 'always'}
-          onCreated={({ gl }) =>
-            gl.domElement.addEventListener('webglcontextlost', onFail, { once: true })
-          }
         >
           <Room {...props} controls={controls} labels={labels} reset={reset} />
         </Canvas>

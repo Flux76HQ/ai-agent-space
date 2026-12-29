@@ -1,4 +1,15 @@
 import { Kit } from './kit'
+import {
+  back,
+  loungePlace,
+  meetingPlace,
+  meetingX,
+  seat,
+  sofas,
+  width,
+  zoneStart,
+  type Layout,
+} from './layout'
 
 const oak = '#c0804f',
   light = '#f2bf84',
@@ -6,16 +17,6 @@ const oak = '#c0804f',
   cream = '#fff0d6',
   leaf = '#448354'
 const books = ['#cf6540', '#faf1da', '#427775', '#eeb343', '#743f45', '#84a9aa']
-export const spacing = 3.65
-// Fill the central pair and window seats before expanding towards the lounge.
-export const seat = (index: number) => {
-  const i = [3, 4, 1, 6, 5, 0, 2][index] ?? index
-  return { x: ((i % 3) - 1) * 4.45, z: (Math.floor(i / 3) - 1) * spacing }
-}
-export const front = (count: number) =>
-  (Math.max(1, Math.ceil(count / 3) - 1) + (count > 7 ? 1 : 0)) * spacing + 2.16
-export const back = -6
-export const width = 14.2
 
 function plant(k: Kit, x: number, y: number, z: number, s: number, color = cream) {
   k.add('pot', color, x, y + 0.36 * s, z, 0.93 * s, 0.76 * s, 0.93 * s)
@@ -58,27 +59,99 @@ function mug(k: Kit, x: number, y: number, z: number, c: string) {
   k.add('ring', c, x + 0.11, y + 0.15, z, 0.17, 0.18, 0.23)
 }
 
-function sofa(k: Kit, x: number, z: number) {
-  k.add('rod', '#d19a61', x, 0.028, z, 4.05, 0.05, 3.3)
-  k.add('rod', '#ffe0a5', x, 0.06, z, 3.85, 0.035, 3.1)
-  k.add('rod', '#eab77b', x, 0.085, z, 3.67, 0.025, 2.96)
+function lounge(k: Kit, room: Layout, row: number) {
+  const start = zoneStart(room, row)
+  sofas.forEach((x, i) => {
+    const slot = row * 12 + i * 3
+    const z = loungePlace(room, slot).path.at(-1)!.z
+    const frame = i ? '#a9533e' : '#35675e'
+    const cloth = i ? '#ee9864' : '#73b09a'
+    k.add('soft', i ? '#91b1b3' : '#edbc77', x, 0.036, start + 3.32, 4.74, 0.07, 5.33)
+    k.add('soft', cream, x, 0.078, start + 3.32, 4.5, 0.022, 5.09)
+    k.add('soft', i ? '#abcccb' : '#ffdaa0', x, 0.094, start + 3.32, 4.39, 0.018, 4.98)
+    for (const side of [-1, 1]) {
+      k.add('soft', dark, x + side * 1.64, 0.29, z, 0.18, 0.38, 0.9)
+      k.add('soft', frame, x + side * 2, 0.76, z, 0.28, 0.98, 1.47)
+    }
+    k.add('soft', frame, x, 0.51, z, 4.05, 0.39, 1.42)
+    k.add('soft', frame, x, 1.12, z - 0.63, 4.18, 1.38, 0.39, -0.1)
+    for (let n = 0; n < 3; n++) {
+      const cushion = loungePlace(room, slot + n).path.at(-1)!
+      const stool = loungePlace(room, slot + n + 6).path.at(-1)!
+      k.add('soft', cloth, cushion.x, 0.74, z, 1.22, 0.29, 1.21)
+      k.add('soft', cloth, cushion.x, 1.27, z - 0.53, 1.22, 1, 0.33, -0.1)
+      k.add('rod', frame, stool.x, 0.4, stool.z, 1, 0.61, 1)
+      k.add('rod', n === 0 ? '#f3b04e' : cloth, stool.x, 0.75, stool.z, 1.04, 0.2, 1.04)
+    }
+    const table = z + 2.02
+    k.add('rod', oak, x, 0.36, table, 1.33, 0.58, 0.72)
+    k.add('rod', light, x, 0.68, table, 2.4, 0.16, 1.22)
+    plant(k, x, 0.76, table, 0.33, cream)
+    mug(k, x + 0.67, 0.76, table, cream)
+    k.add('box', books[i * 2], x - 0.6, 0.815, table, 0.58, 0.1, 0.41, 0, 0.16)
+    k.add('box', cream, x - 0.6, 0.88, table, 0.53, 0.035, 0.37, 0, 0.16)
+  })
+  plant(k, 9.13, 0, start + 1.65, 0.84)
+  plant(k, -1.9, 0, start + 4.35, 0.7, '#d76e4e')
+  k.add('rod', dark, 9.18, 0.12, start + 4.4, 0.68, 0.16, 0.68)
+  k.add('rod', oak, 9.18, 1.42, start + 4.4, 0.09, 2.71, 0.09)
+  k.add('pot', '#ffd789', 9.18, 2.72, start + 4.4, 0.93, 0.65, 0.93, Math.PI)
+}
+
+function conference(k: Kit, room: Layout, row: number) {
+  const x = meetingX,
+    z = zoneStart(room, row) + 3.18
+  k.add('soft', '#b87654', x, 0.034, z, 5.98, 0.06, 5.42)
+  k.add('soft', '#e8ab7d', x, 0.075, z, 5.76, 0.04, 5.19)
   for (const side of [-1, 1]) {
-    k.add('soft', '#804d2d', x + side * 1.25, 0.26, z - 0.48, 0.18, 0.4, 0.8)
-    k.add('soft', '#418073', x + side * 1.48, 0.72, z - 0.6, 0.34, 0.83, 1.26)
+    k.add('soft', '#965434', x + side * 1.58, 0.58, z, 0.24, 1, 1.13)
+    k.add('soft', dark, x + side * 1.58, 0.15, z, 0.57, 0.11, 1.23)
   }
-  k.add('soft', '#35675e', x, 0.51, z - 0.65, 3.08, 0.39, 1.27)
-  k.add('soft', '#529484', x, 1.08, z - 1.16, 3.14, 1.25, 0.4, -0.1)
-  for (let i = -1; i <= 1; i++) {
-    k.add('soft', '#73b09a', x + i * 0.91, 0.77, z - 0.46, 0.89, 0.26, 0.93)
-    k.add('soft', '#65a28d', x + i * 0.91, 1.23, z - 0.94, 0.9, 0.96, 0.3, -0.12)
+  k.add('soft', oak, x, 1.04, z, 5.07, 0.22, 1.92)
+  k.add('soft', '#ffdfa9', x, 1.16, z, 5.11, 0.1, 1.96)
+  k.add('rod', '#37465a', x, 1.25, z, 0.56, 0.1, 0.56)
+  k.add('rod', '#98d6d2', x, 1.31, z, 0.25, 0.03, 0.25)
+  for (let i = 0; i < 6; i++) {
+    const place = meetingPlace(room, row * 6 + i)
+    const pos = place.path.at(-1)!
+    const side = i % 2 ? 1 : -1
+    k.add('rod', dark, pos.x, 0.4, pos.z, 0.13, 0.65, 0.13)
+    k.add('rod', dark, pos.x, 0.16, pos.z, 0.76, 0.11, 0.76)
+    k.add('soft', '#396062', pos.x, 0.75, pos.z, 1.02, 0.2, 0.95)
+    k.add('soft', '#427e7a', pos.x, 1.14, pos.z + side * 0.45, 1.02, 0.87, 0.2, side * 0.12)
+    if (i % 3 === 0) {
+      k.add('box', '#617279', pos.x, 1.24, z + side * 0.53, 0.94, 0.06, 0.54)
+      k.add('soft', '#445668', pos.x, 1.54, z + side * 0.29, 0.94, 0.64, 0.06, side * 0.19)
+    } else {
+      k.add('box', cream, pos.x, 1.24, z + side * 0.62, 0.54, 0.045, 0.41, 0, side * 0.15)
+      k.add('box', books[i], pos.x, 1.28, z + side * 0.63, 0.36, 0.04, 0.04, 0, side * 0.54)
+    }
+    if (i % 2 === 1) mug(k, pos.x + 0.45, 1.21, z + side * 0.41, cream)
   }
-  k.add('soft', '#ffb339', x + 1, 1.16, z - 0.65, 0.58, 0.58, 0.26, -0.18, 0.1, 0.32)
-  k.add('soft', '#f9d7a1', x - 1, 1.16, z - 0.65, 0.58, 0.58, 0.26, -0.18, -0.1, -0.3)
-  for (const a of [0, 2.1, 4.2])
-    k.add('rod', oak, x + 0.45 * Math.cos(a), 0.35, z + 0.89 + 0.26 * Math.sin(a), 0.095, 0.6, 0.095)
-  k.add('rod', light, x, 0.66, z + 0.89, 1.63, 0.14, 1)
-  mug(k, x + 0.38, 0.73, z + 0.9, cream)
-  k.add('box', '#d75c41', x - 0.23, 0.77, z + 0.89, 0.52, 0.08, 0.37, 0, 0.23)
+  // Freestanding planning board facing the meeting table.
+  for (const side of [-1, 1]) {
+    k.add('box', oak, -8.86, 1.39, z + side * 1.16, 0.09, 2.78, 0.11)
+    k.add('box', dark, -8.86, 0.13, z + side * 1.16, 0.77, 0.15, 0.17)
+  }
+  k.add('soft', dark, -8.86, 1.99, z, 0.18, 1.92, 3.19)
+  k.add('box', '#fffbef', -8.75, 1.99, z, 0.055, 1.72, 2.99)
+  for (let i = 0; i < 3; i++) {
+    const column = z + (i - 1) * 0.9
+    k.add('box', '#658986', -8.71, 2.58, column, 0.03, 0.08, 0.62)
+    for (let n = 0; n <= i; n++)
+      k.add(
+        'box',
+        books[(i + n + 2) % 6],
+        -8.71,
+        2.25 - 0.4 * n,
+        column,
+        0.03,
+        0.29,
+        0.45,
+        0.12 * (i - 1),
+      )
+  }
+  plant(k, -8.67, 0, z + 2.47, 0.83)
 }
 
 function desk(k: Kit, i: number) {
@@ -119,9 +192,9 @@ function desk(k: Kit, i: number) {
   k.origin.set(0, 0, 0)
 }
 
-export function studio(count: number) {
+export function studio(count: number, room: Layout) {
   const k = new Kit(),
-    end = front(count),
+    end = room.end,
     depth = end - back,
     center = (end + back) / 2
   k.add('box', '#a97351', 0, -0.36, center, width + 0.2, 0.46, depth + 0.2)
@@ -146,40 +219,21 @@ export function studio(count: number) {
     }
   }
   for (let i = 0; i < count; i++) desk(k, i)
-  const lounge = count <= 7 ? 3.64 : 0
-  sofa(k, lounge, end - 1.96)
-  plant(k, 6.32, 0, back + 0.96, 1.06, '#e77d52')
-  plant(k, -6.28, 0, end - 0.66, 0.96)
-  plant(k, 6.34, 0, end - 0.62, 0.71)
-  plant(k, -6.26, 0, back + 1, 1.16, '#d97649')
+  for (let row = 0; row < room.rows; row++) {
+    conference(k, room, row)
+    lounge(k, room, row)
+  }
+  plant(k, 8.89, 0, back + 0.96, 1.06, '#e77d52')
+  plant(k, -8.78, 0, back + 1, 1.16, '#d97649')
   if (count <= 7) {
-    k.add('soft', oak, -0.85, 0.29, end - 0.54, 2.55, 0.56, 0.81)
-    k.add('box', dark, -0.85, 0.574, end - 0.54, 2.4, 0.02, 0.69)
-    for (let j = 0; j < 5; j++) plant(k, -1.8 + j * 0.47, 0.34, end - 0.54, 0.44 + 0.1 * (j % 3), oak)
-    const z = end - 2.59
-    k.add('rod', '#bb7557', -0.42, 0.035, z, 3.03, 0.064, 2.85)
-    k.add('rod', '#e9a478', -0.42, 0.073, z, 2.87, 0.027, 2.69)
-    k.add('rod', '#77503e', -0.42, 0.49, z, 0.18, 0.8, 0.18)
-    k.add('rod', '#724c38', -0.42, 0.13, z, 0.74, 0.09, 0.74)
-    k.add('rod', cream, -0.42, 0.91, z, 1.64, 0.12, 1.64)
-    for (const sign of [-1, 1]) {
-      const x = -0.42 + sign * 0.99
-      for (const a of [0, 2.1, 4.2])
-        k.add(
-          'rod',
-          oak,
-          x + 0.22 * Math.cos(a),
-          0.31,
-          z + sign * 0.51 + 0.22 * Math.sin(a),
-          0.09,
-          0.49,
-          0.09,
-        )
-      k.add('rod', '#35786e', x, 0.6, z + sign * 0.51, 0.72, 0.19, 0.72)
-      k.add('box', '#fffbef', -0.44 + 0.19 * sign, 1.01, z + 0.19, 0.36, 0.058, 0.51, 0, 0, sign * 0.08)
-    }
-    plant(k, -0.18, 0.97, z - 0.34, 0.27, '#e07549')
-    mug(k, -0.87, 0.97, z - 0.18, '#4b8785')
+    k.add('soft', oak, 7.18, 0.52, -3.9, 3.1, 1, 1.15)
+    k.add('soft', cream, 7.18, 1.08, -3.9, 3.22, 0.14, 1.24)
+    k.add('soft', '#65767b', 7.22, 1.53, -3.89, 1.38, 0.8, 0.88)
+    k.add('box', '#25333a', 7.22, 1.46, -3.43, 1.16, 0.21, 0.04)
+    k.add('box', cream, 7.22, 1.4, -3.28, 0.87, 0.035, 0.44)
+    k.add('box', cream, 7.22, 2, -4.13, 0.89, 0.59, 0.05, -0.24)
+    plant(k, 8.35, 1.15, -3.82, 0.51)
+    plant(k, 5.93, 1.15, -3.82, 0.38, '#cf794c')
   }
   // Coffee bar with a grinder, espresso machine and stacked cups.
   k.add('soft', '#97613c', -4.57, 0.6, back + 0.47, 2.9, 1.2, 0.85)
@@ -203,7 +257,14 @@ export function rear() {
   k.add('box', '#ffe4bc', 0, 2.09, back - 0.13, width + 0.24, 4.22, 0.26)
   k.add('box', light, 0, 4.23, back - 0.12, width + 0.44, 0.18, 0.44)
   k.add('box', oak, 0, 0.16, back + 0.03, width, 0.31, 0.12)
-  for (const x of [-6.94, -2.95, 2.95, 6.94]) k.add('box', oak, x, 2.1, back + 0.015, 0.18, 4.21, 0.23)
+  for (const x of [-9.64, -6.94, -2.95, 2.95, 6.94, 9.64])
+    k.add('box', oak, x, 2.1, back + 0.015, 0.18, 4.21, 0.23)
+  for (const x of [-8.29, 8.29]) {
+    k.add('box', '#72989b', x, 2.36, back + 0.05, 2.16, 2.58, 0.1)
+    for (const sign of [-1, 1])
+      k.add('box', '#b2dce0', x + sign * 0.51, 2.36, back + 0.11, 0.93, 2.37, 0.04)
+    k.add('box', oak, x, 1.05, back + 0.21, 2.3, 0.15, 0.49)
+  }
   k.add('box', '#633e2c', 0, 2.78, back + 0.08, 5.5, 2.82, 0.2)
   k.add('box', '#202e33', 0, 2.78, back + 0.18, 5.37, 2.69, 0.12)
   k.add('box', oak, -4.72, 2.73, back + 0.28, 2.95, 0.12, 0.48)

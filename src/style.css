@@ -433,6 +433,7 @@ header {
 .working,
 .tool,
 .handoff,
+.meeting,
 .thinking {
   color: color-mix(in srgb, var(--cp-success) 72%, var(--cp-text));
 }
