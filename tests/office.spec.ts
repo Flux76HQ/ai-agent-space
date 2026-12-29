@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }, info) => {
   await post('confirm', { code: new TOTP({ secret: enrollment.secret }).generate() })
 })
 test.afterEach(async () => {
-  await app.close()
+  await app?.close()
 })
 
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {

@@ -160,9 +160,9 @@ npm run test:browser
 
 Browser tests serve the compiled build through a temporary Node server. CI jobs require Flux76HQ
 `self-hosted`, `linux`, `x64` runners with access to this repository. The demo
-job runs only for same-repository branches. Provision the Chromium system libraries
-once on the host following the [runner guide](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/infrastructure/github-runners.md);
-CI installs only the matching headless browser, without `sudo`. CI also builds the
+job runs only for same-repository branches. Follow the [runner guide](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/infrastructure/github-runners.md)
+for Docker and Python prerequisites. Browser tests run inside the matching official
+Playwright container with no external network or host Chromium dependency. CI also builds the
 image and runs `node scripts/check-container.mjs <image>` with a private test bind.
 `npm ci` configures `.githooks` for this worktree unless another hooks path exists.
 All paths except Markdown and text docs are protected. Stage changes, run `npm run bump`,

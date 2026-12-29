@@ -1,5 +1,5 @@
 name: ai-agent-space
-version: 0.0.4
+version: 0.0.5
 description: Forward metadata-only observations to the local AI Agent Space collector.
 provides_hooks:
   - api_request_error
