@@ -1,5 +1,30 @@
 import { zone, type State } from './events'
 
+const captions = new Map<string, string>([
+  ['agent', 'Agent'],
+  ['visitor', 'Subagent'],
+  ['session', 'Sessie zonder titel'],
+  ['job', 'Geplande taak'],
+  ['task', 'Taak zonder titel'],
+  ['input', 'Je reactie is nodig'],
+  ['clarify', 'Een vraag wacht op je antwoord'],
+  ['approval', 'Goedkeuring nodig'],
+  ['sudo', 'Bevestiging nodig op de server'],
+  ['failed', 'Uitvoering mislukt'],
+  ['tool', 'Toolaanroep mislukt'],
+  ['rate_limit', 'Aanvraaglimiet bereikt'],
+  ['billing', 'Factureringsprobleem bij de aanbieder'],
+  ['timeout', 'Time-out bij de aanbieder'],
+  ['server_error', 'Serverfout bij de aanbieder'],
+  ['overloaded', 'Aanbieder overbelast'],
+])
+
+export function localizeCaption(key: string, value: unknown) {
+  if (typeof value !== 'string' || !value.startsWith('@space:')) return value
+  if (!['name', 'role', 'title', 'task', 'request', 'reason', 'lastError'].includes(key)) return value
+  return captions.get(value.slice(7)) ?? value
+}
+
 const clock = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
 export const time = (at: number | string) => clock.format(new Date(at))
 export const hour = (now: number) => Number(time(now).split(':')[0])

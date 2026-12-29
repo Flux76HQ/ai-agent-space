@@ -64,3 +64,15 @@ an agent's lifetime. Stale requests and tasks leave the current view, and the la
 observation remains visible. A stale heartbeat invalidates all current states;
 `observing: false` denotes a reachable collector without source visibility. Daily
 figures also expire at local midnight. History retains eight transitions per agent.
+
+## Collector conventions
+
+The [collector](collector/README.md) emits the same contract. Session, profile
+and task IDs are opaque local digests. For a fixed caption in a display field
+(`name`, `role`, `title`, `task`, `request`, `reason` or `lastError`), producers
+may use the reserved `@space:` prefix followed by `agent`, `visitor`, `session`,
+`job`, `task`, `input`, `clarify`, `approval`, `sudo`, `failed`, `tool`,
+`rate_limit`, `billing`, `timeout`, `server_error` or `overloaded`. The Dutch
+catalogue translates these exact captions; unknown text stays plain text.
+This allows a request or failure to be classified without transmitting its text.
+No collector-specific route, provider SDK or credentials are needed in the browser.

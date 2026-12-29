@@ -9,3 +9,8 @@ test-results/
 data/
 *.sqlite*
 space-container-*/
+__pycache__/
+*.pyc
+.venv/
+collector/config.ini
+collector/token
