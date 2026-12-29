@@ -1,10 +1,11 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { type Group, Vector3 } from 'three'
+import { type Group, MathUtils } from 'three'
 import { look } from '../people'
 import type { State } from '../events'
 import { Kit, Model } from './kit'
-import { seat, spacing } from './studio'
+import { seat, stationary, type Place } from './layout'
+import { Walker } from './walk'
 
 function person(id: string) {
   const { hair, skin, shirt, style } = look(id)
@@ -39,12 +40,9 @@ function person(id: string) {
   return k
 }
 
-const still = new Set(['error', 'unknown', 'stale'])
-const legs = new Kit()
-for (const side of [-1, 1]) {
-  legs.add('soft', '#324157', side * 0.205, 0.49, 0, 0.34, 0.62, 0.43)
-  legs.add('soft', '#fff5d7', side * 0.205, 0.178, 0.079, 0.37, 0.245, 0.58)
-}
+const leg = new Kit()
+leg.add('soft', '#324157', 0, -0.31, 0, 0.34, 0.62, 0.43)
+leg.add('soft', '#fff5d7', 0, -0.622, 0.079, 0.37, 0.245, 0.58)
 function arm(id: string, raised: boolean, thinking: boolean) {
   const { shirt, skin } = look(id),
     k = new Kit()
@@ -60,81 +58,66 @@ interface Props {
   index: number
   state: State
   reduced: boolean
-  target: number
-  loungeX: number
-  loungeZ: number
+  place: Place
+  home: Place
   visitor?: boolean
   onClick: () => void
 }
-export function Figure({
-  id,
-  index,
-  state,
-  reduced,
-  target,
-  loungeX,
-  loungeZ,
-  visitor,
-  onClick,
-}: Props) {
+export function Figure({ id, index, state, reduced, place, home, visitor, onClick }: Props) {
   const group = useRef<Group>(null),
     body = useRef<Group>(null),
+    leftLeg = useRef<Group>(null),
+    rightLeg = useRef<Group>(null),
     a = useRef<Group>(null),
     b = useRef<Group>(null)
+  const [walker] = useState(() => new Walker(state.kind === 'handoff' ? home : place))
   const figure = useMemo(() => person(id), [id])
-  const waiting = state.kind === 'waiting',
-    thinking = state.kind === 'thinking'
+  const [walking, setWalking] = useState(false)
+  const waiting = !walking && state.kind === 'waiting',
+    thinking = !walking && state.kind === 'thinking'
   const armL = useMemo(() => arm(id, false, thinking), [id, thinking])
   const armR = useMemo(() => arm(id, waiting, false), [id, waiting])
-  const idle = state.kind === 'idle'
-  const travel = state.kind === 'handoff' && target !== -1
-  const path = useMemo(() => {
-    const from = seat(index),
-      to = seat(target)
-    const start = new Vector3(from.x + 0.24, 0, from.z - 0.62)
-    if (idle) return [new Vector3(loungeX, 0.15, loungeZ - 0.39)]
-    if (visitor) return [new Vector3(from.x + 1.48, 0.07, from.z - 0.74)]
-    if (!travel || reduced) return [travel ? new Vector3(to.x - 1.13, 0, to.z - 0.82) : start]
-    const lane = from.z - spacing / 2
-    return [
-      start,
-      new Vector3(start.x, 0, lane),
-      new Vector3(to.x - 1.13, 0, lane),
-      new Vector3(to.x - 1.13, 0, to.z - 0.82),
-    ]
-  }, [index, target, visitor, idle, loungeX, loungeZ, travel, reduced])
-  const progress = useRef(0)
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, gl }, delta) => {
     const g = group.current!
     const t = clock.elapsedTime * 3 + index
-    const animate = !reduced && !still.has(state.kind)
-    const walking = progress.current < path.length - 1
-    if (walking) {
-      const step = Math.floor(progress.current)
-      const to = path[step + 1],
-        from = path[step]
-      progress.current = Math.min(
-        step + 1,
-        progress.current + (Math.min(delta, 0.1) * 2) / Math.max(0.1, from.distanceTo(to)),
-      )
-      g.position.lerpVectors(from, to, progress.current - step)
-      g.rotation.y = Math.atan2(to.x - from.x, to.z - from.z)
-      g.position.y += 0.15 * Math.abs(Math.sin(t * 4))
+    const stopped = stationary.has(state.kind)
+    const animate = !reduced && !stopped
+    const dt = Math.min(0.1, delta)
+    const previousSeat = walker.seated
+    if (!visitor && !stopped) walker.advance(place, dt, reduced)
+    const moving = !visitor && animate && walker.moving
+    if (moving !== walking) setWalking(moving)
+    if (moving || walking || previousSeat !== walker.seated) gl.shadowMap.needsUpdate = true
+    const stride = moving ? Math.sin(walker.stride) * (1 - walker.seated) : 0
+    const sit = visitor ? 0 : walker.seated
+    if (visitor) {
+      const origin = seat(index)
+      g.position.set(origin.x + 1.48, 0.07, origin.z - 0.74)
+      g.rotation.y = -0.95
     } else {
-      g.position.copy(path[path.length - 1])
-      g.rotation.y = travel ? 1.4 : idle ? 0.2 : visitor ? -0.95 : -0.29
+      g.position.set(walker.position.x, 0.07 + 0.095 * Math.abs(stride) + 0.125 * sit, walker.position.z)
+      g.rotation.y = walker.yaw
+      const scale = stopped ? g.scale.x : state.kind === 'idle' || state.kind === 'meeting' ? 0.86 : 1
+      g.scale.setScalar(reduced ? scale : MathUtils.damp(g.scale.x, scale, 7, dt))
     }
+    leftLeg.current!.rotation.x = -1.25 * sit + stride * 0.67
+    rightLeg.current!.rotation.x = -1.25 * sit - stride * 0.67
     body.current!.position.y = animate ? 0.021 * Math.sin(t) : 0
-    body.current!.rotation.z = animate && thinking ? 0.115 * Math.sin(t * 0.58) : 0
+    body.current!.rotation.z = moving
+      ? stride * 0.045
+      : animate && thinking
+        ? 0.115 * Math.sin(t * 0.58)
+        : 0
     const typing = animate && (state.kind === 'working' || state.kind === 'tool')
-    a.current!.rotation.x = typing ? 0.235 * Math.sin(t * 4) : 0
-    b.current!.rotation.x = typing ? -0.235 * Math.sin(t * 4) : 0
+    const gesture = animate && state.kind === 'meeting' ? 0.18 * Math.sin(t) : 0
+    a.current!.rotation.x = moving ? 0.94 - stride * 0.61 : typing ? 0.235 * Math.sin(t * 4) : gesture
+    b.current!.rotation.x = moving ? 0.94 + stride * 0.61 : typing ? -0.235 * Math.sin(t * 4) : 0
     b.current!.rotation.z = waiting ? -0.47 + (animate ? 0.12 * Math.sin(t) : 0) : 0
   })
   return (
     <group
       ref={group}
-      scale={visitor ? 0.64 : idle ? 0.83 : 1}
+      scale={visitor ? 0.64 : 1}
       onClick={(e) => {
         if (e.delta < 5) {
           e.stopPropagation()
@@ -142,7 +125,12 @@ export function Figure({
         }
       }}
     >
-      <Model kit={legs} />
+      <group position={[-0.205, 0.8, 0]} ref={leftLeg}>
+        <Model kit={leg} />
+      </group>
+      <group position={[0.205, 0.8, 0]} ref={rightLeg}>
+        <Model kit={leg} />
+      </group>
       <group ref={body}>
         <Model kit={figure} />
         <group ref={a} position={[-0.44, 1.43, 0]}>

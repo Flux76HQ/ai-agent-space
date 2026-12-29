@@ -12,6 +12,7 @@ import {
   Keyboard,
   Terminal,
   Unplug,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { State } from './events'
@@ -25,6 +26,7 @@ const icons: Record<State['kind'], LucideIcon> = {
   idle: Coffee,
   error: CircleAlert,
   handoff: ArrowRightLeft,
+  meeting: Users,
   unknown: BadgeHelp,
   stale: Hourglass,
   offline: Unplug,

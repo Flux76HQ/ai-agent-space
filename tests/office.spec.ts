@@ -65,6 +65,26 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   expect(errors).toEqual([])
 })
 
+test('returns from the board after the old canvas releases WebGL', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const office = page.getByRole('button', { name: 'Kantoor', exact: true })
+  const canvas = page.locator('.stage canvas')
+  const desk = page.getByRole('button', { name: /Bekijk Henk/ })
+  await expect.poll(() => desk.evaluate((e) => e.style.transform)).toContain('translate')
+  const original = await canvas.evaluateHandle((element) => element)
+  await page.getByRole('button', { name: 'Takenbord' }).click()
+  await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
+  await expect(canvas).toHaveCount(0)
+  await original.evaluate((element) => element.dispatchEvent(new Event('webglcontextlost')))
+  await original.dispose()
+  await expect(office).toBeEnabled()
+  await office.click()
+  await expect.poll(() => desk.evaluate((e) => e.style.transform)).toContain('translate')
+  await canvas.dispatchEvent('webglcontextlost')
+  await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
+})
+
 test('supports outages and a changing roster without WebGL', async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),

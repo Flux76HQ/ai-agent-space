@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import type { Agent, OfficeView } from '../events'
 import { t, describe } from '../nl'
-import { back, seat } from './studio'
+import { back, seat } from './layout'
 
 function display(width: number, height: number) {
   const canvas = document.createElement('canvas')

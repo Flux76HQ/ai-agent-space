@@ -130,8 +130,12 @@ arrow keys to orbit and tilt, and +/− to zoom. Reset returns to the whole room
 phones and replaces the canvas without WebGL 2. Reduced motion skips camera flights
 and character animation. The clock and lighting use Amsterdam time (day: 07:00–19:00).
 
-The scenario selector offers the working day, a handoff, twelve agents, old observations
-and a lost connection. In the working day, tools change every 15 seconds, a visitor
+The scenario selector offers the working day, a handoff, meetings and breaks,
+twelve agents, old observations and a lost connection. Select **Overleg en pauze**
+to see four agents at the meeting table and three on the sofa, then a shared
+break after 15 seconds and the return to desks after 30 seconds. The office
+reserves individual seats and expands the shared area for larger teams.
+In the working day, tools change every 15 seconds, a visitor
 leaves after 40 seconds and the one-minute cycle repeats. The samples are invented
 test fixtures. Names, requests and summaries are not real user data.
 

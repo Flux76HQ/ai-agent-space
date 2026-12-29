@@ -46,11 +46,15 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
-`files` or `github`), `handoff` (requires `target` agent ID), `waiting` (requires
+`files` or `github`), `handoff` (requires `target` agent ID), `meeting`, `waiting` (requires
 `request`, integer `urgency` and UTC `since`), `error` (requires `reason`), `idle`,
 `offline` or `unknown`. Higher urgency first, then oldest request. Tool and model
 activity are observable actions, not inferred reasoning. An absent agent signal
 is not proof of idle or offline.
+
+Only an explicit `meeting` observation seats an agent at the shared table.
+The simulator emits it in the meeting and break scenario. The Hermes 1.1.1
+collector does not infer meetings from concurrent tasks or a handoff.
 
 Visitors have `id` and `role`; removing one from the next snapshot ends its visit.
 Sessions carry `id`, `title`, UTC `at`; jobs have `name`, UTC `next` and `result`

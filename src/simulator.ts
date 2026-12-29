@@ -1,7 +1,7 @@
 import { day, ingest, type Profile, type SpaceEvent } from './events'
 import { t } from './nl'
 
-export const scenarios = ['live', 'walk', 'busy', 'stale', 'outage'] as const
+export const scenarios = ['live', 'walk', 'social', 'busy', 'stale', 'outage'] as const
 export type Scenario = (typeof scenarios)[number]
 const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -41,6 +41,10 @@ export function simulator(start: number, scenario: Scenario) {
       { kind: 'handoff', target: 'p10' },
     ]
     if (scenario === 'stale') states[4] = { kind: 'unknown' }
+    if (scenario === 'social') {
+      for (let i = 0; i < 7; i++)
+        states[i] = { kind: phase < 3 ? (i % 2 ? 'idle' : 'meeting') : phase < 6 ? 'idle' : 'working' }
+    }
     const at = scenario === 'outage' && !warmup ? start - 90_000 : now
     send({ type: 'heartbeat', data: { observing: true } }, at)
     const active = states.slice(0, scenario === 'busy' ? states.length : 7)
@@ -55,7 +59,10 @@ export function simulator(start: number, scenario: Scenario) {
         task,
         model: ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3],
         tokens: 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0),
-        visitors: !warmup && i === 2 && phase < 8 ? [{ id: 'child', role: t.visitor }] : [],
+        visitors:
+          !warmup && i === 2 && state.kind === 'tool' && phase < 8
+            ? [{ id: 'child', role: t.visitor }]
+            : [],
         sessions: [
           { id: `s${i}`, title, at: iso(start - 1200000) },
           { id: `m${i}`, title: t.session, at: iso(start - 5400000) },
@@ -106,7 +113,9 @@ export function simulator(start: number, scenario: Scenario) {
           running:
             scenario === 'stale'
               ? null
-              : active.filter((s) => ['working', 'thinking', 'tool', 'handoff'].includes(s.kind)).length,
+              : active.filter((s) =>
+                  ['working', 'thinking', 'tool', 'handoff', 'meeting'].includes(s.kind),
+                ).length,
           waiting: active.filter((s) => s.kind === 'waiting').length,
         },
       },
