@@ -612,6 +612,32 @@ test('edits a role, pins a desk and reopens the saved design and About page', as
   await expect(page.getByText('Three.js', { exact: true })).toBeVisible()
 })
 
+test('live: standalone session survives reopening without signing in a browser tab', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.goto('/')
+  await page.getByLabel('Installatiesleutel').fill(cfg.SETUP_KEY)
+  await page.getByRole('button', { name: 'Verder' }).click()
+  await page.getByRole('button', { name: 'Wachtwoord met MFA', exact: true }).click()
+  await page.getByLabel('Gebruikersnaam').fill('owner')
+  await page.getByLabel('Wachtwoord', { exact: true }).fill(secret())
+  await page.getByRole('button', { name: 'Verder' }).click()
+  const token = await page.locator('code').innerText()
+  await page.getByLabel('Zescijferige code').fill(new TOTP({ secret: token }).generate())
+  await page.getByRole('button', { name: 'Bevestigen' }).click()
+  const ready = page.getByText('Nog geen agenten ontvangen')
+  await expect(ready).toBeVisible()
+  const renewal = page.waitForResponse('**/auth/open')
+  await page.reload()
+  expect(await (await renewal).headerValue('set-cookie')).toContain('Max-Age=1209600')
+  await expect(ready).toBeVisible()
+  expect((await (await page.request.get('/auth/status')).json()).stage).toBe('login')
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('button', { name: 'Uitloggen' }).click()
+  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+})
+
 test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
   page,
 }) => {

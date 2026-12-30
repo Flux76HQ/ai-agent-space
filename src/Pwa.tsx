@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { mdiBellOutline, mdiBellOffOutline, mdiCellphoneArrowDown } from '@mdi/js'
 import { Mdi } from './Mdi'
 import { t } from './nl'
-import { request } from './request'
+import { installedMode, request } from './request'
 import workerUrl from './sw.ts?worker&url'
 
 interface InstallPrompt extends Event {
@@ -15,9 +15,6 @@ export const ios =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 let pendingInstall: InstallPrompt | undefined
-const installedMode = () =>
-  matchMedia('(display-mode: standalone)').matches ||
-  ('standalone' in navigator && navigator.standalone === true)
 const reminderKey = 'space-install-after'
 function remindAfter(value: number) {
   try {

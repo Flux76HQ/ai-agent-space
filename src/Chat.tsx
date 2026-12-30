@@ -11,7 +11,7 @@ import { Send, X } from 'lucide-react'
 import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
 import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
 import { Mdi } from './Mdi'
-import { request } from './request'
+import { request, sessionHeaders, sessionUrl } from './request'
 import { t } from './nl'
 import { time } from './clock'
 import { zone } from './events'
@@ -84,7 +84,7 @@ const ChatText = memo(function ChatText({ text }: { text: string }) {
 
 function FileLinks({ items }: { items: Attachment[] }) {
   return items.map(({ id, name, type, size }) => {
-    const url = `${route}/files/${id}`
+    const url = sessionUrl(`${route}/files/${id}`)
     return (
       <a className="chat-file" href={url} download={name} key={id}>
         {type.startsWith('image/') && <img src={url} alt="" loading="lazy" />}
@@ -244,7 +244,7 @@ export function Chat({
       const files = uploads.length ? await Promise.all(uploads.map(encode)) : undefined
       const response = await fetch(route, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...sessionHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, text, files }),
       })
       if (!response.ok) {
