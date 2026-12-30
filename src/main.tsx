@@ -61,15 +61,19 @@ const menu = {
 }
 const activeStates = new Set(['working', 'thinking', 'tool', 'meeting', 'handoff'])
 
-// Safari also dispatches non-standard gesture events for page zoom.
+// Keep browser pinch zoom out of the office UI, including top-layer dialogs.
 function preventPagePinch(event: Event) {
-  if (!matchMedia('(max-width: 720px)').matches || !event.cancelable) return
-  if (event.target instanceof Element && event.target.closest('.stage canvas')) return
-  if (event.type === 'gesturestart' || (event instanceof TouchEvent && event.touches.length > 1))
+  if (!event.cancelable || event.defaultPrevented) return
+  if (event instanceof WheelEvent && !event.ctrlKey) return
+  if (event.type === 'touchmove' && event instanceof TouchEvent && event.touches.length < 2) return
+  if (
+    (event.target instanceof Element && event.target.closest('main')) ||
+    matchMedia('(max-width: 720px)').matches
+  )
     event.preventDefault()
 }
-document.addEventListener('gesturestart', preventPagePinch, { passive: false })
-document.addEventListener('touchmove', preventPagePinch, { passive: false })
+for (const name of ['gesturestart', 'gesturechange', 'touchmove', 'wheel'])
+  document.addEventListener(name, preventPagePinch, { passive: false })
 
 function TeamToggle({
   data,

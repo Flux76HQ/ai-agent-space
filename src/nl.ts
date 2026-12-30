@@ -224,7 +224,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Rollen en outfits, vaste werkplekken, verbeterde tweevingerzoom en bijlagen in de chat.',
+    'Zoom zonder vaste grenzen in en uit op het kantoor. Menu’s en panelen blijven op hun plek.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',

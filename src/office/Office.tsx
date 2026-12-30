@@ -239,12 +239,11 @@ function Room(props: CameraProps) {
       <OrbitControls
         ref={controls}
         enablePan={false}
+        enableZoom={false}
         enableDamping={!reduced}
         dampingFactor={0.16}
         minPolarAngle={0.62}
         maxPolarAngle={1.26}
-        minZoom={zoom * 0.65}
-        maxZoom={zoom * 4}
         onChange={() => {
           project.current = true
         }}
@@ -358,13 +357,71 @@ export default function Office(props: Props) {
     const element = stage.current!
     let startDistance = 0,
       startZoom = 0
+    let gestureScale = 1
     let damping = false
     const midpoint = new Vector3()
     const anchor = new Vector3()
+    function point(x: number, y: number) {
+      const rect = element.getBoundingClientRect()
+      midpoint.set(
+        (2 * (x - rect.left)) / rect.width - 1,
+        1 - (2 * (y - rect.top)) / rect.height,
+        0,
+      )
+    }
+    function zoomAt(c: Controls, camera: OrthographicCamera, zoom: number) {
+      if (!(zoom > 0 && Number.isFinite(zoom))) return
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+      midpoint.unproject(camera).sub(anchor)
+      camera.position.sub(midpoint)
+      c.target.sub(midpoint)
+      camera.updateMatrixWorld()
+      c.update()
+      c.dispatchEvent({ type: 'change', target: c })
+    }
+    function scaleAt(factor: number, x: number, y: number) {
+      const c = controls.current
+      if (!c || !(c.object instanceof OrthographicCamera) || startDistance) return
+      c.dispatchEvent({ type: 'start', target: c })
+      point(x, y)
+      anchor.copy(midpoint).unproject(c.object)
+      zoomAt(c, c.object, c.object.zoom * factor)
+    }
+    function wheel(event: WheelEvent) {
+      if (event.target instanceof Element && event.target.closest('.camera')) return
+      event.preventDefault()
+      // Chromium and Firefox deliver trackpad pinches as Ctrl+wheel, including over name tags.
+      const factor = event.ctrlKey ? Math.exp(-event.deltaY / 100) : 0.95 ** Math.sign(event.deltaY)
+      scaleAt(factor, event.clientX, event.clientY)
+    }
+    function gesture(event: Event) {
+      // Safari trackpads use GestureEvent; on touchscreens the finger positions take precedence.
+      if (event.target instanceof Element && event.target.closest('.camera')) return
+      if (event.type === 'gesturestart') {
+        gestureScale = 1
+        return
+      }
+      if (!('scale' in event) || typeof event.scale !== 'number' || event.scale <= 0) return
+      const rect = element.getBoundingClientRect()
+      const x =
+        'clientX' in event && typeof event.clientX === 'number'
+          ? event.clientX
+          : rect.left + rect.width / 2
+      const y =
+        'clientY' in event && typeof event.clientY === 'number'
+          ? event.clientY
+          : rect.top + rect.height / 2
+      scaleAt(event.scale / gestureScale, x, y)
+      gestureScale = event.scale
+    }
     function pinch(event: TouchEvent) {
       const c = controls.current
       if (!c || !(c.object instanceof OrthographicCamera)) return
-      if (!event.touches.length) {
+      const fingers = Array.from(event.touches).filter(
+        (touch) => touch.target instanceof Node && element.contains(touch.target),
+      )
+      if (!fingers.length) {
         if (startDistance) {
           c.enabled = true
           c.enableDamping = damping
@@ -372,21 +429,16 @@ export default function Office(props: Props) {
         }
         return
       }
-      if (event.touches.length === 1) {
+      if (fingers.length === 1) {
         if (event.type === 'touchstart') pinching.current = false
         return
       }
       if (event.cancelable) event.preventDefault()
-      const [a, b] = Array.from(event.touches)
+      const [a, b] = fingers
       const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
       if (distance < 1) return
-      const rect = canvas.current!.getBoundingClientRect()
       const camera = c.object
-      midpoint.set(
-        (a.clientX + b.clientX - 2 * rect.left) / rect.width - 1,
-        1 - (a.clientY + b.clientY - 2 * rect.top) / rect.height,
-        0,
-      )
+      point((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
       if (!startDistance) {
         // Capture both fingers at stage level: a second finger can land on a DOM name tag.
         pinching.current = true
@@ -400,19 +452,18 @@ export default function Office(props: Props) {
         anchor.copy(midpoint).unproject(camera)
         return
       }
-      camera.zoom = MathUtils.clamp((startZoom * distance) / startDistance, c.minZoom, c.maxZoom)
-      camera.updateProjectionMatrix()
-      midpoint.unproject(camera).sub(anchor)
-      camera.position.sub(midpoint)
-      c.target.sub(midpoint)
-      camera.updateMatrixWorld()
-      c.update()
-      c.dispatchEvent({ type: 'change', target: c })
+      zoomAt(c, camera, (startZoom * distance) / startDistance)
     }
+    element.addEventListener('wheel', wheel, { passive: false })
+    element.addEventListener('gesturestart', gesture)
+    element.addEventListener('gesturechange', gesture)
     const events = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const
     for (const name of events)
       element.addEventListener(name, pinch, { capture: true, passive: false })
     return () => {
+      element.removeEventListener('wheel', wheel)
+      element.removeEventListener('gesturestart', gesture)
+      element.removeEventListener('gesturechange', gesture)
       for (const name of events) element.removeEventListener(name, pinch, true)
     }
   }, [])
@@ -438,13 +489,15 @@ export default function Office(props: Props) {
     const c = controls.current
     if (!c || !(c.object instanceof OrthographicCamera)) return
     const cam = c.object
+    c.dispatchEvent({ type: 'start', target: c })
     const right = new Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
     cam.position
       .sub(c.target)
       .applyAxisAngle(right, tilt)
       .applyAxisAngle(new Vector3(0, 1, 0), angle)
       .add(c.target)
-    cam.zoom = MathUtils.clamp(cam.zoom * amount, c.minZoom, c.maxZoom)
+    const zoom = cam.zoom * amount
+    if (zoom > 0 && Number.isFinite(zoom)) cam.zoom = zoom
     cam.updateProjectionMatrix()
     c.update()
     c.dispatchEvent({ type: 'change', target: c })
@@ -478,6 +531,7 @@ export default function Office(props: Props) {
             adjust(0, 1, 0.1)
             break
           case '+':
+          case '=':
             adjust(0, 1.22)
             break
           case '-':

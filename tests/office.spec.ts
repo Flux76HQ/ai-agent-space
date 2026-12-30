@@ -91,6 +91,28 @@ test('returns from the board after the old canvas releases WebGL', async ({ page
   const canvas = page.locator('.stage canvas')
   const desk = page.getByRole('button', { name: /Bekijk Henk/ })
   await projected(desk)
+  const original = await canvas.evaluateHandle((element) => element)
+  await page.getByRole('button', { name: 'Takenbord' }).click()
+  await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
+  await expect(canvas).toHaveCount(0)
+  await original.evaluate((element) => element.dispatchEvent(new Event('webglcontextlost')))
+  await original.dispose()
+  await expect(office).toBeEnabled()
+  await office.click()
+  await projected(desk)
+  await canvas.dispatchEvent('webglcontextlost')
+  await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
+})
+
+test('desktop zoom goes beyond 4x without scaling the menu or overlays', async ({ page }) => {
+  test.setTimeout(120000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const desk = page.getByRole('button', { name: /Bekijk Henk/ })
+  await projected(desk)
+  const nav = page.getByRole('navigation')
+  const menu = await nav.boundingBox()
+  const controls = await page.locator('.camera').boundingBox()
   const labels = page.locator('.tag:visible')
   const points = () =>
     labels.evaluateAll((nodes) =>
@@ -115,17 +137,104 @@ test('returns from the board after the old canvas releases WebGL', async ({ page
     })
     .toBeLessThan(4)
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
-  const original = await canvas.evaluateHandle((element) => element)
-  await page.getByRole('button', { name: 'Takenbord' }).click()
-  await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
-  await expect(canvas).toHaveCount(0)
-  await original.evaluate((element) => element.dispatchEvent(new Event('webglcontextlost')))
-  await original.dispose()
-  await expect(office).toBeEnabled()
-  await office.click()
-  await projected(desk)
-  await canvas.dispatchEvent('webglcontextlost')
-  await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
+  const trackpad = (target: Locator, deltaY: number) =>
+    target.evaluate(
+      (el, args) => {
+        const event = new WheelEvent('wheel', {
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+          ...args,
+        })
+        el.dispatchEvent(event)
+        return event.defaultPrevented
+      },
+      { deltaY, clientX: a.x, clientY: a.y },
+    )
+  const scale = async () => {
+    const [start, end] = await points()
+    return Math.hypot(end.x - start.x, end.y - start.y) / Math.hypot(b.x - a.x, b.y - a.y)
+  }
+  expect(await trackpad(desk, -140)).toBe(true)
+  await expect.poll(scale).toBeGreaterThan(5)
+  await page.getByRole('button', { name: 'Inzoomen' }).click()
+  await expect.poll(scale).toBeGreaterThan(7)
+  await desk.evaluate((label) => {
+    for (const [type, scale] of [
+      ['gesturestart', 1],
+      ['gesturechange', 0.5],
+      ['gesturechange', 0.25],
+    ] as const) {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale })
+      if (label.dispatchEvent(event)) throw Error('Native gesture zoom was not cancelled')
+    }
+  })
+  await expect.poll(scale).toBeCloseTo(1.85, 1)
+  expect(await nav.boundingBox()).toEqual(menu)
+  expect(await page.locator('.camera').boundingBox()).toEqual(controls)
+  await page.getByRole('button', { name: /Mag de release/ }).click()
+  const panel = page.locator('.details')
+  const bounds = await panel.boundingBox()
+  await page.getByRole('button', { name: 'Uitzoomen' }).press('-')
+  expect(await panel.boundingBox()).toEqual(bounds)
+  expect(await trackpad(panel, 100)).toBe(true)
+  expect(await trackpad(nav, -50)).toBe(true)
+  await page.getByRole('button', { name: 'Account' }).click()
+  const dialog = page.getByRole('dialog')
+  const before = await dialog.boundingBox()
+  expect(await trackpad(dialog, -100)).toBe(true)
+  expect(await dialog.boundingBox()).toEqual(before)
+})
+
+test.describe('phone office', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('pinches past both zoom limits while keeping the phone controls fixed', async ({ page }) => {
+    test.setTimeout(120000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Kantoor', exact: true }).click()
+    const desk = page.locator('.tag').first()
+    await projected(desk)
+    const stage = (await page.locator('.stage').boundingBox())!
+    const x = Math.round(stage.x + stage.width * 0.67),
+      y = Math.round(stage.y + stage.height * 0.4)
+    const fixed = () =>
+      page
+        .locator('header,nav,.rail,.camera')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+    const before = await fixed()
+    const distance = async () => {
+      const pos = (await desk.boundingBox())!
+      return Math.hypot(pos.x + pos.width / 2 - x, pos.y + pos.height / 2 - y)
+    }
+    const initial = await distance()
+    const cdp = await page.context().newCDPSession(page)
+    const fingers = (span: number) => [
+      { id: 1, x: x - span, y },
+      { id: 2, x: x + span, y },
+    ]
+    async function pinch(from: number, to: number) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(to) })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await pinch(16, 96)
+    await expect.poll(distance).toBeGreaterThan(initial * 5.5)
+    expect(await fixed()).toEqual(before)
+    await pinch(100, 8)
+    await expect.poll(distance).toBeLessThan(initial * 0.55)
+    expect(await fixed()).toEqual(before)
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+    await page.getByRole('button', { name: 'Hele kantoor' }).click()
+    await expect.poll(distance).toBeCloseTo(initial, 0)
+    await page.getByRole('button', { name: 'Account' }).click()
+    const overlay = page.getByRole('dialog')
+    const bounds = await overlay.boundingBox()
+    await pinch(20, 90)
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+    expect(await overlay.boundingBox()).toEqual(bounds)
+    expect(await distance()).toBeCloseTo(initial, 0)
+  })
 })
 
 test('supports outages and a changing roster without WebGL', async ({ page }) => {
