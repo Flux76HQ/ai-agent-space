@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container and collector beta 0.0.13, 2026-12-30. The first deployment uses a single Node
+Container beta 0.0.14 and collector 0.0.13, 2026-12-30. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -77,7 +77,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 41 | Memory leaks | partial | Screens.tsx disposes replaced textures. Gap: long soak test. | |
 | 42 | Garbage collection | applies | events.ts retains eight transitions per agent. | |
 | 43 | Thread safety | n/a | Single JS event loop. | |
-| 44 | Backpressure | applies | server/app.ts disconnects slow consumers; the collector tests cover spool overflow and socket saturation. | application |
+| 44 | Backpressure | applies | server/app.ts waits for socket drain after large snapshots. Pending SSE frames are limited to 1 MiB per client; writes after 30 seconds of backpressure disconnect the client. server/app.test.ts exercises a real socket with chat enabled. | application |
 | 45 | Autoscaling | n/a | Fixed host. | |
 | 46 | Horizontal scaling | n/a | Single instance. | |
 | 47 | Vertical scaling | not-now | Assess server resource use after packaging. | |

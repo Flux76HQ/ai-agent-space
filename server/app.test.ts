@@ -60,6 +60,65 @@ afterEach(async () => {
   for (const a of pending.splice(0)) await a.close()
 })
 
+it('keeps the live stream open for unread counts and updates after a large snapshot', async () => {
+  const { app, post, jar } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: secret() })
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  const ingest = async (payload: SpaceEvent[]) => {
+    const result = await app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+      payload,
+    })
+    expect(result.statusCode).toBe(204)
+  }
+  await ingest(
+    Array.from({ length: 100 }, (_, i) => ({
+      ...beat,
+      type: 'task.snapshot',
+      eventId: `task-${i}`,
+      sequence: i + 1,
+      data: {
+        id: `card-${i}`,
+        title: 'Checklist',
+        status: 'done',
+        priority: 1,
+        steps: Array.from({ length: 8 }, () => ({
+          at: beat.observedAt,
+          kind: 'heartbeat' as const,
+          note: 'Reviewing the documentation',
+        })),
+      },
+    })),
+  )
+  // A real socket exercises Node's write high-water mark, unlike app.inject().
+  const url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const response = await fetch(url + '/api/v1/live', {
+    headers: { cookie: `space=${jar.space}` },
+    signal: AbortSignal.timeout(5000),
+  })
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let text = ''
+  async function readThrough(frame: string) {
+    while (!text.includes(frame)) {
+      const { value, done } = await reader.read()
+      expect(done, `Stream ended before ${frame}`).toBe(false)
+      text += value
+    }
+  }
+  try {
+    await readThrough('event: unread\ndata: 0\n\n')
+    expect(text.indexOf('event: unread')).toBeGreaterThan(64 * 1024)
+    await ingest([{ ...beat, sequence: 101 }])
+    await readThrough('event: update\ndata:')
+    expect(text.match(/^event: \w+/gm)).toEqual(['event: snapshot', 'event: unread', 'event: update'])
+  } finally {
+    await reader.cancel()
+  }
+})
+
 it('pushes only new confirmed requests and unread replies, never message or task text', async () => {
   const token = secret()
   const { app, post, jar } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: token })
