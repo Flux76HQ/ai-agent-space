@@ -68,6 +68,14 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
   const { app, post, jar } = await create({ ...cfg, WIKI_GITHUB_TOKEN: secret() })
   const url = '/api/v1/wiki'
   const read = (path: string) => app.inject({ url: url + path, cookies: jar })
+  const search = (query: string) =>
+    app.inject({
+      method: 'POST',
+      url: url + '/search',
+      cookies: jar,
+      headers: { origin },
+      payload: { query },
+    })
   let sha = 'a'.repeat(40)
   let downloads = 0
   const github = vi.fn(async (uri: string) => {
@@ -78,7 +86,7 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
       Buffer.from(
         zipSync({
           'repo/agent-wiki/home.md': strToU8(`---\ntitle: "Home"\ndescription: Start\n---\n${sha}`),
-          'repo/agent-wiki/a/overzicht.md': strToU8('# A'),
+          'repo/agent-wiki/a/overzicht.md': strToU8('# A\nHerstel de database vanuit een kopie.'),
           'repo/agent-wiki/test.png': strToU8('image'),
           'repo/other.md': strToU8('outside'),
         }),
@@ -87,6 +95,7 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
   })
   vi.stubGlobal('fetch', github)
   expect((await read('')).statusCode).toBe(401)
+  expect((await search('database')).statusCode).toBe(401)
   expect(github).not.toHaveBeenCalled()
   await post('setup', { key: cfg.SETUP_KEY })
   const entry = await post('password', { username: 'owner', password: secret() })
@@ -101,11 +110,21 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
       { path: 'a/overzicht.md', title: 'overzicht' },
     ],
   })
+  const calls = github.mock.calls.length
+  expect((await search('KOPIE  a/overzicht database')).json()).toMatchObject([
+    { path: 'a/overzicht.md', snippet: expect.stringContaining('Herstel de database') },
+  ])
+  expect((await search('start')).json()).toMatchObject([{ title: 'Home' }])
+  expect((await search('database outside')).json()).toEqual([])
+  expect((await search('   ')).statusCode).toBe(400)
+  expect(github.mock.calls.length).toBe(calls)
   expect((await read('?path=../other.md')).statusCode).toBe(404)
   expect((await read('?path=test.png&revision=' + sha)).body).toBe('image')
   expect(downloads).toBe(1)
   sha = 'b'.repeat(40)
   expect((await read('')).json().body).toBe(sha)
+  expect((await search('aaaa')).json()).toEqual([])
+  expect((await search('bbbb')).json()).toMatchObject([{ title: 'Home' }])
   expect(downloads).toBe(2)
 })
 

@@ -123,7 +123,9 @@ a page and caches a revision in memory. It downloads one ZIP per revision, keeps
 Markdown and images under `agent-wiki/` only (64 MiB combined), and writes nothing
 to disk. Allow outbound HTTPS to api.github.com and codeload.github.com.
 
-Open **Wiki** or `/#wiki/home.md`, search by title or path, and use **Vernieuwen**
+Open **Wiki** or `/#wiki/home.md` and search titles, paths, descriptions and full
+Markdown text. All search words must match, in any order and regardless of case.
+Search uses the in-memory snapshot without calling GitHub. Use **Vernieuwen**
 after a merge. Reading does not require chat. With live owner chat enabled,
 **Vraag Henk om een wijziging** prepares a draft with the document, revision,
 optional section and request. Review it in chat before sending. Henk is asked to
