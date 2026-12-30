@@ -63,8 +63,19 @@ use the same fresh requests. Both `since` values describe age; freshness uses
 the respective snapshot's `observedAt`. A successful board read can verify
 an old request even when the agent itself has gone stale. A heartbeat cannot.
 
-Owner chat is a separate opt-in transport, not an event type. No chat exchange
-is included in the event stream, task snapshots or collector outbox.
+Optional `task.snapshot.data.steps` is an ordered list (newest first, up to
+24 items) belonging to this card, not its assignee's general activity. Each
+entry has `at` (UTC) and a `kind` from the strict `step` schema in `src/events.ts`.
+Board events can carry a short locally filtered `note`. A `tool`/`returned`
+step can carry a `tool` category, safe `command` label, `outcome` (`ok`, `error`,
+`blocked`, `cancelled`) and elapsed `ms`. An ellipsis marks omitted arguments.
+Model activity records only lifecycle phases. There are no request bodies,
+private reasoning or execution results here. A missing history is unknown.
+
+Owner chat is a separate opt-in transport, not an office event type. The
+authenticated SSE stream also sends `event: unread` with an integer unread
+count on connection and chat changes, signaling an open chat to refresh.
+No chat text is included in the stream, task snapshots or collector outbox.
 
 Optional `notices` holds up to two advisory records per agent. Each has `kind`
 (`question` or `input`), UTC `since` and a short `label`. `question` is a

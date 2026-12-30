@@ -4,6 +4,53 @@ const id = z.string().trim().min(1).max(96)
 const text = z.string().trim().min(1).max(140)
 const time = z.iso.datetime()
 const count = z.int().nonnegative()
+const step = z.strictObject({
+  at: time,
+  kind: z.enum([
+    'created',
+    'assigned',
+    'claimed',
+    'spawned',
+    'heartbeat',
+    'commented',
+    'blocked',
+    'dependency_wait',
+    'unblocked',
+    'block_loop_detected',
+    'review_requested',
+    'changes_requested',
+    'completed',
+    'crashed',
+    'timed_out',
+    'gave_up',
+    'thinking',
+    'working',
+    'attempt_failed',
+    'tool',
+    'returned',
+  ]),
+  note: text.optional(),
+  tool: z
+    .enum([
+      'terminal',
+      'files',
+      'browser',
+      'github',
+      'read_file',
+      'write_file',
+      'patch',
+      'search_files',
+      'process_manage',
+    ])
+    .optional(),
+  command: z
+    .string()
+    .max(48)
+    .regex(/^[a-z0-9 -]+(?: …)?$/)
+    .optional(),
+  outcome: z.enum(['ok', 'error', 'blocked', 'cancelled']).optional(),
+  ms: count.max(86400000).optional(),
+})
 const state = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('working') }),
   z.strictObject({ kind: z.literal('thinking') }),
@@ -61,6 +108,7 @@ export const eventSchema = z.discriminatedUnion('type', [
         priority: z.int(),
         status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
         input: z.strictObject({ since: time, request: text.optional() }).optional(),
+        steps: z.array(step).max(24).optional(),
       })
       .refine((task) => !task.input || (task.status === 'blocked' && !!task.assignee)),
   }),

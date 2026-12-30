@@ -25,7 +25,7 @@ to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
    without a trailing slash. Set `WEB_PORT` to a free host port. Generate three
    independent values with `openssl rand -hex 32` for `APP_KEY`, `SETUP_KEY`
    and `COLLECTOR_TOKEN`. Keep them out of git. Back up `APP_KEY` separately:
-   changing it breaks access to existing encrypted TOTP factors and chat history.
+   changing it breaks access to existing encrypted TOTP factors, chat history and push keys.
 5. Choose `OFFICE_MODE=demo` for a logged-in visual trial, or `live` to start
    with an empty office until a collector connects. `SOURCE_ID` identifies the
    only permitted source. Demo mode refuses nonempty ingestion batches.
@@ -109,12 +109,66 @@ The two endpoints require different bearer tokens. Never exempt `/api/v1/chat`
 from owner authentication. Do not log request/response bodies.
 
 The browser reads and posts plain text at `/api/v1/chat` with an owner session.
+Send with Enter (Shift+Enter inserts a line break) or the send button.
+You can queue up to ten follow-ups without waiting for a reply. Henk
+processes them in order in the same conversation. Follow-ups do not
+interrupt an ongoing turn. The bridge waits for new work and the portal
+refreshes on server events; this reduces transport delay, not inference time.
+If an instruction fails or its outcome is uncertain, remaining queued
+instructions expire rather than running with missing context. Also check
+for expiration after a portal restart or a 15-minute queue delay.
 The app stores encrypted messages and replies in SQLite, separately from the
 office feed. It removes exchanges seven days after submission (on access,
 startup and every minute while running); history pages contain up to 50 exchanges.
 Keep backup retention consistent with this policy. Hermes has independent
 session and memory retention. Clearing the token and recreating the container
 disables the channel; it does not cancel work or erase Hermes conversations.
+
+### Install the app and enable notifications
+
+Use the HTTPS origin at the root of the site. The production build includes
+a standalone manifest, locally drawn icons, and a service worker. Keep the
+`Service-Worker-Allowed: /` header on the hashed worker script and allow the
+manifest, icons and scripts through the proxy. Do not cache authenticated
+responses. Offline navigation shows a connection message, never a cached
+office, old requests, chat history or an offline command queue.
+
+After signing in, choose **App installeren** in the banner or under Account.
+Dismissal snoozes the banner for seven days. Chrome and Edge can supply a
+native install prompt; the browser decides when it is available. On iPhone,
+open in Safari, choose Share, Add to Home Screen, then open the installed app.
+On Android use Chrome's Add to Home screen / Install; on Windows use the
+install icon in Edge or Chrome. Mobile navigation uses five icon-only tabs
+with accessible names and safe-area spacing. Pinch controls the office
+camera, not page scale. Collapse **Team** to see active, waiting and failed
+agent counts. Under **Takenbord**, open any task for its own dated steps.
+
+In live mode choose **Account → Meldingen inschakelen** separately on each
+device. Notification permission is requested only from that action. The
+server generates and stores its VAPID pair and device subscriptions encrypted
+in the existing SQLite database. No new secret, inbound VM port or third-party
+SDK is required. The server needs outbound HTTPS to the device browser's push
+service (Apple, Google, Mozilla or Microsoft). Push is optional; the live
+portal and in-app counters work without it. Preserve `APP_KEY` and the database
+across container updates. The device registration is removed on explicit
+logout, opt-out, owner reset or a permanent endpoint rejection; it expires
+after a year. An opted-in device can get generic alerts even while signed
+out by session timeout. Opening any details still requires login.
+
+The icon count combines fresh confirmed requests with unread portal replies
+from Henk. A visible chat clears only replies brought into view. No Discord
+transcript, agent name, task title, prompt or answer is placed in the push
+payload. Repeated snapshots, unconfirmed prompts, advisory questions and
+demo events do not generate push. iOS/iPadOS 16.4+ requires an installed
+Home Screen app and notification permission. Where numeric badges aren't
+supported (including many Android launchers), the OS may show a notification
+dot instead. The title and chat button also show counts. Closed apps update
+on visible pushes, not silent background refreshes; reopening reconciles counts.
+
+Upgrade the app **before** the [0.0.13 collector, observer and optional
+chat bridge](collector/README.md#update-rotate-stop-or-remove). Older collectors
+still work but cannot supply detailed command steps. Back up SQLite before
+upgrading; restore that backup and matching old collector for a downgrade.
 
 ### Upgrade, backup, migration and recovery
 
@@ -180,7 +234,8 @@ test fixtures. Names, requests and summaries are not real user data.
 `src/simulator.ts` produces [v1 events](EVENTS.md). `src/events.ts` validates them,
 keeps bounded history and derives fresh state. The React roster, inspector and lazy
 Three.js scene read only this projection. Dutch copy and sample text live in `src/nl.ts`.
-There are no remote assets, analytics or browser storage. See [credits](CREDITS.md).
+There are no remote assets or analytics. The install reminder uses a local
+timestamp. The browser manages its own push subscription. See [credits](CREDITS.md).
 
 In production `server/app.ts` receives the same schema, `server/store.ts` writes
 it to SQLite and `src/feed.ts` consumes the authenticated stream. History and

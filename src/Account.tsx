@@ -1,5 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Boxes, Fingerprint, KeyRound, ShieldCheck, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import {
+  mdiFingerprint,
+  mdiKeyOutline,
+  mdiShieldCheckOutline,
+  mdiLockOutline,
+  mdiLogout,
+  mdiInformationOutline,
+} from '@mdi/js'
+import { Mdi } from './Mdi'
+import { AppOptions, clearDevice } from './Pwa'
+import { request } from './request'
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -17,20 +28,6 @@ export interface Session {
   demo?: boolean
   chat?: boolean
   beta?: boolean
-}
-export async function request<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(
-    path,
-    body === undefined
-      ? { cache: 'no-store' }
-      : {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        },
-  )
-  if (!response.ok) throw Error(`HTTP ${response.status}`)
-  return response.json()
 }
 export function Access({ children }: { children: (session: Session) => ReactNode }) {
   const [status, set] = useState<Session>()
@@ -134,9 +131,7 @@ export function Account({ session, close }: { session: Session; close?: () => vo
   return (
     <div className="account card">
       <div className="row">
-        <span className="logo">
-          <Boxes />
-        </span>
+        <img className="logo" alt="" src="/icon.svg" />
         <h1 className="grow">{t.title}</h1>
         {close && (
           <button aria-label={t.close} className="icon" onClick={close}>
@@ -233,19 +228,19 @@ export function Account({ session, close }: { session: Session; close?: () => vo
                       })
                     }
                   >
-                    <ShieldCheck />
+                    <Mdi path={mdiShieldCheckOutline} />
                     {settings ? t.addOidc : t.oidc}
                   </button>
                 )}
                 {(login ? session.passkey : !session.passkey) && (
                   <button onClick={() => run(passkey)}>
-                    <Fingerprint />
+                    <Mdi path={mdiFingerprint} />
                     {settings ? t.addKey : t.passkey}
                   </button>
                 )}
                 {(login ? session.password : !session.local) && (
                   <button onClick={() => set('password')}>
-                    <KeyRound />
+                    <Mdi path={mdiKeyOutline} />
                     {settings ? t.addLocal : t.local}
                   </button>
                 )}
@@ -260,6 +255,7 @@ export function Account({ session, close }: { session: Session; close?: () => vo
                         })
                       }
                     >
+                      <Mdi path={mdiLockOutline} />
                       {session.password ? t.disable : t.enable}
                     </button>
                     {!session.passkey && !session.linked && <small>{t.alternative}</small>}
@@ -269,14 +265,17 @@ export function Account({ session, close }: { session: Session; close?: () => vo
             )}
             {settings && (
               <>
+                <AppOptions demo={!!session.demo} />
                 <button
                   onClick={() =>
                     run(async () => {
                       await request('/auth/logout', {})
+                      await clearDevice()
                       reload()
                     })
                   }
                 >
+                  <Mdi path={mdiLogout} />
                   {t.signOut}
                 </button>
                 <button
@@ -287,6 +286,7 @@ export function Account({ session, close }: { session: Session; close?: () => vo
                     })
                   }
                 >
+                  <Mdi path={mdiInformationOutline} />
                   {t.about}
                 </button>
               </>

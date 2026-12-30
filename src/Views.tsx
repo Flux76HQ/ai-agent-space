@@ -1,10 +1,113 @@
-import { useState } from 'react'
-import { zone, type OfficeView } from './events'
-import { describe, t, time } from './nl'
+import { useEffect, useRef, useState } from 'react'
+import { Brain, ClipboardList, Terminal, X } from 'lucide-react'
+import { zone, type Agent, type OfficeView } from './events'
+import { describe, t } from './nl'
+import { time } from './clock'
 import { Status } from './Status'
 
 export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle'] as const
 export type Page = (typeof pages)[number]
+
+const stamp = new Intl.DateTimeFormat('nl-NL', {
+  timeZone: zone,
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+const tools = { ...t.tools, ...t.taskTool }
+
+function TaskDetails({
+  task,
+  owner,
+  close,
+  open,
+}: {
+  task: OfficeView['tasks'][number]
+  owner?: Agent
+  close: () => void
+  open: (id: string) => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      className="settings task-detail"
+      aria-label={t.taskDetail}
+      onClose={close}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <div className="row">
+        <h2 className="grow">
+          <ClipboardList />
+          {t.taskDetail}
+        </h2>
+        <button className="icon" aria-label={t.close} onClick={() => dialog.current?.close()}>
+          <X />
+        </button>
+      </div>
+      <h2>{task.title}</h2>
+      <p className="row">
+        {t.taskStatus[task.status]} · {t.priority} {task.priority}
+        {task.stale && <Status state={{ kind: 'stale' }} />}
+      </p>
+      <p>
+        {t.assignedTo}: <strong>{owner?.name ?? (task.assignee ? t.unavailable : t.unassigned)}</strong>
+      </p>
+      <small>
+        {t.observed} · {stamp.format(new Date(task.at))}
+      </small>
+      {task.input && !task.stale && <p className="notice">{task.input.request ?? t.noQuestion}</p>}
+      <h3>{t.taskSteps}</h3>
+      {task.steps?.length ? (
+        <ol>
+          {task.steps.map((step, index) => {
+            const Icon =
+              step.kind === 'thinking' ? Brain : step.tool === 'terminal' ? Terminal : ClipboardList
+            return (
+              <li key={`${step.at}:${index}`}>
+                <Icon size={16} />
+                <div>
+                  <time dateTime={step.at}>{stamp.format(new Date(step.at))}</time>
+                  <div>
+                    <strong>{t.taskStep[step.kind]}</strong>
+                    {step.tool && ` · ${tools[step.tool]}`}
+                  </div>
+                  {step.command && <code>{step.command}</code>}
+                  {step.note && <p>{step.note}</p>}
+                  {step.outcome && (
+                    <small>
+                      {t.outcome[step.outcome]}
+                      {step.ms !== undefined && ` · ${step.ms} ms`}
+                    </small>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      ) : (
+        <p>{t.noSteps}</p>
+      )}
+      <small>{t.hiddenArgs}</small>
+      {owner && (
+        <button
+          className="to-agent"
+          onClick={() => {
+            dialog.current?.close()
+            open(owner.id)
+          }}
+        >
+          {t.showAgent} · {owner.name}
+        </button>
+      )}
+    </dialog>
+  )
+}
 
 export function Views({
   data,
@@ -19,6 +122,8 @@ export function Views({
     [kind, filter] = useState(''),
     [query, search] = useState('')
   const agents = data.agents.filter((a) => !agentId || a.id === agentId)
+  const [taskId, selectTask] = useState<string>()
+  const selected = data.tasks.find((task) => task.id === taskId)
   const activity = agents
     .flatMap((a) => a.activity.map((item) => ({ ...item, agent: a })))
     .filter(
@@ -80,12 +185,7 @@ export function Views({
                   {tasks.map((task) => {
                     const owner = agents.find((a) => a.id === task.assignee)
                     return (
-                      <button
-                        className="card"
-                        key={task.id}
-                        disabled={!owner}
-                        onClick={() => owner && open(owner.id)}
-                      >
+                      <button className="card" key={task.id} onClick={() => selectTask(task.id)}>
                         <strong>{task.title}</strong>
                         {task.input && !task.stale && <div>{task.input.request ?? t.noQuestion}</div>}
                         <small>{owner?.name ?? task.assignee ?? t.unassigned}</small>
@@ -98,6 +198,14 @@ export function Views({
             },
           )}
           {!data.tasks.some((task) => !agentId || task.assignee === agentId) && t.noTasks}
+          {selected && (
+            <TaskDetails
+              task={selected}
+              owner={data.agents.find((a) => a.id === selected.assignee)}
+              close={() => selectTask(undefined)}
+              open={open}
+            />
+          )}
         </div>
       ) : page === 'timeline' ? (
         <>

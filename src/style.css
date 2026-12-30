@@ -59,7 +59,7 @@
   color: var(--cp-accent-fg);
   justify-content: center;
 }
-.account img {
+.account img:not(.logo) {
   max-width: 100%;
   justify-self: center;
 }
@@ -79,11 +79,51 @@
   background: color-mix(in srgb, var(--cp-text) 32%, transparent);
 }
 .chat-open {
+  position: relative;
   padding: 8px 10px;
   gap: 6px;
   color: var(--cp-accent);
   background: var(--cp-accent-soft);
   font-weight: 650;
+}
+.chat-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: 10px;
+  background: var(--cp-accent);
+  color: var(--cp-accent-fg);
+  text-align: center;
+  font-size: 12px;
+}
+.app-options {
+  display: grid;
+  gap: 8px;
+  border-block: 1px solid var(--cp-border);
+  padding-block: 12px;
+}
+.install-offer {
+  background: var(--cp-surface);
+  border-bottom: 1px solid var(--cp-border);
+  padding: 4px var(--space);
+  font-size: 13px;
+}
+.install-offer > .row {
+  gap: 6px;
+}
+.install-offer button.row {
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+  font-weight: 650;
+  padding: 8px 10px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.install-offer p,
+.app-options p {
+  margin-block: 8px;
 }
 .chat[open] {
   width: min(540px, 96vw);
@@ -116,7 +156,8 @@
   margin-top: 4px;
   white-space: pre-wrap;
 }
-.chat-state, .chat form p {
+.chat-state,
+.chat form p {
   color: var(--cp-text-muted);
   font-size: 13px;
   margin-bottom: 8px;
@@ -178,6 +219,57 @@
 .views .card:disabled {
   opacity: 1;
   cursor: default;
+}
+.task-detail {
+  width: min(510px, 94vw);
+  max-height: 88dvh;
+  padding: 0 20px 20px;
+  overflow-wrap: anywhere;
+}
+.task-detail > .row:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--cp-surface);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cp-border);
+  margin-bottom: 16px;
+}
+.task-detail > p,
+.task-detail li p {
+  margin: 6px 0;
+}
+.task-detail h3 {
+  margin-top: 22px;
+}
+.task-detail ol {
+  padding: 0;
+  margin: 8px 0;
+  list-style: none;
+}
+.task-detail li {
+  display: flex;
+  gap: 12px;
+  border-top: 1px solid var(--cp-border);
+  padding: 10px 0;
+}
+.task-detail li svg {
+  margin-top: 3px;
+  color: var(--cp-accent);
+}
+.task-detail code {
+  display: block;
+  border-radius: 6px;
+  background: var(--cp-surface-soft);
+  padding: 5px 8px;
+  margin-block: 4px;
+  font-family: Consolas, 'Courier New', monospace;
+}
+.task-detail .to-agent {
+  display: block;
+  padding: 10px 12px;
+  margin-top: 12px;
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
 }
 * {
   box-sizing: border-box;
@@ -498,6 +590,29 @@ button.notice-link:hover {
   min-height: 0;
   padding-bottom: 6px;
 }
+.roster:has([aria-expanded='false']) {
+  flex: none;
+  padding-bottom: 0;
+}
+.team-heading button {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 6px;
+}
+.team-heading small {
+  font-weight: 500;
+  font-size: 11px;
+}
+.rail .roster .team-heading {
+  padding: 0;
+}
+.list .team-heading {
+  margin-bottom: 6px;
+}
+.members[hidden] {
+  display: none;
+}
 .members {
   overflow: auto;
   scrollbar-width: thin;
@@ -782,9 +897,6 @@ button.notice-link:hover {
 .list .card:hover {
   background: var(--cp-surface);
 }
-.flat .roster {
-  display: none;
-}
 .flat .scenario {
   margin-top: 0;
 }
@@ -842,6 +954,30 @@ button.notice-link:hover {
   }
 }
 @media (max-width: 720px) {
+  html,
+  body,
+  main,
+  .gate,
+  dialog,
+  .workspace,
+  .rail,
+  .list,
+  .views,
+  .members,
+  .attention,
+  .details,
+  .chat-log {
+    touch-action: pan-x pan-y;
+  }
+  input,
+  select,
+  textarea,
+  .account input,
+  .filters select,
+  .filters input,
+  .chat textarea {
+    font-size: 16px;
+  }
   .chat-open span {
     display: none;
   }
@@ -851,10 +987,14 @@ button.notice-link:hover {
   main {
     --rail: 100%;
     --space: 12px;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
   header {
     grid-template-columns: 1fr auto;
     gap: 2px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: 8px;
   }
   h1 {
     font-size: 16px;
@@ -874,25 +1014,94 @@ button.notice-link:hover {
     padding: 3px 5px;
   }
   .clock,
-  .toggle svg,
-  .roster {
+  .toggle button span {
     display: none;
   }
+  .toggle {
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(64px + env(safe-area-inset-bottom));
+    padding: 4px max(8px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    border-top: 1px solid var(--cp-border);
+    border-radius: 0;
+    background: var(--cp-surface);
+    gap: 0;
+    justify-self: stretch;
+    width: 100%;
+  }
   .toggle button {
-    padding: 8px 6px;
-    font-size: 12px;
+    flex: 1;
+    padding: 0;
+    height: 100%;
+    justify-content: center;
+    position: relative;
+    isolation: isolate;
+  }
+  .toggle button svg {
+    width: 26px;
+    height: 26px;
+  }
+  .toggle button[aria-pressed='true'] {
+    color: var(--cp-accent);
+    background: none;
+    box-shadow: none;
+  }
+  .toggle button[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    border-radius: 24px;
+    background: var(--cp-highlight);
+    width: min(64px, 96%);
+    height: 36px;
+    z-index: -1;
+  }
+  main[data-platform='ios'] .toggle {
+    inset: auto max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    height: 56px;
+    width: auto;
+    border-radius: 28px;
+    border: 1px solid var(--cp-border);
+    padding: 3px;
+    background: var(--cp-panel-strong);
+    box-shadow: var(--cp-shadow);
+  }
+  main[data-platform='ios'] .toggle button[aria-pressed='true']::before {
+    width: 100%;
+    height: 100%;
+    background: var(--cp-surface-soft);
+  }
+  main[data-platform='ios'] .toggle button {
+    border-radius: 26px;
   }
   .workspace {
     flex-direction: column;
     gap: 4px;
   }
   .rail {
-    max-height: 35%;
+    max-height: 44%;
     gap: 6px;
     flex-shrink: 1;
   }
   .rail:has(.notice-list) {
     max-height: 50%;
+  }
+  .rail:has(.roster [aria-expanded='true']) {
+    max-height: 66%;
+  }
+  .rail:has(.roster) .attention {
+    max-height: 23dvh;
+    min-height: 48px;
+  }
+  .roster .team-heading {
+    flex: none;
+  }
+  .rail .roster {
+    max-height: 32dvh;
+  }
+  .scenario {
+    flex: none;
   }
   .attention {
     max-height: none;
@@ -907,6 +1116,7 @@ button.notice-link:hover {
     position: relative;
     width: 100%;
     flex: 1;
+    min-height: 0;
   }
   .camera {
     gap: 1px;

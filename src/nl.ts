@@ -1,4 +1,4 @@
-import { zone, type State } from './events'
+import type { State } from './events'
 
 const discordQuestion = 'Vraag in Discord'
 const clarification = 'Verduidelijking gevraagd'
@@ -30,11 +30,31 @@ export function localizeCaption(key: string, value: unknown) {
   return captions.get(value.slice(7)) ?? value
 }
 
-const clock = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
-export const time = (at: number | string) => clock.format(new Date(at))
-export const hour = (now: number) => Number(time(now).split(':')[0])
 export const t = {
   title: 'AI Agent Space',
+  install: 'App installeren',
+  installNotice: 'Open je kantoor als app',
+  installLater: 'Installatie een week uitstellen',
+  installApple:
+    'Open in Safari, tik op ‘Deel’ en kies ‘Zet op beginscherm’. Zet ‘Open als webapp’ aan als je die optie ziet en tik op ‘Voeg toe’.',
+  installAndroid: 'Open in Chrome, tik op ⋮ en kies ‘Toevoegen aan startscherm’ → ‘Installeren’.',
+  installDesktop:
+    'Open in Edge of Chrome en kies het installatie-icoon in de adresbalk of ‘App installeren’ in het browsermenu.',
+  reminderStorage: 'De installatievoorkeur kon niet worden opgeslagen.',
+  pushOn: 'Meldingen inschakelen',
+  pushOff: 'Meldingen uitschakelen',
+  pushInfo:
+    'Op dit apparaat bij een bevestigd verzoek of nieuw antwoord van Henk. Geen berichttekst op het vergrendelscherm.',
+  pushBlocked: 'Sta meldingen toe in de browser- of apparaatinstellingen.',
+  pushUnavailable:
+    'Pushmeldingen zijn hier niet beschikbaar. Open op iPhone of iPad de geïnstalleerde app.',
+  pushError: 'Meldingen konden niet worden ingesteld. Controleer je verbinding en browserrechten.',
+  badgeError: 'Het app-icoon kon niet worden bijgewerkt.',
+  offline:
+    'Geen verbinding. Maak opnieuw verbinding en laad de app opnieuw om actuele gegevens te zien.',
+  pushChat: 'Er is een nieuw bericht in je gesprek.',
+  pushRequest: 'Er staat een nieuw verzoek voor je klaar.',
+  chatUnread: (n: number) => `Chat met Henk · ${n} ongelezen`,
   beta: 'BÈTA',
   liveData: 'Live',
   setup: 'Eerste eigenaar instellen',
@@ -69,15 +89,16 @@ export const t = {
   chatError: 'Gesprek niet bereikbaar. Opnieuw verbinden…',
   sendUnknown: 'Verzending niet bevestigd. Controleer het gesprek voordat je het bericht wijzigt.',
   send: 'Versturen',
+  queueFull: 'Er staan al tien berichten klaar. Wacht tot Henk het volgende ophaalt.',
   you: 'Jij',
   older: 'Eerdere berichten',
   newer: 'Nieuwere berichten',
   latest: 'Naar het laatste bericht',
   chatStatus: {
-    queued: 'Wacht op ophalen…',
-    claimed: 'Bericht opgehaald. Wacht op antwoord…',
+    queued: 'In de wachtrij',
+    claimed: 'Opgehaald · wacht op antwoord',
     answered: 'Beantwoord',
-    expired: 'Niet opgehaald. Het bericht is verlopen.',
+    expired: 'Niet verstuurd. De wachtrij is verlopen of onderbroken.',
     failed: 'Uitvoering mislukt of onderbroken. Controleer eerst wat al is uitgevoerd.',
     unknown: 'Uitkomst onbekend. Controleer bij Henk of de opdracht al is uitgevoerd.',
     partial: 'Dit antwoord is onvolledig.',
@@ -115,6 +136,46 @@ export const t = {
     done: 'Afgerond',
     archived: 'Gearchiveerd',
   },
+  taskDetail: 'Taakdetails',
+  taskSteps: 'Taakverloop',
+  priority: 'Prioriteit',
+  assignedTo: 'Toegewezen aan',
+  noSteps: 'Er zijn nog geen stappen voor deze taak ontvangen.',
+  showAgent: 'Bekijk agent',
+  hiddenArgs:
+    'Alleen herkende commando’s worden getoond. … staat voor weggelaten argumenten. Uitvoer en interne gedachten blijven privé.',
+  taskStep: {
+    created: 'Taak aangemaakt',
+    assigned: 'Taak toegewezen',
+    claimed: 'Taak opgepakt',
+    spawned: 'Uitvoering gestart',
+    heartbeat: 'Voortgang',
+    commented: 'Opmerking toegevoegd',
+    blocked: 'Geblokkeerd',
+    dependency_wait: 'Wacht op een andere taak',
+    unblocked: 'Blokkade opgeheven',
+    block_loop_detected: 'Herhaalde blokkade',
+    review_requested: 'Review aangevraagd',
+    changes_requested: 'Wijzigingen gevraagd',
+    completed: 'Taak afgerond',
+    crashed: 'Uitvoering afgebroken',
+    timed_out: 'Tijdslimiet bereikt',
+    gave_up: 'Pogingen gestopt',
+    thinking: 'Denkt na',
+    working: 'Model heeft geantwoord',
+    attempt_failed: 'Modelaanvraag mislukt',
+    tool: 'Tool gestart',
+    returned: 'Tooloproep beëindigd',
+  },
+  taskTool: {
+    read_file: 'Bestand lezen',
+    write_file: 'Bestand schrijven',
+    patch: 'Wijziging toepassen',
+    search_files: 'Bestanden doorzoeken',
+    process_manage: 'Procesbeheer',
+  },
+  outcome: { ok: 'Afgerond', error: 'Fout', blocked: 'Geblokkeerd', cancelled: 'Geannuleerd' },
+  demoProgress: 'Ik controleer eerst of de zoekresultaten ook zonder filters kloppen.',
   view: 'Weergave',
   demoOnly: 'Lokale simulatie',
   noAccess: 'Geen toegang',
@@ -136,6 +197,9 @@ export const t = {
   questionInfo: 'Het antwoord eindigde op een vraagteken. Of je reactie nodig is, is niet bevestigd.',
   inputInfo: 'Geen recente bevestiging. Controleer of dit verzoek nog openstaat.',
   team: 'Team',
+  navigation: 'Hoofdnavigatie',
+  teamCounts: (active: number, waiting: number, errors: number) =>
+    `${active} actief · ${waiting} wacht${waiting === 1 ? '' : 'en'} · ${errors} ${errors === 1 ? 'fout' : 'fouten'}`,
   agents: 'agenten',
   loading: 'Kantoor inrichten…',
   no3d: '3D is niet beschikbaar. Je ziet de lijstweergave.',

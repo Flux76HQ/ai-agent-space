@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { MessageCircle, Send, X } from 'lucide-react'
-import { request } from './Account'
-import { t, time } from './nl'
+import { Send, X } from 'lucide-react'
+import { mdiChatOutline } from '@mdi/js'
+import { Mdi } from './Mdi'
+import { request } from './request'
+import { t } from './nl'
+import { time } from './clock'
 import { zone } from './events'
 
 type Message = {
@@ -11,13 +14,15 @@ type Message = {
   text: string
   status: keyof typeof t.chatStatus
   reply?: string
+  unread: boolean
 }
 type History = { online: boolean; more: boolean; messages: Message[] }
 const route = '/api/v1/chat'
 const date = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, day: 'numeric', month: 'short' })
 
-export function Chat() {
+export function Chat({ unread, revision }: { unread: number; revision: number }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const [history, setHistory] = useState<History>()
@@ -28,8 +33,45 @@ export function Chat() {
   const [refresh, reload] = useState(0)
   const [before, setBefore] = useState<number[]>([])
   const last = history?.messages.at(-1)
-  const busy = last?.status === 'queued' || last?.status === 'claimed'
+  const queued = history?.messages.filter((m) => m.status === 'queued').length ?? 0
+  const full = queued >= 10
   const older = before.length > 0
+  useEffect(() => {
+    function enter() {
+      if (location.hash !== '#chat') return
+      window.history.replaceState(null, '', location.pathname + location.search)
+      show(true)
+      dialog.current?.showModal()
+    }
+    enter()
+    window.addEventListener('hashchange', enter)
+    return () => window.removeEventListener('hashchange', enter)
+  }, [])
+  useEffect(() => {
+    if (!open || !history) return
+    const logElement = log.current
+    if (!logElement || !history.messages.some((m) => m.unread)) return
+    const acknowledge = () => {
+      if (document.visibilityState !== 'visible' || !dialog.current?.open) return
+      const bounds = logElement.getBoundingClientRect()
+      const ids = Array.from(logElement.querySelectorAll<HTMLElement>('[data-unread]'))
+        .filter((el) => {
+          const rect = el.getBoundingClientRect()
+          return rect.top < bounds.bottom && rect.bottom > bounds.top
+        })
+        .map((el) => el.dataset.unread!)
+      if (!ids.length) return
+      void request(route + '/read', { ids }).catch(() => fail(true))
+    }
+    const frame = requestAnimationFrame(acknowledge)
+    document.addEventListener('visibilitychange', acknowledge)
+    logElement.addEventListener('scrollend', acknowledge)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', acknowledge)
+      logElement.removeEventListener('scrollend', acknowledge)
+    }
+  }, [open, history])
 
   useEffect(() => {
     if (!open) return
@@ -50,28 +92,30 @@ export function Chat() {
         setHistory(undefined)
         fail(true)
       }
-      if (active) timer = window.setTimeout(read, 3000)
+      if (active) timer = window.setTimeout(read, 5000)
     }
     void read()
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [open, before, older, refresh, uncertain])
+  }, [open, before, older, refresh, uncertain, revision])
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [last?.id, last?.reply, open])
+    const firstUnread = log.current?.querySelector('[data-unread]')
+    if (firstUnread) firstUnread.scrollIntoView({ block: 'nearest' })
+    else if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [last?.id, last?.reply, open, history?.messages.find((m) => m.unread)?.id])
 
   async function submit() {
     const text = draft.trim()
-    if (!text || sending || busy || older || !history?.online || error) return
+    if (!text || sending || full || older || !history?.online || error) return
     const id = uncertain ?? crypto.randomUUID()
     send(true)
+    composer.current?.focus()
     try {
       await request(route, { id, text })
-      write('')
+      write((value) => (value.trim() === text ? '' : value))
       pending(undefined)
-      setHistory(undefined)
     } catch {
       // A retry of this draft must carry the same ID, even after a lost HTTP response.
       pending(id)
@@ -84,14 +128,15 @@ export function Chat() {
     <>
       <button
         className="chat-open row"
-        aria-label={t.chat}
+        aria-label={unread ? t.chatUnread(unread) : t.chat}
         onClick={() => {
           show(true)
           dialog.current?.showModal()
         }}
       >
-        <MessageCircle size={18} />
+        <Mdi path={mdiChatOutline} size={18} />
         <span>{t.henk}</span>
+        {unread > 0 && <b className="chat-count">{unread}</b>}
       </button>
       <dialog
         ref={dialog}
@@ -106,7 +151,7 @@ export function Chat() {
       >
         <div className="row">
           <h2 className="grow">
-            <MessageCircle />
+            <Mdi path={mdiChatOutline} />
             {t.chat}
           </h2>
           <button className="icon" aria-label={t.close} onClick={() => dialog.current?.close()}>
@@ -128,7 +173,7 @@ export function Chat() {
                 <p>{m.text}</p>
               </div>
               {m.reply && (
-                <div className="bubble">
+                <div className="bubble" data-unread={m.unread ? m.id : undefined}>
                   <strong>{t.henk}</strong>
                   <p>{m.reply}</p>
                 </div>
@@ -153,15 +198,23 @@ export function Chat() {
               void submit()
             }}
           >
-            {history && !history.online && !busy && <p role="status">{t.chatOffline}</p>}
+            {history && !history.online && <p role="status">{t.chatOffline}</p>}
+            {full && <p role="status">{t.queueFull}</p>}
             {uncertain && <p role="alert">{t.sendUnknown}</p>}
             <textarea
+              ref={composer}
               aria-label={t.chatMessage}
               placeholder={t.chatMessage}
               maxLength={4000}
               value={draft}
               rows={3}
-              disabled={sending}
+              readOnly={sending}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
               onChange={(e) => {
                 write(e.target.value)
                 pending(undefined)
@@ -170,7 +223,7 @@ export function Chat() {
             <button
               className="row"
               type="submit"
-              disabled={!history?.online || !draft.trim() || sending || busy || error}
+              disabled={!history?.online || !draft.trim() || sending || full || error}
             >
               <Send size={16} />
               {uncertain ? t.retry : t.send}

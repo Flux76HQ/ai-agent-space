@@ -62,7 +62,12 @@ function factor(name: string, secret: string) {
   return new TOTP({ issuer: 'AI Agent Space', label: name, secret: Secret.fromBase32(secret) })
 }
 
-export function installAuth(app: FastifyInstance, db: DatabaseSync, cfg: Config) {
+export function installAuth(
+  app: FastifyInstance,
+  db: DatabaseSync,
+  cfg: Config,
+  forgetDevice: (req: FastifyRequest, res: FastifyReply) => void,
+) {
   const origin = cfg.PUBLIC_ORIGIN,
     rpID = new URL(origin).hostname
   const encryptionKey = Buffer.from(cfg.APP_KEY, 'hex')
@@ -176,6 +181,7 @@ export function installAuth(app: FastifyInstance, db: DatabaseSync, cfg: Config)
     return issue(req, res, 'setup')
   })
   app.post('/auth/logout', async (req, res) => {
+    forgetDevice(req, res)
     grants.delete(req.cookies.space ?? '')
     flows.delete(req.cookies.flow ?? '')
     res.clearCookie('space', cookie).clearCookie('flow', cookie)

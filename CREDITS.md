@@ -11,3 +11,7 @@ packs, downloaded textures, screenshot assets, brand marks or web fonts are used
 - [React Three Fiber](https://github.com/pmndrs/react-three-fiber) and
   [drei](https://github.com/pmndrs/drei) — MIT, scene integration, orbit controls and shadows.
 - [Lucide](https://lucide.dev/license) — ISC and MIT, interface glyphs.
+- [Material Design Icons](https://pictogrammers.com/library/mdi/) — Pictogrammers,
+  Apache 2.0, locally bundled navigation and menu paths from `@mdi/js`.
+- `public/icon.svg` is an original robot mark for this app. The Apple, maskable
+  and regular PNG icons are local rasterizations of that design.

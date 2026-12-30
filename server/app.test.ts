@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TOTP } from 'otpauth'
+import { sendNotification, generateVAPIDKeys } from 'web-push'
 import { parse } from 'yaml'
 import { afterEach, expect, it, vi } from 'vitest'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -10,6 +11,11 @@ import { buildApp } from './app.ts'
 import { config, validatePath } from './config.ts'
 import { openStore } from './store.ts'
 import type { SpaceEvent } from '../src/events.ts'
+
+vi.mock('web-push', async (actual) => ({
+  ...(await actual<typeof import('web-push')>()),
+  sendNotification: vi.fn(),
+}))
 
 const secret = () => randomBytes(32).toString('hex')
 const cfg = config({
@@ -49,8 +55,119 @@ async function create(settings = cfg) {
   return { app, jar, post }
 }
 afterEach(async () => {
+  vi.mocked(sendNotification).mockClear()
   vi.unstubAllGlobals()
   for (const a of pending.splice(0)) await a.close()
+})
+
+it('pushes only new confirmed requests and unread replies, never message or task text', async () => {
+  const token = secret()
+  const { app, post, jar } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: token })
+  const owner = async (url: string, payload?: object) => {
+    const result = await app.inject({
+      method: payload ? 'POST' : 'GET',
+      url,
+      headers: { origin },
+      cookies: { ...jar },
+      payload,
+    })
+    for (const c of result.cookies) jar[c.name] = c.value
+    return result
+  }
+  const push = '/api/v1/push'
+  const chat = '/api/v1/chat'
+  const sub = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/test',
+    keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
+  }
+  expect((await owner(push, sub)).statusCode).toBe(401)
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  const status = (await owner(push)).json()
+  expect(status.subscribed).toBe(false)
+  expect(status.publicKey).toHaveLength(87)
+  expect(status.privateKey).toBeUndefined()
+  expect(
+    (await owner(push, { ...sub, endpoint: 'https://not-a-push-service.invalid/push' })).statusCode,
+  ).toBe(400)
+  expect((await owner(push, sub)).statusCode).toBe(200)
+  expect((await owner(push)).json().subscribed).toBe(true)
+  const send = (payload: object[]) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/events',
+      payload,
+      headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+    })
+  const now = new Date().toISOString()
+  const base = { ...beat, observedAt: now }
+  const agent = {
+    ...base,
+    eventId: 'profile',
+    sequence: 2,
+    type: 'agent.snapshot',
+    agentId: 'a',
+    data: {
+      name: 'Private',
+      state: { kind: 'working' },
+      visitors: [],
+      jobs: [],
+      sessions: [],
+      notices: [{ kind: 'question', since: now, label: 'Possible' }],
+    },
+  }
+  await send([base, agent])
+  expect(sendNotification).not.toHaveBeenCalled()
+  const card = {
+    ...base,
+    eventId: 'card',
+    sequence: 3,
+    type: 'task.snapshot',
+    data: {
+      id: 't1',
+      priority: 1,
+      status: 'blocked',
+      assignee: 'a',
+      title: 'Private',
+      input: { since: now, request: 'Private?' },
+    },
+  }
+  expect((await send([card])).statusCode).toBe(204)
+  await send([card, { ...card, eventId: 'refresh', sequence: 4 }])
+  await send([{ ...base, eventId: 'blind', sequence: 5, data: { observing: false } }])
+  await send([{ ...base, eventId: 'back', sequence: 6 }])
+  const relay = (payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: chat + '/bridge',
+      payload,
+      headers: { authorization: `Bearer ${token}` },
+    })
+  await relay({ poll: true })
+  const id = randomUUID()
+  await owner(chat, { id, text: 'Private' })
+  await relay({ poll: true })
+  const answer = { id, status: 'answered', text: 'Private reply' }
+  await relay(answer)
+  await relay(answer)
+  expect((await owner(chat)).json().messages[0].unread).toBe(true)
+  expect((await owner(chat + '/read', { ids: [id] })).statusCode).toBe(200)
+  expect((await owner(chat)).json().messages[0].unread).toBe(false)
+  const wait = {
+    ...agent,
+    sequence: 7,
+    eventId: 'prompt',
+    data: { ...agent.data, state: { kind: 'waiting', urgency: 1, request: 'Private', since: now } },
+  }
+  await send([wait])
+  await post('logout')
+  await send([{ ...card, eventId: 'another', sequence: 8, data: { ...card.data, id: 't2' } }])
+  expect(vi.mocked(sendNotification).mock.calls.map(([, body]) => JSON.parse(String(body)))).toEqual([
+    { kind: 'request', count: 1 },
+    { kind: 'chat', count: 2 },
+    { kind: 'request', count: 2 },
+  ])
 })
 
 it('requires a single persistent host bind and rejects unsafe Dockhand paths', () => {
@@ -155,10 +272,13 @@ it('isolates owner chat, claims each instruction once and removes expired histor
   expect((await send(job)).statusCode).toBe(503)
   await bridge({ poll: true })
   expect((await send({ ...job, profile: 'other' })).statusCode).toBe(400)
+  const listening = bridge({ poll: true, wait: true }).then((response) => response.json())
+  await new Promise((resolve) => setImmediate(resolve))
   expect((await send(job)).statusCode).toBe(202)
   expect((await send(job)).statusCode).toBe(200)
-  expect((await send({ ...job, id: randomUUID() })).statusCode).toBe(409)
-  const claimed = (await bridge({ poll: true })).json()
+  const follow = { id: randomUUID(), text: 'Wat volgt hierna?' }
+  expect((await send(follow)).statusCode).toBe(202)
+  const claimed = await listening
   expect(claimed).toEqual({ ...job, thread: expect.any(String) })
   expect((await bridge({ poll: true })).json()).toEqual({})
   expect(
@@ -169,12 +289,15 @@ it('isolates owner chat, claims each instruction once and removes expired histor
   expect((await bridge(answer)).statusCode).toBe(200)
   const at = (await history()).json().messages[0].at
   expect((await history()).json().messages[0]).toMatchObject({ ...job, reply: 'Goed' })
-  await send({ ...job, id: randomUUID() })
-  expect((await bridge({ poll: true })).json().thread).toBe(claimed.thread)
+  expect((await bridge({ poll: true })).json()).toEqual({ ...follow, thread: claimed.thread })
+  const later = { ...job, id: randomUUID() }
+  expect((await send(later)).statusCode).toBe(202)
+  expect((await bridge({ poll: true })).json()).toEqual({})
   const clock = vi.spyOn(Date, 'now')
   try {
     clock.mockReturnValue(at + 700000)
     expect((await history()).json().messages[1].status).toBe('unknown')
+    expect((await history()).json().messages[2].status).toBe('expired')
     clock.mockReturnValue(at + 8 * 86400_000)
     expect((await history()).statusCode).toBe(401)
     await bridge({ poll: true })

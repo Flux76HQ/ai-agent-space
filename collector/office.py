@@ -4,10 +4,11 @@ import logging
 import math
 import re
 import sqlite3
+from collections import OrderedDict, deque
 from datetime import datetime
 
 from meetings import Meetings
-from metadata import ZONE, board, iso, metadata, opaque, profiles
+from metadata import ZONE, board, iso, metadata, opaque, profiles, summary
 
 logger = logging.getLogger("space.office")
 NOTICE_TTL = 24 * 60 * 60
@@ -145,6 +146,8 @@ class Office:
         self.people = {}
         self.activity = {}
         self.cards = {}
+        self.links = {}
+        self.traces = OrderedDict()
         self.moves = {}
         self.meetings = Meetings()
         self.totals = {}
@@ -172,12 +175,13 @@ class Office:
         self.meetings.refresh(now)
         events = []
         self.totals = {"done": None, "failed": None, "running": None}
+        self.links.clear()
         try:
             if self.kanban.is_file():
                 rows, counts, archived = board(self.kanban, now)
                 current = {}
                 running = 0
-                for card, seen, signal in rows:
+                for card, seen, signal, link in rows:
                     key = card["id"]
                     owner = card.get("assignee")
                     previous = self.cards.get(key)
@@ -201,7 +205,10 @@ class Office:
                         prior = previous[0].get("input", {}) if previous else {}
                         card["input"]["since"] = prior.get("since", iso(now))
                     current[key] = (card, at, signal)
-                    events.append(("task.snapshot", at, card, None))
+                    trace = (owner, link)
+                    if link and owner and card["status"] == "running":
+                        self.links[trace] = key
+                    events.append(self.task_snapshot(card, at, trace))
                 for key in self.cards.keys() & set(archived):
                     archived_card = {**self.cards[key][0], "status": "archived"}
                     archived_card.pop("input", None)
@@ -214,6 +221,42 @@ class Office:
             logger.warning("Kanban unavailable (%s)", type(error).__name__)
             self.cards.clear()
         return events + [self.snapshot(key, now) for key in self.people] + [self.day(now)]
+
+    def task_snapshot(self, card, observed, trace):
+        if trace in self.traces:
+            steps = [*self.traces[trace], *card.get("steps", [])]
+            steps.sort(key=lambda step: step["at"], reverse=True)
+            card = {**card, "steps": steps}
+        return ("task.snapshot", observed, card, None)
+
+    def record_step(self, profile, event, at):
+        work = event.get("work")
+        kind = event["kind"]
+        if not identifier(work) or kind not in ("thinking", "working", "attempt_failed", "tool", "returned"):
+            return None
+        trace = (profile, work)
+        step = {"kind": kind, "at": iso(at)}
+        if kind in ("tool", "returned"):
+            action = event.get("action") or event.get("tool")
+            if action in ("terminal", "files", "browser", "github", "read_file", "write_file",
+                          "patch", "search_files", "process_manage"):
+                step["tool"] = action
+            command = summary(event.get("command"), limit=48)
+            if action == "terminal" and command and re.fullmatch(r"[a-z0-9 -]+(?: …)?", command):
+                step["command"] = command
+            if event.get("outcome") in ("ok", "error", "cancelled", "blocked"):
+                step["outcome"] = event["outcome"]
+            if type(event.get("ms")) is int and 0 <= event["ms"] <= 86400000:
+                step["ms"] = event["ms"]
+        # A dispatcher can start a new run between the 15-second board scans.
+        self.traces.setdefault(trace, deque(maxlen=16)).appendleft(step)
+        self.traces.move_to_end(trace)
+        if len(self.traces) > 500:
+            self.traces.popitem(last=False)
+        current = self.cards.get(self.links.get(trace))
+        if current:
+            return self.task_snapshot(current[0], current[1], trace)
+        return None
 
     def refresh_meetings(self, now):
         changed = self.meetings.refresh(now)
@@ -238,6 +281,9 @@ class Office:
         if not self.activity[profile].observe(event, at):
             return []
         events = [self.snapshot(profile, now)]
+        step = self.record_step(profile, event, at)
+        if step:
+            events.append(step)
         if event["kind"] in ("ask", "answer"):
             events.append(self.day(now))
         return events

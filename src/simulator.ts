@@ -93,6 +93,36 @@ export function simulator(start: number, scenario: Scenario) {
             title,
             assignee: `p${i}`,
             priority: i === 1 ? 5 : 1,
+            steps:
+              i === 2
+                ? [
+                    { at: iso(at), kind: 'tool', tool: 'terminal', command: 'npm test' },
+                    { at: iso(at - 4000), kind: 'heartbeat', note: t.demoProgress },
+                    { at: iso(at - 6000), kind: 'working' },
+                    { at: iso(at - 11000), kind: 'thinking' },
+                    {
+                      at: iso(at - 20000),
+                      kind: 'returned',
+                      tool: 'terminal',
+                      command: 'git diff …',
+                      outcome: 'ok',
+                      ms: 120,
+                    },
+                    { at: iso(at - 60000), kind: 'spawned' },
+                  ]
+                : i === 3
+                  ? [
+                      { at: iso(at), kind: 'blocked', note: t.failure },
+                      {
+                        at: iso(at - 1300),
+                        kind: 'returned',
+                        tool: 'terminal',
+                        command: 'npm test',
+                        outcome: 'error',
+                        ms: 3100,
+                      },
+                    ]
+                  : undefined,
             status:
               state.kind === 'waiting' || state.kind === 'error'
                 ? 'blocked'

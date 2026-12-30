@@ -186,17 +186,17 @@ def metadata(name, home, aliases, roles):
     return result
 
 
-def block_request(payload):
+def event_label(payload, field, needs_input=False):
     if not isinstance(payload, str):
         return None
     try:
         event = json.loads(payload)
     except (ValueError, RecursionError):
-        logger.warning("Skipping malformed block metadata")
+        logger.warning("Skipping malformed task metadata")
         return None
-    if not isinstance(event, dict) or event.get("kind") != "needs_input":
+    if not isinstance(event, dict) or (needs_input and event.get("kind") != "needs_input"):
         return None
-    reason = summary(event.get("reason"), limit=140)
+    reason = summary(event.get(field), limit=140)
     if reason and not re.search(
         r"(?i)\b(?:password|wachtwoord|passphrase|pincode|geheim|sleutel|sleutelcode|"
         r"api[ -]?sleutel|toegangscode|pin|prompt|stdout|stderr|output)\b|/[\w.]",
@@ -206,13 +206,56 @@ def block_request(payload):
     return None
 
 
+def block_request(payload):
+    return event_label(payload, "reason", needs_input=True)
+
+
+STEP_FIELDS = {
+    "heartbeat": "note", "review_requested": "summary", "completed": "summary",
+    "changes_requested": "reason", "blocked": "reason",
+}
+STEP_KINDS = set(STEP_FIELDS) | {
+    "created", "assigned", "claimed", "spawned", "commented", "unblocked",
+    "dependency_wait", "block_loop_detected", "crashed", "timed_out", "gave_up",
+}
+
+
+def task_steps(db, task, now):
+    # The board indexes (task_id, created_at). Bound each card separately so
+    # one noisy worker cannot evict the entire history of another task.
+    recent = db.execute("""
+        SELECT kind, created_at, run_id,
+               CASE WHEN kind IN ('heartbeat','completed','review_requested','changes_requested','blocked')
+                     AND length(CAST(payload AS BLOB)) <= 4096 THEN payload END AS detail
+        FROM task_events WHERE task_id=? AND created_at BETWEEN 1 AND ?
+        AND (kind!='heartbeat' OR payload IS NOT NULL)
+        ORDER BY created_at DESC, id DESC LIMIT 16
+    """, (task, now)).fetchall()
+    steps = []
+    for item in recent:
+        kind = item["kind"]
+        if kind not in STEP_KINDS:
+            continue
+        note = event_label(item["detail"], STEP_FIELDS[kind]) if kind in STEP_FIELDS else None
+        if kind == "heartbeat" and not note:
+            continue
+        step = {"kind": kind, "at": iso(item["created_at"])}
+        if note:
+            step["note"] = note
+        steps.append(step)
+        if len(steps) == 8:
+            break
+    latest = next((item["run_id"] for item in recent if item["run_id"] is not None), None)
+    return steps, latest
+
+
 def board(path, now):
     today = datetime.fromtimestamp(now, ZONE)
     midnight = int(today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     with reader(path) as db:
         rows = db.execute("""
             SELECT t.id, t.title, t.assignee, t.priority, t.status, t.block_kind, t.started_at,
-                   t.last_heartbeat_at, e.created_at AS blocked_at,
+                   t.last_heartbeat_at, t.current_run_id, e.created_at AS blocked_at,
                    CASE WHEN length(CAST(e.payload AS BLOB)) <= 4096 THEN e.payload END AS block_payload
             FROM tasks t LEFT JOIN task_events e ON e.id = CASE
                 WHEN t.status='blocked' AND t.block_kind='needs_input' THEN (
@@ -222,6 +265,7 @@ def board(path, now):
             WHERE t.status != 'archived'
             ORDER BY t.status IN ('running','blocked') DESC, t.status!='done' DESC, t.created_at DESC LIMIT 500
         """).fetchall()
+        timelines = {row["id"]: task_steps(db, row["id"], now) for row in rows}
         archived = [
             opaque(row[0])
             for row in db.execute(
@@ -269,5 +313,11 @@ def board(path, now):
             request = block_request(row["block_payload"])
             if request and request != card["title"]:
                 card["input"]["request"] = request
-        cards.append((card, seen, signal))
+        steps, last_run = timelines[row["id"]]
+        if steps:
+            card["steps"] = steps
+        run = row["current_run_id"] or last_run
+        identity = f"{path}\n{row['id']}\n{run}"
+        link = opaque(identity) if run is not None and len(identity) <= 512 else None
+        cards.append((card, seen, signal, link))
     return cards, dict(totals), archived
