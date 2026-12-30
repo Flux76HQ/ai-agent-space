@@ -59,6 +59,7 @@ export function simulator(start: number, scenario: Scenario) {
         task,
         model: ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3],
         tokens: 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0),
+        usageSince: iso(start - 1200000),
         visitors:
           !warmup && i === 2 && state.kind === 'tool' && phase < 8
             ? [{ id: 'child', role: t.visitor }]
@@ -69,6 +70,7 @@ export function simulator(start: number, scenario: Scenario) {
         ],
         jobs: [
           {
+            id: `job${i}`,
             name: i % 2 ? t.reports : t.job,
             next: iso(start + (i + 1) * 3600000),
             result: i === 3 ? 'error' : 'ok',
@@ -93,6 +95,7 @@ export function simulator(start: number, scenario: Scenario) {
             title,
             assignee: `p${i}`,
             priority: i === 1 ? 5 : 1,
+            elapsedSeconds: 3900 + i * 120,
             steps:
               i === 2
                 ? [

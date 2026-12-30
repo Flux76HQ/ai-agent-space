@@ -5,6 +5,29 @@ an authenticated event stream and a local SQLite store. The optional simulator
 is separate from live ingestion. See the [Ubuntu collector guide](collector/README.md)
 to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
 
+## List, board and planning
+
+The **Lijst** view can group agents by their displayed role, including manually
+assigned roles. Each row shows the reported model and token count for the latest
+session, with its start time when supplied (not a billing-period total).
+**Takenbord** combines agent and group/role filters. Cards and task details show
+total execution time across attempts as `hh:mm`, excluding waiting gaps.
+Unavailable metrics appear as a dash, never an invented zero.
+
+**Planning** offers **Taak aanpassen** and **Taak verwijderen** through the optional
+live chat with Henk. Describe the change or review the deletion, select
+**Controleren in chat**, then explicitly send the draft. Existing chat drafts
+are never overwritten. Henk must resolve the exact profile/job reference against
+the current schedule and perform the operation using his existing permissions.
+An answer is not proof of a schedule change: only a new collector observation
+updates the planning cards. These controls are unavailable in demo mode or
+without owner chat; older collectors without job IDs need an update.
+
+Deploy the **0.0.22+ app before the matching collector**: older strict servers
+reject the new optional fields. Older collectors still work with the new app,
+but cannot supply task totals or planning identities. See the
+[Windows/Ubuntu update commands](collector/README.md#list-board-and-planning-update-0022).
+
 ## Unraid and Dockhand
 
 1. Create a dedicated folder on the Unraid pool or array, for example

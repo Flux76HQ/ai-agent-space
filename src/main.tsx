@@ -26,7 +26,7 @@ import {
   Unplug,
   X,
 } from 'lucide-react'
-import type { Agent, OfficeView } from './events'
+import { zone, type Agent, type OfficeView } from './events'
 import { Access, Account, hasUpdate, UpdateNotice, type Session } from './Account'
 import { useOfficeCamera } from './office/camera'
 import { Chat, type ChatHandle } from './Chat'
@@ -258,7 +258,7 @@ function Details({
           <strong>{a.model ?? t.unavailable}</strong>
         </div>
         <div>
-          {t.tokens}
+          {t.usagePeriod}
           <strong>{a.tokens?.toLocaleString('nl-NL') ?? '—'}</strong>
         </div>
       </section>
@@ -365,6 +365,7 @@ function App({ session }: { session?: Session }) {
   const [rosterOpen, setRosterOpen] = useState(false)
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [listOpen, setListOpen] = useState(true)
+  const [groupRoles, setGroupRoles] = useState(false)
   const [failed, setFailed] = useState(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const selected = data.agents.find((a) => a.id === focus)
@@ -406,6 +407,14 @@ function App({ session }: { session?: Session }) {
     lastFocus.current?.focus()
   }
   const DayIcon = hour(now) >= 7 && hour(now) < 19 ? Sun : Moon
+  const listGroups = groupRoles
+    ? Array.from(new Set(data.agents.map((a) => a.role ?? t.role)))
+        .sort((a, b) => a.localeCompare(b, 'nl'))
+        .map((role) => ({
+          role,
+          agents: data.agents.filter((a) => (a.role ?? t.role) === role),
+        }))
+    : [{ role: '', agents: data.agents }]
   return (
     <main
       className={flat ? 'flat' : ''}
@@ -599,7 +608,13 @@ function App({ session }: { session?: Session }) {
             <Wiki hash={hash} ask={session?.chat && !demo ? prepare : undefined} />
           </Suspense>
         ) : page !== 'office' && page !== 'list' ? (
-          <Views key={page} page={page} data={data} open={open} />
+          <Views
+            key={page}
+            page={page}
+            data={data}
+            open={open}
+            ask={session?.chat && !demo ? prepare : undefined}
+          />
         ) : !data.agents.length ? (
           <p className="loading">{t.empty}</p>
         ) : flat ? (
@@ -607,21 +622,47 @@ function App({ session }: { session?: Session }) {
             {failed && <p role="status">{t.no3d}</p>}
             <Summary data={data} />
             <TeamToggle data={data} expanded={listOpen} toggle={() => setListOpen(!listOpen)} />
+            <label className="filters">
+              {t.groupBy}
+              <select
+                aria-label={t.groupBy}
+                value={groupRoles ? 'role' : ''}
+                onChange={(e) => setGroupRoles(e.target.value === 'role')}
+              >
+                <option value="">{t.noGrouping}</option>
+                <option value="role">{t.roleGroup}</option>
+              </select>
+            </label>
             <div id="team-members" hidden={!listOpen}>
-              {data.agents.map((a) => (
-                <button className="card row" key={a.id} onClick={() => open(a.id)}>
-                  <Portrait appearance={team.people.get(a.id)!.appearance} />
-                  <span className="grow">
-                    <strong>{a.name}</strong> · {a.role ?? t.role}
-                    <small>
-                      {a.state.kind === 'stale'
-                        ? `${t.observed} · ${time(a.observedAt)}`
-                        : (a.task ?? describe(a.state))}
-                    </small>
-                  </span>
-                  <Status state={a.state} />
-                  <ChevronRight size={16} />
-                </button>
+              {listGroups.map(({ role, agents }) => (
+                <section key={role} aria-label={role || t.team}>
+                  {role && (
+                    <h3>
+                      {role} · {agents.length}
+                    </h3>
+                  )}
+                  {agents.map((a) => (
+                    <button className="card row" key={a.id} onClick={() => open(a.id)}>
+                      <Portrait appearance={team.people.get(a.id)!.appearance} />
+                      <span className="grow">
+                        <strong>{a.name}</strong> · {a.role ?? t.role}
+                        <small>
+                          {a.state.kind === 'stale'
+                            ? `${t.observed} · ${time(a.observedAt)}`
+                            : (a.task ?? describe(a.state))}
+                        </small>
+                        <small className="agent-usage">
+                          {t.model}: {a.model ?? t.unavailable} · {t.usagePeriod}:{' '}
+                          {a.tokens?.toLocaleString('nl-NL') ?? '—'}
+                          {a.usageSince &&
+                            ` · ${t.usageSince} ${new Date(a.usageSince).toLocaleString('nl-NL', { timeZone: zone })}`}
+                        </small>
+                      </span>
+                      <Status state={a.state} />
+                      <ChevronRight size={16} />
+                    </button>
+                  ))}
+                </section>
               ))}
             </div>
           </section>

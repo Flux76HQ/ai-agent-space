@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { day, eventSchema, ingest, view } from './events'
 import { simulator } from './simulator'
+import { duration } from './clock'
 
 const now = Date.parse('2026-12-29T13:00:00Z')
 const example = {
@@ -22,6 +23,46 @@ const example = {
 }
 
 describe('v1 wire format', () => {
+  it('accepts optional usage, job identity and accumulated timing without inventing missing metrics', () => {
+    const data = {
+      ...example.data,
+      usageSince: example.observedAt,
+      tokens: 0,
+      jobs: [
+        {
+          id: 'opaque-job',
+          name: 'Report',
+          next: example.observedAt,
+          result: 'ok',
+        },
+      ],
+    }
+    expect(eventSchema.parse({ ...example, data }).data).toEqual(data)
+    const task = {
+      ...example,
+      type: 'task.snapshot',
+      agentId: undefined,
+      data: {
+        id: 'task',
+        title: 'Report',
+        priority: 1,
+        status: 'done',
+        elapsedSeconds: 90000,
+      },
+    }
+    const { agentId, ...wire } = task
+    expect(eventSchema.safeParse(wire).success).toBe(true)
+    expect(
+      eventSchema.safeParse({
+        ...wire,
+        data: { ...wire.data, elapsedSeconds: -1 },
+      }).success,
+    ).toBe(false)
+    expect(duration(wire.data.elapsedSeconds)).toBe('25:00')
+    expect(duration(3599)).toBe('00:59')
+    expect(duration(0)).toBe('00:00')
+    expect(duration()).toBe('—')
+  })
   it('accepts plain untrusted labels, but rejects unknown payloads and incomplete states', () => {
     expect(eventSchema.parse(example)).toEqual(example)
     for (const data of [
