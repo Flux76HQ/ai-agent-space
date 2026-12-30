@@ -185,6 +185,17 @@ Send with Enter (Shift+Enter inserts a line break) or the send button.
 Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
 `Flux76HQ/wiki-for-agents`, Wiki.js, `#wiki/` or `agent-wiki/` open in the
 portal's Wiki tab instead, showing the current version. Chat HTML remains text.
+
+With the 0.0.23 bridge, a reply can show **[AFGESCHERMD]** in place of a
+complete sensitive configuration line. Ambiguous cases remain blocked. For
+either outcome, **Vraag veilig antwoord opnieuw** prepares a text-only request
+for a safe summary. Review it and choose **Versturen**. It does not copy the
+original command, files or hidden content, or replace an existing draft.
+The same option works for earlier blocked replies, but it cannot recover
+the original text. Henk must still have enough context in the conversation.
+The request asks Henk not to use tools or repeat the work; it does not change
+Hermes permissions.
+
 Drop files anywhere in the open chat, paste a screenshot or use the paperclip.
 Remove pending files before sending; sending without a caption is supported.
 Both directions allow **8 files, 20 MiB total per message**: PNG, JPEG, WebP,
@@ -266,9 +277,9 @@ supported (including many Android launchers), the OS may show a notification
 dot instead. The title and chat button also show counts. Closed apps update
 on visible pushes, not silent background refreshes; reopening reconciles counts.
 
-Upgrade the app **before** the [0.0.15 chat bridge](collector/README.md#chat-attachments).
-The 0.0.13 monitoring collector and observer need no change for attachments.
-Older bridges still support text. Back up SQLite before
+Upgrade the app **before** the [0.0.23 chat bridge](collector/README.md#protected-replies-0023).
+The 0.0.22 monitoring collector and observer need no change for this update.
+Older bridges still support text but cannot selectively mask replies. Back up SQLite before
 upgrading; restore that backup and matching old collector for a downgrade.
 
 ### Upgrade, backup, migration and recovery

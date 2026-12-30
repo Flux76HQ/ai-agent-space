@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { Send, X } from 'lucide-react'
+import { ShieldCheck, Send, X } from 'lucide-react'
 import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
 import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
 import { Mdi } from './Mdi'
@@ -28,6 +28,7 @@ type Message = {
   replyFiles: Attachment[]
 }
 type History = { online: boolean; fileSupport: boolean; more: boolean; messages: Message[] }
+const redaction = /^@space:redacted$/gm
 const route = '/api/v1/chat'
 const date = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, day: 'numeric', month: 'short' })
 const accept = Array.from(fileTypes.keys(), (ext) => '.' + ext).join(',')
@@ -135,16 +136,23 @@ export function Chat({
   const queued = history?.messages.filter((m) => m.status === 'queued').length ?? 0
   const full = queued >= 10
   const older = before.length > 0
-  useImperativeHandle(ref, () => ({
-    prepare(text) {
-      if (draft || uploads.length || sending || uncertain) return false
-      setBefore([])
-      write(text)
+  const draftBusy = !!(draft || uploads.length || sending || uncertain)
+  function prepare(text: string) {
+    if (draftBusy) return false
+    setBefore([])
+    write(text)
+    fileWarning('')
+    if (!dialog.current?.open) {
       show(true)
       dialog.current?.showModal()
-      return true
-    },
-  }))
+    }
+    requestAnimationFrame(() => {
+      composer.current?.focus()
+      composer.current?.setSelectionRange(0, 0)
+    })
+    return true
+  }
+  useImperativeHandle(ref, () => ({ prepare }))
   const canSend =
     !!history?.online &&
     (!uploads.length || history.fileSupport) &&
@@ -232,7 +240,7 @@ export function Chat({
     const firstUnread = log.current?.querySelector('[data-unread]')
     if (firstUnread) firstUnread.scrollIntoView({ block: 'nearest' })
     else if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [last?.id, last?.reply, open, history?.messages.find((m) => m.unread)?.id])
+  }, [last?.id, last?.reply, last?.status, open, history?.messages.find((m) => m.unread)?.id])
 
   async function submit() {
     const text = draft.trim()
@@ -342,29 +350,58 @@ export function Chat({
             </button>
           )}
           {history?.messages.length === 0 && <p>{t.chatEmpty}</p>}
-          {history?.messages.map((m) => (
-            <div key={m.id}>
-              <div className="bubble mine">
-                <small>
-                  {t.you} · {date.format(m.at)} · {time(m.at)}
-                </small>
-                {m.text && <ChatText text={m.text} />}
-                <FileLinks items={m.files} />
-              </div>
-              {(m.reply || m.replyFiles.length > 0) && (
-                <div className="bubble" data-unread={m.unread ? m.id : undefined}>
-                  <strong>{t.henk}</strong>
-                  {m.reply && <ChatText text={m.reply} />}
-                  <FileLinks items={m.replyFiles} />
+          {history?.messages.map((m) => {
+            const reply = m.status === 'partial' ? m.reply?.replace(redaction, t.redacted) : m.reply
+            const protectedReply = m.status === 'withheld' || reply !== m.reply
+            return (
+              <div key={m.id}>
+                <div className="bubble mine">
+                  <small>
+                    {t.you} · {date.format(m.at)} · {time(m.at)}
+                  </small>
+                  {m.text && <ChatText text={m.text} />}
+                  <FileLinks items={m.files} />
                 </div>
-              )}
-              {m.status !== 'answered' && (
-                <p className="chat-state" role="status">
-                  {t.chatStatus[m.status]}
-                </p>
-              )}
-            </div>
-          ))}
+                {(m.reply || m.replyFiles.length > 0) && (
+                  <div className="bubble" data-unread={m.unread ? m.id : undefined}>
+                    <strong>{t.henk}</strong>
+                    {reply && <ChatText text={reply} />}
+                    <FileLinks items={m.replyFiles} />
+                  </div>
+                )}
+                {protectedReply ? (
+                  <div className="chat-protected">
+                    <p className="chat-state" role="status">
+                      {m.status === 'withheld' ? t.chatStatus.withheld : t.chatRedacted}
+                    </p>
+                    <button
+                      type="button"
+                      className="row"
+                      disabled={draftBusy}
+                      onClick={() =>
+                        prepare(
+                          t.safeReplyPrompt(
+                            `${date.format(m.at)} ${time(m.at)}`,
+                            !older && last?.id === m.id,
+                          ),
+                        )
+                      }
+                    >
+                      <ShieldCheck size={17} aria-hidden="true" />
+                      {t.askSafeReply}
+                    </button>
+                    <small>{draftBusy ? t.safeReplyBusy : t.safeReplyHint}</small>
+                  </div>
+                ) : (
+                  m.status !== 'answered' && (
+                    <p className="chat-state" role="status">
+                      {t.chatStatus[m.status]}
+                    </p>
+                  )
+                )}
+              </div>
+            )
+          })}
         </div>
         {older ? (
           <div className="row">

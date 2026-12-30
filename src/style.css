@@ -224,6 +224,25 @@
   font-size: 13px;
   margin-bottom: 8px;
 }
+.chat-protected {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--cp-border);
+  border-radius: 12px;
+  background: var(--cp-surface-soft);
+}
+.chat-protected .chat-state {
+  color: var(--cp-text);
+}
+.chat-protected button {
+  background: var(--cp-accent-soft);
+  gap: 8px;
+  font-weight: 600;
+}
+.chat-protected small {
+  display: block;
+  margin-top: 6px;
+}
 .chat textarea {
   width: 100%;
   font: inherit;

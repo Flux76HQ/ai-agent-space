@@ -106,6 +106,13 @@ export const t = {
   older: 'Eerdere berichten',
   newer: 'Nieuwere berichten',
   latest: 'Naar het laatste bericht',
+  redacted: '[AFGESCHERMD]',
+  chatRedacted: 'Een deel van dit antwoord is afgeschermd vanwege mogelijk gevoelige gegevens.',
+  askSafeReply: 'Vraag veilig antwoord opnieuw',
+  safeReplyHint: 'Controleer het concept en kies zelf wanneer je het verstuurt.',
+  safeReplyBusy: 'Rond eerst je huidige bericht af of maak het concept leeg.',
+  safeReplyPrompt: (when: string, latest: boolean) =>
+    `Geef alleen een veilige samenvatting van ${latest ? 'je vorige antwoord' : 'je antwoord'} op mijn bericht van ${when} (Amsterdam). Voer de oorspronkelijke opdracht niet opnieuw uit. Gebruik geen tools of bijlagen. Laat gevoelige gegevens en configuratieregels weg. Zeg het als je het antwoord niet meer kunt terugvinden.`,
   chatStatus: {
     queued: 'In de wachtrij',
     claimed: 'Opgehaald · wacht op antwoord',
@@ -246,7 +253,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Groepeer de lijst op rol en bekijk model en sessietokens direct. Filter het takenbord op groep/rol en bekijk de totale werktijd. Vanuit Planning kun je wijzigingen of verwijdering controleren en versturen via de chat met Henk.',
+    'De chatbrug kan gevoelige regels afschermen en de rest van het antwoord tonen. Bij een afgeschermd antwoord kun je Henk om een veilige samenvatting vragen.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
