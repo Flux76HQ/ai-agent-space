@@ -330,6 +330,53 @@ The service does not isolate processes running as the same Unix user.
 Text filtering cannot reliably detect secrets in files, including screenshots
 or compressed documents. Hermes, its tools and providers may retain copies.
 
+## List, board and planning update (0.0.22)
+
+Deploy the matching **0.0.22+ portal first**, then update the collector.
+The new optional fields are latest-session `usageSince`, total task
+`elapsedSeconds` from `task_runs`, and opaque cron job IDs. Zero session tokens
+are now reported instead of omitted. No prompt, run output or raw IDs are added.
+The monitoring service remains read-only. Planning edits/deletion use a
+reviewed request through the already configured optional owner chat.
+
+From the reviewed checkout in Windows PowerShell, replace `hermes@ubuntu-vm`
+with your existing SSH destination. This transfers only the collector package:
+
+```powershell
+tar -czf "$env:TEMP\ai-agent-space-collector.tgz" collector
+scp "$env:TEMP\ai-agent-space-collector.tgz" hermes@ubuntu-vm:ai-agent-space-collector.tgz
+ssh hermes@ubuntu-vm
+```
+
+In that Ubuntu SSH session, as the existing Hermes service user:
+
+```bash
+mkdir -p "$HOME/ai-agent-space-update" &&
+tar -xzf "$HOME/ai-agent-space-collector.tgz" -C "$HOME/ai-agent-space-update" &&
+cd "$HOME/ai-agent-space-update/collector" &&
+hermes plugins manifest ./ai-agent-space --check &&
+hermes plugins validate ./ai-agent-space --require-sdk &&
+bash setup.sh update &&
+bash setup.sh refresh-plugins &&
+/usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check &&
+systemctl --user restart ai-agent-space.service &&
+systemctl --user --no-pager status ai-agent-space.service
+```
+
+Only when the gateway can safely be restarted (no active work):
+
+```bash
+hermes gateway restart &&
+hermes gateway status
+journalctl --user -u ai-agent-space.service -n 30 --no-pager
+```
+
+No chat-bridge code or credentials change in this update. An already configured
+bridge does not need reinstalling. If chat is disabled, use the
+[optional owner chat setup](#optional-owner-chat) before using planning actions.
+The total time sums all recorded attempts, including retries, and excludes
+between-attempt waiting. Missing or inconsistent run metadata stays unknown.
+
 ## Update, rotate, stop or remove
 
 - **Update:** back up the private config and state folders. From this checkout

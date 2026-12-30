@@ -42,7 +42,7 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
-| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `lastError`, `notices`. Omission clears a prior optional value. |
+| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. Optional `input` is valid only on assigned, blocked cards. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
@@ -72,6 +72,14 @@ step can carry a `tool` category, safe `command` label, `outcome` (`ok`, `error`
 Model activity records only lifecycle phases. There are no request bodies,
 private reasoning or execution results here. A missing history is unknown.
 
+Optional `task.snapshot.data.elapsedSeconds` is a nonnegative integer: total
+execution time across all recorded attempts, including retries, not wall-clock
+age since creation. The collector sums Hermes `task_runs`; completed runs use
+their end time, current runs use fresh heartbeat evidence and freeze at their
+last heartbeat when it expires. Waiting gaps between attempts are excluded.
+Missing or inconsistent run history is unknown, not zero. The UI displays
+hours and minutes without wrapping at 24 hours; stale values remain marked.
+
 Owner chat is a separate opt-in transport, not an office event type. The
 authenticated SSE stream also sends `event: unread` with an integer unread
 count on connection and chat changes, signaling an open chat to refresh.
@@ -91,9 +99,17 @@ Concurrent tasks, mere membership, a direct message or a handoff are not
 evidence of a meeting. No room identifiers or transcript are sent to the server.
 
 Visitors have `id` and `role`; removing one from the next snapshot ends its visit.
-Sessions carry `id`, `title`, UTC `at`; jobs have `name`, UTC `next` and `result`
-(`ok`, `error`, `unknown`). Short display text is 1–140 characters. `tokens` is
-an optional reported count, never currency. No prompt, answer, tool arguments,
+Sessions carry `id`, `title`, UTC `at`; jobs have `name`, UTC `next`, `result`
+(`ok`, `error`, `unknown`) and an optional opaque `id`. The Hermes collector uses
+the first 24 hexadecimal characters of SHA-256 of the full local cron job ID.
+This identifies duplicate-name jobs without exporting local IDs or prompts.
+Planning actions require this ID and prepare an owner-reviewed chat request;
+they never modify the collector, snapshots or local cron files directly.
+Short display text is 1–140 characters. `tokens` is an optional reported count,
+never currency. The Hermes collector reports input plus output tokens for the
+most recently started session, including zero; `model` belongs to that session
+and optional UTC `usageSince` identifies its start. This is not a daily total
+or a provider billing/quota window. No prompt, answer, tool arguments,
 file content, environment or raw exception fields. Text is rendered as text nodes
 or painted on local canvases, not interpreted as markup.
 

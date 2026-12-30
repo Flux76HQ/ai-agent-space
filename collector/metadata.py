@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import math
 import re
 import sqlite3
 from contextlib import closing, contextmanager
@@ -106,11 +107,13 @@ def sessions(path):
         )
     if rows:
         latest = rows[0]
+        if isinstance(latest["started_at"], (int, float)):
+            data["usageSince"] = iso(latest["started_at"])
         model = summary(latest["model"])
         if model:
             data["model"] = model
         counts = (latest["input_tokens"], latest["output_tokens"])
-        if all(type(n) is int and n >= 0 for n in counts) and 0 < sum(counts) < 2**53:
+        if all(type(n) is int and n >= 0 for n in counts) and sum(counts) < 2**53:
             data["tokens"] = sum(counts)
     return data
 
@@ -148,7 +151,10 @@ def jobs(path):
             "blocked_config": "error",
             "delivery_failed": "error",
         }.get(job.get("last_status"), "unknown")
-        items.append({"name": name or "@space:job", "next": iso(next_run.timestamp()), "result": result})
+        item = {"name": name or "@space:job", "next": iso(next_run.timestamp()), "result": result}
+        if isinstance(job.get("id"), str) and 0 < len(job["id"]) <= 512:
+            item["id"] = opaque(job["id"])
+        items.append(item)
     return sorted(items, key=lambda item: item["next"])[:12]
 
 
@@ -249,6 +255,54 @@ def task_steps(db, task, now):
     return steps, latest
 
 
+def task_elapsed(db, tasks, now):
+    if not tasks:
+        return {}
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_runs'").fetchone():
+        logger.warning("Task run timings unavailable: task_runs table is missing")
+        return {}
+    by_id = {task["id"]: task for task in tasks}
+    totals = {task["id"]: 0 for task in tasks if task["started_at"] is None}
+    invalid = set()
+    marks = ",".join("?" for _ in by_id)
+    runs = db.execute(
+        f"SELECT id, task_id, started_at, ended_at, last_heartbeat_at FROM task_runs WHERE task_id IN ({marks})",
+        tuple(by_id),
+    )
+    for run in runs:
+        key = run["task_id"]
+        task = by_id[key]
+        start, end = run["started_at"], run["ended_at"]
+        if end is None:
+            if task["status"] != "running" or run["id"] != task["current_run_id"]:
+                invalid.add(key)
+                continue
+            heartbeat = run["last_heartbeat_at"] or task["last_heartbeat_at"]
+            if heartbeat is None:
+                end = start
+            elif (
+                type(heartbeat) not in (int, float) or not math.isfinite(heartbeat)
+                or type(start) not in (int, float) or not start <= heartbeat <= now
+            ):
+                invalid.add(key)
+                continue
+            else:
+                end = now if now - heartbeat <= 60 else heartbeat
+        if (
+            any(type(n) not in (int, float) or not math.isfinite(n) for n in (start, end))
+            or not 0 < start <= end <= now
+        ):
+            invalid.add(key)
+            continue
+        totals[key] = totals.get(key, 0) + end - start
+    if invalid:
+        logger.warning("Skipping invalid or unconfirmed task run timings")
+    return {
+        key: int(seconds) for key, seconds in totals.items()
+        if key not in invalid and 0 <= seconds < 2**53
+    }
+
+
 def board(path, now):
     today = datetime.fromtimestamp(now, ZONE)
     midnight = int(today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
@@ -266,6 +320,7 @@ def board(path, now):
             ORDER BY t.status IN ('running','blocked') DESC, t.status!='done' DESC, t.created_at DESC LIMIT 500
         """).fetchall()
         timelines = {row["id"]: task_steps(db, row["id"], now) for row in rows}
+        elapsed = task_elapsed(db, rows, now)
         archived = [
             opaque(row[0])
             for row in db.execute(
@@ -301,6 +356,8 @@ def board(path, now):
             "priority": max(-1000000, min(1000000, int(row["priority"] or 0))),
             "status": row["status"],
         }
+        if row["id"] in elapsed:
+            card["elapsedSeconds"] = elapsed[row["id"]]
         if row["assignee"] and PROFILE.fullmatch(row["assignee"]):
             card["assignee"] = opaque(row["assignee"])
         signal = signals.get(row["id"])

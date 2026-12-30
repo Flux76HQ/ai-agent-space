@@ -23,7 +23,7 @@ from uuid import uuid4
 import yaml
 from chat_bridge import ask, prepare_turn
 from delivery import Endpoint, Outbox, delay, deliver
-from metadata import block_request, iso, opaque, summary
+from metadata import block_request, iso, opaque, summary, sessions, task_elapsed
 
 from office import Office
 
@@ -250,6 +250,67 @@ class Fixtures(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(summary(text))
         self.assertEqual(summary("Fix search results"), "Fix search results")
+
+    def test_usage_is_the_latest_session_including_zero_and_safe_job_identity(self):
+        path = self.home / "state.db"
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE sessions(id, started_at, title, model, input_tokens, output_tokens);
+            """)
+            db.executemany("INSERT INTO sessions VALUES(?,?,?,?,?,?)", [
+                ("old", NOW - 900, "Previous", "old-model", 10000, 20000),
+                ("new", NOW - 30, "Current", "current-model", 0, 0),
+            ])
+            db.commit()
+        usage = sessions(path)
+        self.assertEqual(usage["tokens"], 0)
+        self.assertEqual(usage["model"], "current-model")
+        self.assertEqual(usage["usageSince"], iso(NOW - 30))
+        (self.home / "cron").mkdir()
+        (self.home / "cron/jobs.json").write_text(json.dumps({"jobs": [
+            {"id": "local-private-id", "name": "Report", "next_run_at": iso(NOW + 3600)},
+        ]}))
+        before = path.read_bytes()
+        data = self.office.scan(NOW)[0][2]
+        self.assertEqual(data["jobs"][0]["id"], opaque("local-private-id"))
+        self.assertNotIn("local-private-id", json.dumps(data))
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_task_time_totals_retries_and_freezes_unconfirmed_running_work(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("CREATE TABLE task_runs(id, task_id, started_at, ended_at, last_heartbeat_at)")
+            tasks = [
+                {"id": key, "status": status, "current_run_id": run,
+                 "started_at": start, "last_heartbeat_at": heartbeat}
+                for key, status, run, start, heartbeat in [
+                    ("retry", "running", 3, NOW - 12000, NOW),
+                    ("done", "done", None, NOW - 10000, None),
+                    ("stale", "running", 5, NOW - 1000, NOW - 300),
+                    ("new", "ready", None, None, None),
+                    ("unknown", "done", None, NOW - 100, None),
+                    ("invalid", "running", 7, NOW - 100, NOW),
+                    ("unconfirmed", "running", 8, NOW - 30, None),
+                ]
+            ]
+            db.executemany("INSERT INTO task_runs VALUES(?,?,?,?,?)", [
+                (1, "retry", NOW - 12000, NOW - 8400, None),
+                (2, "retry", NOW - 8000, NOW - 6200, None),
+                (3, "retry", NOW - 600, None, NOW),
+                (4, "done", NOW - 10000, NOW - 1000, None),
+                (5, "stale", NOW - 1000, None, NOW - 300),
+                (6, "invalid", NOW - 100, NOW - 200, None),
+                (7, "invalid", NOW - 50, None, NOW),
+                (8, "unconfirmed", NOW - 30, None, None),
+            ])
+            elapsed = task_elapsed(db, tasks, NOW)
+            self.assertEqual(elapsed, {"retry": 6000, "done": 9000, "stale": 700, "new": 0, "unconfirmed": 0})
+            later = task_elapsed(db, tasks, NOW + 120)
+            self.assertEqual(later["retry"], 6000)
+            self.assertEqual(later["stale"], 700)
+            self.assertEqual(later["unconfirmed"], 0)
+            db.execute("DROP TABLE task_runs")
+            self.assertEqual(task_elapsed(db, tasks, NOW), {})
 
     def test_parallel_wait_tool_visitor_failure_and_freshness(self):
         self.office.scan(NOW)

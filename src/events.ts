@@ -70,6 +70,7 @@ const profile = z.strictObject({
   task: text.optional(),
   model: text.optional(),
   tokens: count.optional(),
+  usageSince: time.optional(),
   notices: z
     .array(
       z.strictObject({
@@ -83,7 +84,14 @@ const profile = z.strictObject({
   visitors: z.array(z.strictObject({ id, role: text })).max(12),
   sessions: z.array(z.strictObject({ id, title: text, at: time })).max(8),
   jobs: z
-    .array(z.strictObject({ name: text, next: time, result: z.enum(['ok', 'error', 'unknown']) }))
+    .array(
+      z.strictObject({
+        id: id.optional(),
+        name: text,
+        next: time,
+        result: z.enum(['ok', 'error', 'unknown']),
+      }),
+    )
     .max(12),
   lastError: text.optional(),
 })
@@ -109,6 +117,7 @@ export const eventSchema = z.discriminatedUnion('type', [
         status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
         input: z.strictObject({ since: time, request: text.optional() }).optional(),
         steps: z.array(step).max(24).optional(),
+        elapsedSeconds: count.optional(),
       })
       .refine((task) => !task.input || (task.status === 'blocked' && !!task.assignee)),
   }),

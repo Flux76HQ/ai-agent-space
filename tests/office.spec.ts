@@ -15,7 +15,7 @@ const cfg = config({
 })
 let app: Awaited<ReturnType<typeof buildApp>>
 test.beforeEach(async ({ page }, info) => {
-  const live = info.title.startsWith('live:') || info.title.startsWith('wiki:')
+  const live = ['live:', 'wiki:', 'planning:'].some((prefix) => info.title.startsWith(prefix))
   app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
   await app.listen({ host: '127.0.0.1', port: 4198 })
   if (info.title.startsWith('live:')) return
@@ -38,6 +38,161 @@ test.afterEach(async () => {
 // Software WebGL can spend several seconds compiling the first frame after each mount.
 const projected = (label: Locator) =>
   expect(label).toHaveAttribute('style', /translate\(/, { timeout: 45000 })
+
+test('groups the list by role and combines board role and agent filters with total work time', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date())
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Lijst', exact: true }).click()
+  await page.getByLabel('Groeperen op').selectOption('role')
+  const developers = page.locator('.list section').filter({
+    has: page.getByRole('heading', { name: 'Ontwikkelaar · 2', exact: true }),
+  })
+  await expect(developers.locator('button')).toHaveCount(2)
+  await expect(developers.locator('.agent-usage').first()).toContainText('Model: Gemini 2.5 Pro')
+  await expect(developers.locator('.agent-usage').first()).toContainText('9.846')
+  await expect(developers.locator('.agent-usage').first()).toContainText('Sessie vanaf')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await expect(developers.locator('.agent-usage').first()).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByLabel('Groeperen op').selectOption('')
+  await expect(page.locator('.list #team-members h3')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Takenbord', exact: true }).click()
+  await page.getByLabel('Groep/rol').selectOption('Ontwikkelaar')
+  const cards = page.locator('.columns button.card')
+  await expect(cards).toHaveCount(2)
+  const search = cards.filter({ hasText: 'Zoekfunctie bouwen' })
+  await expect(search).toContainText('Totale werktijd: 01:09')
+  await search.click()
+  await expect(page.getByRole('dialog', { name: 'Taakdetails' })).toContainText('01:09')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('agenten', { exact: true }).selectOption('p4')
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toContainText('Foto’s indexeren')
+  await page.getByLabel('agenten', { exact: true }).selectOption('p1')
+  await expect(cards).toHaveCount(0)
+  await page.getByLabel('Groep/rol').selectOption('')
+  await expect(cards).toHaveCount(1)
+  await page.getByRole('button', { name: 'Planning', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Taak aanpassen' }).first()).toBeDisabled()
+  await expect(
+    page.getByText('Aanpassen en verwijderen vereist de live chat met Henk.'),
+  ).toBeVisible()
+})
+
+test('planning: reviews edits and deletion in chat without mutating observed jobs or overwriting drafts', async ({
+  page,
+}) => {
+  const at = new Date().toISOString()
+  await page.clock.setFixedTime(new Date(at))
+  const next = new Date(Date.now() + 3600000).toISOString()
+  const envelope = {
+    version: 1,
+    sourceId: cfg.SOURCE_ID,
+    mode: 'live',
+    observedAt: at,
+  }
+  const agent = {
+    name: 'Planner',
+    role: 'Projectmanager',
+    state: { kind: 'idle' },
+    visitors: [],
+    sessions: [],
+    jobs: [
+      { id: 'opaque-job-one', name: 'Rapport', next, result: 'ok' },
+      { id: 'opaque-job-two', name: 'Rapport', next, result: 'unknown' },
+      { name: 'Oude collector', next, result: 'unknown' },
+    ],
+  }
+  const publish = (sequence: number, data: object) =>
+    page.request.post('/api/v1/events', {
+      headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+      data: [
+        {
+          ...envelope,
+          sequence,
+          eventId: `beat-${sequence}`,
+          type: 'heartbeat',
+          data: { observing: true },
+        },
+        {
+          ...envelope,
+          sequence: sequence + 1,
+          eventId: `agent-${sequence}`,
+          type: 'agent.snapshot',
+          agentId: 'opaque-agent',
+          data,
+        },
+      ],
+    })
+  expect((await publish(1, agent)).status()).toBe(204)
+  const relay = () =>
+    page.request.post('/api/v1/chat/bridge', {
+      headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+      data: { poll: true },
+    })
+  await relay()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Planning', exact: true }).click()
+  const jobs = page.locator('.views article.card')
+  await expect(jobs).toHaveCount(3)
+  await expect(jobs.nth(2).getByRole('button', { name: 'Taak aanpassen' })).toBeDisabled()
+  await jobs.first().getByRole('button', { name: 'Taak aanpassen' }).click()
+  let action = page.getByRole('dialog', {
+    name: 'Taak aanpassen',
+    exact: true,
+  })
+  await action.getByRole('button', { name: 'Annuleren' }).click()
+  expect((await (await relay()).json()).text).toBeUndefined()
+  await jobs.first().getByRole('button', { name: 'Taak aanpassen' }).click()
+  action = page.getByRole('dialog', { name: 'Taak aanpassen', exact: true })
+  await action
+    .getByLabel('Wat moet er veranderen?')
+    .fill('Voer iedere maandag om 09:00 uit, Europe/Amsterdam.')
+  await action.getByRole('button', { name: 'Controleren in chat' }).click()
+  const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
+  const draft = await chat.getByRole('textbox').inputValue()
+  expect(draft).toContain('opaque-job-one')
+  expect(draft).toContain('opaque-agent')
+  expect(draft).toContain('iedere maandag om 09:00')
+  expect((await (await relay()).json()).text).toBeUndefined()
+  await chat.getByRole('button', { name: 'Sluiten', exact: true }).click()
+  await jobs.nth(1).getByRole('button', { name: 'Taak verwijderen' }).click()
+  action = page.getByRole('dialog', { name: 'Taak verwijderen', exact: true })
+  await action.getByRole('button', { name: 'Controleren in chat' }).click()
+  await expect(action.getByRole('alert')).toContainText('Er staat al een concept')
+  await action.getByRole('button', { name: 'Annuleren' }).click()
+  await page.getByRole('button', { name: 'Chat met Henk', exact: true }).click()
+  await expect(chat.getByRole('textbox')).toHaveValue(draft)
+  await chat.getByRole('button', { name: 'Versturen', exact: true }).click()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
+  const edit = await (await relay()).json()
+  expect(edit.text).toBe(draft)
+  await page.request.post('/api/v1/chat/bridge', {
+    headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+    data: { id: edit.id, status: 'answered', text: 'Planning aangepast.' },
+  })
+  await chat.getByRole('button', { name: 'Sluiten', exact: true }).click()
+  await expect(jobs).toHaveCount(3)
+  await jobs.nth(1).getByRole('button', { name: 'Taak verwijderen' }).click()
+  action = page.getByRole('dialog', { name: 'Taak verwijderen', exact: true })
+  await action.getByRole('button', { name: 'Controleren in chat' }).click()
+  await expect(chat.getByRole('textbox')).toHaveValue(
+    /Verwijder deze geplande Hermes-taak definitief/,
+  )
+  await expect(chat.getByRole('textbox')).toHaveValue(/opaque-job-two/)
+  await chat.getByRole('button', { name: 'Versturen', exact: true }).click()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
+  expect((await (await relay()).json()).text).toContain('opaque-job-two')
+  await chat.getByRole('button', { name: 'Sluiten', exact: true }).click()
+  expect((await publish(3, { ...agent, jobs: [agent.jobs[0]] })).status()).toBe(204)
+  await expect(jobs).toHaveCount(1)
+  await page.reload()
+  await page.getByRole('button', { name: 'Planning', exact: true }).click()
+  await expect(jobs).toHaveCount(1)
+})
 
 test('wiki: follows Markdown links and sends a scoped request only after confirmation', async ({
   page,
