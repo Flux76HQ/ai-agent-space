@@ -53,13 +53,16 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...envelope,
     type: z.literal('task.snapshot'),
-    data: z.strictObject({
-      id,
-      title: text,
-      assignee: id.optional(),
-      priority: z.int(),
-      status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
-    }),
+    data: z
+      .strictObject({
+        id,
+        title: text,
+        assignee: id.optional(),
+        priority: z.int(),
+        status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
+        input: z.strictObject({ since: time, request: text.optional() }).optional(),
+      })
+      .refine((task) => !task.input || (task.status === 'blocked' && !!task.assignee)),
   }),
   z.strictObject({
     ...envelope,
@@ -147,9 +150,37 @@ export function view(space: Space, now: number) {
       ? { ...agent, notices }
       : { ...agent, notices, state: { kind: 'stale' }, task: undefined, visitors: [] }
   })
-  const needs = agents
-    .flatMap((a) => (a.state.kind === 'waiting' ? [{ agent: a, ...a.state }] : []))
-    .sort((a, b) => b.urgency - a.urgency || Date.parse(a.since) - Date.parse(b.since))
+  const tasks = Array.from(space.tasks?.values() ?? [], (task) => ({
+    ...task,
+    stale: !observing || !fresh(task.at),
+  }))
+    .filter((task) => task.status !== 'archived')
+    .sort((a, b) => b.priority - a.priority)
+  const needs: {
+    key: string
+    agent: Agent
+    since: string
+    urgency: number
+    request?: string
+    title?: string
+  }[] = []
+  const owners = new Map(agents.map((a) => [a.id, a]))
+  for (const agent of agents) {
+    if (agent.state.kind === 'waiting') needs.push({ key: `agent:${agent.id}`, agent, ...agent.state })
+  }
+  for (const task of tasks) {
+    if (task.stale || !task.input || Date.parse(task.input.since) > now) continue
+    const agent = task.assignee && owners.get(task.assignee)
+    if (agent)
+      needs.push({
+        key: `task:${task.id}`,
+        agent,
+        title: task.title,
+        urgency: Math.max(0, task.priority),
+        ...task.input,
+      })
+  }
+  needs.sort((a, b) => b.urgency - a.urgency || Date.parse(a.since) - Date.parse(b.since))
   const notices = agents
     .flatMap((agent) =>
       (agent.notices ?? []).map((notice) => ({
@@ -165,15 +196,13 @@ export function view(space: Space, now: number) {
     needs,
     questions: notices.filter((n) => n.kind === 'question'),
     unconfirmed: notices.filter((n) => n.kind === 'input'),
-    tasks: Array.from(space.tasks?.values() ?? [], (task) => ({
-      ...task,
-      stale: !observing || !fresh(task.at),
-    }))
-      .filter((task) => task.status !== 'archived')
-      .sort((a, b) => b.priority - a.priority),
+    tasks,
     mode: space.mode,
     connection: !connected ? 'lost' : observing ? 'ok' : 'blind',
-    totals: observing && totals && fresh(totals.at) && totals.day === day(now) ? totals : undefined,
+    totals:
+      observing && totals && fresh(totals.at) && totals.day === day(now)
+        ? { ...totals, waiting: needs.length || (totals.waiting === null ? null : 0) }
+        : undefined,
   } as const
 }
 export type OfficeView = ReturnType<typeof view>

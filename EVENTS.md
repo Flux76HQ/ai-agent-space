@@ -43,7 +43,7 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
 | `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `lastError`, `notices`. Omission clears a prior optional value. |
-| `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. An archive removes the card from the board. |
+| `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. Optional `input` is valid only on assigned, blocked cards. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
 `files` or `github`), `handoff` (requires `target` agent ID), `meeting`, `waiting` (requires
@@ -52,11 +52,19 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 activity are observable actions, not inferred reasoning. An absent agent signal
 is not proof of idle or offline.
 
-`waiting.since` is the start of a request, not the freshness timestamp.
-An assigned card still marked as needing input can be re-verified on every
-successful read while keeping its original `since`. A heartbeat alone is not
-verification. When several requests concern one agent, the collector prioritizes
-a current blocking prompt, then the highest-priority blocked card (oldest first).
+`waiting` describes a live blocking prompt, not the backlog of an agent.
+`task.snapshot.data.input` carries UTC `since` and an optional safe, short
+`request` (at most 140 characters). Its presence identifies a task requiring
+human input even if the reason was withheld. Omission clears that task's request.
+This signal cannot change a character's state, current task or activity history.
+Each fresh request for a known assignee counts separately, including multiple
+cards for the same agent. Task urgency is `max(0, priority)`. The wall and list
+use the same fresh requests. Both `since` values describe age; freshness uses
+the respective snapshot's `observedAt`. A successful board read can verify
+an old request even when the agent itself has gone stale. A heartbeat cannot.
+
+Owner chat is a separate opt-in transport, not an event type. No chat exchange
+is included in the event stream, task snapshots or collector outbox.
 
 Optional `notices` holds up to two advisory records per agent. Each has `kind`
 (`question` or `input`), UTC `since` and a short `label`. `question` is a

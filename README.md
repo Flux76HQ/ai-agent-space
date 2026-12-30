@@ -1,6 +1,6 @@
 # AI Agent Space
 
-Read-only agent monitor. One Node 24 container serves React, authentication,
+Read-only agent monitor with a separate, opt-in owner chat. One Node 24 container serves React, authentication,
 an authenticated event stream and a local SQLite store. The optional simulator
 is separate from live ingestion. See the [Ubuntu collector guide](collector/README.md)
 to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
@@ -25,7 +25,7 @@ to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
    without a trailing slash. Set `WEB_PORT` to a free host port. Generate three
    independent values with `openssl rand -hex 32` for `APP_KEY`, `SETUP_KEY`
    and `COLLECTOR_TOKEN`. Keep them out of git. Back up `APP_KEY` separately:
-   changing it breaks access to existing encrypted TOTP factors.
+   changing it breaks access to existing encrypted TOTP factors and chat history.
 5. Choose `OFFICE_MODE=demo` for a logged-in visual trial, or `live` to start
    with an empty office until a collector connects. `SOURCE_ID` identifies the
    only permitted source. Demo mode refuses nonempty ingestion batches.
@@ -45,14 +45,14 @@ public assets, authentication handshake and this health probe are public.
 
 | Source | Destination | TCP | Purpose |
 |---|---|---|---|
-| Hermes VM | Proxy only | 443 outbound | Verified HTTPS event delivery; no inbound VM rule |
+| Hermes VM | Proxy only | 443 outbound | Verified HTTPS event delivery and optional chat polling; no inbound VM rule |
 | Browser | Proxy | 443 | HTTPS and SSE |
 | Proxy | Unraid | `WEB_PORT` | HTTP on an isolated trusted link; restrict access to the proxy |
 | Browser and app | Authentik | 443 outbound | OIDC, when enabled |
 
 Set a valid certificate, force HTTPS, preserve `Host` and `Authorization`,
 and disable caching. The app handles login. If forward auth is also configured,
-exclude **only exact POST `/api/v1/events`** from browser auth. This endpoint
+exclude **only exact POST `/api/v1/events`** from browser auth for monitoring. This endpoint
 always requires `Authorization: Bearer <COLLECTOR_TOKEN>`, even with a valid
 session. Keep tokens and callback query strings out of proxy logs. For the
 authenticated `/api/v1/live` location use HTTP/1.1, `proxy_buffering off;`,
@@ -76,7 +76,7 @@ stops working. The server never calls Hermes.
 
 ### Access policy
 
-One owner, no registration, invitations, agent controls or email matching.
+One owner, no registration, invitations, agent management controls or email matching.
 All three methods share an eight-hour opaque in-memory session. Restarts require
 sign-in. Enrollment and credential changes require a five-minute setup grant
 or recent authentication. Password sign-in always requires a second factor.
@@ -91,6 +91,30 @@ Use a confidential client with code flow, PKCE, a signing key and exact redirect
 identify the owner. Only the initial setup grant or recently signed-in owner
 can link an identity. Configure provider MFA in Authentik. Empty all three
 settings to disable OIDC; changes take effect on container replacement.
+
+### Optional chat with Henk
+
+The default deployment remains read-only. To enable **Chat met Henk** alongside
+Discord, use the [separate bridge instructions](collector/README.md#optional-owner-chat).
+Only enable it if the portal and its operator are trusted to send instructions
+to your default agent. The normal Hermes API tool and approval policies apply;
+these can differ from Discord. There is no approval, start, stop or direct
+board mutation endpoint. This is not a way to answer a pending Discord prompt.
+
+Set `CHAT_BRIDGE_TOKEN` only in live mode, using a new `openssl rand -hex 32`
+value. Keep `API_SERVER_KEY` solely on the VM. Update the Compose definition
+as well as Dockhand's environment. If using proxy-level login, exempt only
+exact `POST /api/v1/chat/bridge` in addition to the ingestion exception.
+The two endpoints require different bearer tokens. Never exempt `/api/v1/chat`
+from owner authentication. Do not log request/response bodies.
+
+The browser reads and posts plain text at `/api/v1/chat` with an owner session.
+The app stores encrypted messages and replies in SQLite, separately from the
+office feed. It removes exchanges seven days after submission (on access,
+startup and every minute while running); history pages contain up to 50 exchanges.
+Keep backup retention consistent with this policy. Hermes has independent
+session and memory retention. Clearing the token and recreating the container
+disables the channel; it does not cancel work or erase Hermes conversations.
 
 ### Upgrade, backup, migration and recovery
 
@@ -107,7 +131,8 @@ If all login methods are lost, a trusted host operator can stop the stack,
 back it up, set a new `SETUP_KEY` in its environment, and run
 `docker compose run --rm --no-deps space node server/recover.ts --reset-owner`
 from the same stack with the same settings. This deletes the owner credentials,
-not events. Start the stack, enroll again and remove the setup key.
+not events. On startup with no owner the app clears portal chat history.
+Start the stack, enroll again and remove the setup key.
 
 ## Local design preview
 
@@ -141,10 +166,11 @@ break after 15 seconds and the return to desks after 30 seconds. The office
 reserves individual seats and expands the shared area for larger teams.
 For live meetings, use a [gateway-hosted Hermes Group Chat](collector/README.md#live-meetings)
 with the updated collector and observer. Ordinary task delegation is not a meeting.
-**Vragen en verzoeken** demonstrates the difference between confirmed requests,
-possible Discord questions and unconfirmed older prompts. Only confirmed waits
-count towards **Jij bent nodig** or raise a hand. Upgrade the server before
-the [0.0.10 collector and observer](collector/README.md#requests-and-discord-questions).
+**Vragen en verzoeken** shows an agent using a tool while a different task
+needs input. **Jij bent nodig** counts confirmed task questions and live
+blocking prompts separately. Only a live blocking prompt raises a hand.
+Discord hints and unconfirmed prompts do not count. Upgrade the server before
+the [0.0.12 collector](collector/README.md#requests-and-discord-questions).
 In the working day, tools change every 15 seconds, a visitor
 leaves after 40 seconds and the one-minute cycle repeats. The samples are invented
 test fixtures. Names, requests and summaries are not real user data.

@@ -15,6 +15,7 @@ export interface Session {
   local?: boolean
   recent?: boolean
   demo?: boolean
+  chat?: boolean
   beta?: boolean
 }
 export async function request<T>(path: string, body?: unknown): Promise<T> {

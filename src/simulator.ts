@@ -108,6 +108,23 @@ export function simulator(start: number, scenario: Scenario) {
         scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,
       )
     })
+    const extraRequest = scenario === 'attention' && !warmup
+    if (extraRequest) {
+      send(
+        {
+          type: 'task.snapshot',
+          data: {
+            id: 'review',
+            title: t.reviewTitle,
+            assignee: 'p2',
+            status: 'blocked',
+            priority: 3,
+            input: { since: iso(start - 14400000), request: t.reviewQuestion },
+          },
+        },
+        at,
+      )
+    }
     send(
       {
         type: 'day.snapshot',
@@ -121,7 +138,7 @@ export function simulator(start: number, scenario: Scenario) {
               : active.filter((s) =>
                   ['working', 'thinking', 'tool', 'handoff', 'meeting'].includes(s.kind),
                 ).length,
-          waiting: active.filter((s) => s.kind === 'waiting').length,
+          waiting: active.filter((s) => s.kind === 'waiting').length + Number(extraRequest),
         },
       },
       at,

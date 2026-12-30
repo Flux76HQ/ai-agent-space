@@ -87,6 +87,7 @@ export function Views({
                         onClick={() => owner && open(owner.id)}
                       >
                         <strong>{task.title}</strong>
+                        {task.input && !task.stale && <div>{task.input.request ?? t.noQuestion}</div>}
                         <small>{owner?.name ?? task.assignee ?? t.unassigned}</small>
                         {task.stale && <Status state={{ kind: 'stale' }} />}
                       </button>

@@ -1,0 +1,17 @@
+[Unit]
+Description=AI Agent Space optional owner chat bridge
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B %h/.local/lib/ai-agent-space/chat_bridge.py
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

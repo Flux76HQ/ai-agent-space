@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import type { Agent, OfficeView } from './events'
 import { Access, Account, type Session } from './Account'
+import { Chat } from './Chat'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
@@ -79,13 +80,14 @@ function NoticeList({
   )
 }
 
-function Details({ a, agents, close }: { a: Agent; agents: Agent[]; close: () => void }) {
+function Details({ a, data, close }: { a: Agent; data: OfficeView; close: () => void }) {
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     exit.current?.focus()
   }, [a.id])
   const { state } = a
-  const target = state.kind === 'handoff' && agents.find((other) => other.id === state.target)
+  const target = state.kind === 'handoff' && data.agents.find((other) => other.id === state.target)
+  const requests = data.needs.filter(({ agent, title }) => agent.id === a.id && title)
   return (
     <aside className="details card" aria-label={a.name}>
       <div className="row">
@@ -121,6 +123,20 @@ function Details({ a, agents, close }: { a: Agent; agents: Agent[]; close: () =>
           {t.observed} · {time(a.observedAt)}
         </small>
       </section>
+      {requests.length > 0 && (
+        <section>
+          <h3>
+            <Hand />
+            {t.openRequests}
+          </h3>
+          {requests.map(({ key, title, request }) => (
+            <div key={key} className="notice">
+              <strong>{request ?? t.noQuestion}</strong>
+              <small>{title}</small>
+            </div>
+          ))}
+        </section>
+      )}
       <section>
         <h3>
           <Radio />
@@ -261,6 +277,7 @@ function App({ session }: { session?: Session }) {
             <span>{t.city}</span>
             <b>{time(now)}</b>
           </div>
+          {session?.chat && !demo && <Chat />}
           {session && (
             <button
               className="icon"
@@ -296,14 +313,15 @@ function App({ session }: { session?: Session }) {
                 {t.connection[data.connection]}
               </p>
             ) : data.needs.length ? (
-              data.needs.map(({ agent: a, since, request }) => (
-                <button key={a.id} className="request" onClick={() => open(a.id)}>
+              data.needs.map(({ key, agent: a, since, request, title }) => (
+                <button key={key} className="request" onClick={() => open(a.id)}>
                   <div className="row">
                     <Hand size={16} />
                     <strong>{a.name}</strong>
                     <small>{t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}</small>
                   </div>
-                  <div>{request}</div>
+                  <div>{request ?? t.noQuestion}</div>
+                  {title && <small>{title}</small>}
                 </button>
               ))
             ) : (
@@ -403,7 +421,7 @@ function App({ session }: { session?: Session }) {
             />
           </Suspense>
         )}
-        {selected && <Details key={selected.id} a={selected} agents={data.agents} close={close} />}
+        {selected && <Details key={selected.id} a={selected} data={data} close={close} />}
       </div>
     </main>
   )

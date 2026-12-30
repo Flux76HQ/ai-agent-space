@@ -9,6 +9,7 @@ import { eventSchema, type SpaceEvent } from '../src/events.ts'
 import { installAuth, matches } from './auth.ts'
 import type { Config } from './config.ts'
 import { openStore } from './store.ts'
+import { installChat, bridgePath } from './chat.ts'
 
 export async function buildApp(cfg: Config, file: string) {
   const app = Fastify({ bodyLimit: 512 * 1024, requestTimeout: 15000 })
@@ -42,6 +43,12 @@ export async function buildApp(cfg: Config, file: string) {
       if (req.routeOptions.url === '/api/v1/events') {
         if (!matches(req.headers.authorization ?? '', `Bearer ${cfg.COLLECTOR_TOKEN}`))
           return res.code(401).send()
+      } else if (req.routeOptions.url === bridgePath) {
+        if (
+          !cfg.CHAT_BRIDGE_TOKEN ||
+          !matches(req.headers.authorization ?? '', `Bearer ${cfg.CHAT_BRIDGE_TOKEN}`)
+        )
+          return res.code(401).send()
       } else if (
         req.headers.origin !== cfg.PUBLIC_ORIGIN ||
         !req.headers['content-type']?.startsWith('application/json')
@@ -51,6 +58,7 @@ export async function buildApp(cfg: Config, file: string) {
     }
   })
   const authenticated = installAuth(app, store.db, cfg)
+  installChat(app, store.db, cfg, authenticated)
   const subscribers = new Set<(events: SpaceEvent[] | null) => void>()
   app.addHook('preClose', async () => {
     for (const notify of subscribers) notify(null)

@@ -186,18 +186,41 @@ def metadata(name, home, aliases, roles):
     return result
 
 
+def block_request(payload):
+    if not isinstance(payload, str):
+        return None
+    try:
+        event = json.loads(payload)
+    except (ValueError, RecursionError):
+        logger.warning("Skipping malformed block metadata")
+        return None
+    if not isinstance(event, dict) or event.get("kind") != "needs_input":
+        return None
+    reason = summary(event.get("reason"), limit=140)
+    if reason and not re.search(
+        r"(?i)\b(?:password|wachtwoord|passphrase|pincode|geheim|sleutel|sleutelcode|"
+        r"api[ -]?sleutel|toegangscode|pin|prompt|stdout|stderr|output)\b|/[\w.]",
+        reason,
+    ):
+        return reason
+    return None
+
+
 def board(path, now):
     today = datetime.fromtimestamp(now, ZONE)
     midnight = int(today.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     with reader(path) as db:
         rows = db.execute("""
-            SELECT id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at,
-                   CASE WHEN status='blocked' AND block_kind='needs_input' THEN (
-                       SELECT created_at FROM task_events
-                       WHERE task_id=tasks.id AND kind='blocked' ORDER BY id DESC LIMIT 1
-                   ) END AS blocked_at
-            FROM tasks WHERE status != 'archived'
-            ORDER BY status IN ('running','blocked') DESC, status!='done' DESC, created_at DESC LIMIT 500
+            SELECT t.id, t.title, t.assignee, t.priority, t.status, t.block_kind, t.started_at,
+                   t.last_heartbeat_at, e.created_at AS blocked_at,
+                   CASE WHEN length(CAST(e.payload AS BLOB)) <= 4096 THEN e.payload END AS block_payload
+            FROM tasks t LEFT JOIN task_events e ON e.id = CASE
+                WHEN t.status='blocked' AND t.block_kind='needs_input' THEN (
+                    SELECT id FROM task_events WHERE task_id=t.id AND kind='blocked'
+                    ORDER BY id DESC LIMIT 1
+                ) END
+            WHERE t.status != 'archived'
+            ORDER BY t.status IN ('running','blocked') DESC, t.status!='done' DESC, t.created_at DESC LIMIT 500
         """).fetchall()
         archived = [
             opaque(row[0])
@@ -238,5 +261,13 @@ def board(path, now):
             card["assignee"] = opaque(row["assignee"])
         signal = signals.get(row["id"])
         seen = row["last_heartbeat_at"] or row["started_at"]
-        cards.append((card, seen, row["block_kind"], signal, row["blocked_at"]))
+        if card.get("assignee") and row["status"] == "blocked" and row["block_kind"] == "needs_input":
+            since = row["blocked_at"]
+            card["input"] = {}
+            if isinstance(since, (int, float)) and 0 < since <= now:
+                card["input"]["since"] = iso(since)
+            request = block_request(row["block_payload"])
+            if request and request != card["title"]:
+                card["input"]["request"] = request
+        cards.append((card, seen, signal))
     return cards, dict(totals), archived
