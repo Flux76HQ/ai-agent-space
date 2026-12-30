@@ -15,7 +15,7 @@ const cfg = config({
 })
 let app: Awaited<ReturnType<typeof buildApp>>
 test.beforeEach(async ({ page }, info) => {
-  const live = ['live:', 'wiki:', 'planning:', 'chat:'].some((prefix) =>
+  const live = ['live:', 'wiki:', 'planning:', 'chat:', 'sessions:'].some((prefix) =>
     info.title.startsWith(prefix),
   )
   app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
@@ -47,7 +47,10 @@ test('groups the list by role and combines board role and agent filters with tot
   await page.clock.setFixedTime(new Date())
   await page.goto('/')
   await page.getByRole('button', { name: 'Lijst', exact: true }).click()
-  await page.getByLabel('Groeperen op').selectOption('role')
+  const grouping = page.getByRole('switch', { name: 'Groeperen op rol' })
+  await expect(grouping).not.toBeChecked()
+  await grouping.press('Space')
+  await expect(grouping).toBeChecked()
   const developers = page.locator('.list section').filter({
     has: page.getByRole('heading', { name: 'Ontwikkelaar · 2', exact: true }),
   })
@@ -61,7 +64,7 @@ test('groups the list by role and combines board role and agent filters with tot
   )
   await expect(developers.locator('.agent-usage').first()).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.getByLabel('Groeperen op').selectOption('')
+  await grouping.click()
   await expect(page.locator('.list #team-members h3')).toHaveCount(0)
   await page.getByRole('button', { name: 'Takenbord', exact: true }).click()
   await page.getByLabel('Groep/rol').selectOption('Ontwikkelaar')
@@ -84,6 +87,78 @@ test('groups the list by role and combines board role and agent filters with tot
   await expect(
     page.getByText('Aanpassen en verwijderen vereist de live chat met Henk.'),
   ).toBeVisible()
+})
+
+test('sessions: matches the active session by ID and keeps past tasks separate after a switch', async ({
+  page,
+}) => {
+  const at = new Date().toISOString()
+  await page.clock.setFixedTime(new Date(at))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Lijst', exact: true }).click()
+  const sessions = [
+    { id: 'recent', at, title: 'Nieuwe sessie', model: 'new-model', tokens: 57 },
+    {
+      id: 'resumed',
+      at: new Date(Date.parse(at) - 3600000).toISOString(),
+      title: 'Eerdere sessie',
+      model: 'old-model',
+      tokens: 0,
+    },
+  ]
+  const envelope = { version: 1, sourceId: cfg.SOURCE_ID, mode: 'live', observedAt: at }
+  const publish = async (sequence: number, task: string, activeSessionId?: string) => {
+    const result = await page.request.post('/api/v1/events', {
+      headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
+      data: [
+        {
+          ...envelope,
+          type: 'heartbeat',
+          sequence,
+          eventId: `beat-${sequence}`,
+          data: { observing: true },
+        },
+        {
+          ...envelope,
+          type: 'agent.snapshot',
+          sequence: sequence + 1,
+          eventId: `agent-${sequence}`,
+          agentId: 'agent',
+          data: {
+            name: 'Rosa',
+            role: 'Tester',
+            state: { kind: 'working' },
+            task,
+            activeSessionId,
+            sessions,
+            model: 'new-model',
+            tokens: 57,
+            visitors: [],
+            jobs: [],
+          },
+        },
+      ],
+    })
+    expect(result.status()).toBe(204)
+  }
+  await publish(1, 'Controleer import', 'resumed')
+  const card = page.locator('.agent-summary')
+  await expect(card).toContainText('Actieve sessie · Eerdere sessie')
+  await expect(card).toContainText('Model: old-model · Tokens: 0')
+  await card.click()
+  await publish(3, 'Controleer export', 'recent')
+  await expect(card).toContainText('Actieve sessie · Nieuwe sessie')
+  await expect(card).toHaveAttribute('aria-expanded', 'true')
+  await publish(5, 'Controleer resultaat')
+  await expect(card).toContainText('Laatste sessie')
+  await expect(page.locator('.agent-info')).toContainText('Geen actieve sessie bevestigd')
+  await page.getByRole('button', { name: 'Activiteit', exact: true }).click()
+  await page.getByRole('searchbox').fill('import')
+  const row = page.locator('.activity-row')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Controleer import · Eerdere sessie')
+  await expect(row).toContainText('old-model')
+  await expect(row).not.toContainText('Nieuwe sessie')
 })
 
 test('planning: reviews edits and deletion in chat without mutating observed jobs or overwriting drafts', async ({
@@ -399,7 +474,9 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await page.getByRole('button', { name: /Mag de release/ }).press('Enter')
   const panel = page.getByRole('complementary', { name: 'Mila' })
   expect(await panel.locator('.portrait').innerHTML()).toBe(designs[1])
-  await expect(panel.getByText('Releaseplanning nakijken', { exact: true })).toBeVisible()
+  await expect(panel.locator('.agent-info section').first()).toContainText(
+    'Releaseplanning nakijken',
+  )
   await expect(panel.getByText('Geplande taken')).toBeVisible()
   await expect(panel.getByText('Live activiteit')).toBeVisible()
   await expect(henk).toBeHidden()
@@ -655,17 +732,24 @@ test('phone can switch from the office to the lightweight roster', async ({ page
   await expect(team).toContainText('3 actief · 1 wacht · 1 fout')
   await expect(page.locator('#team-members')).not.toBeVisible()
   await team.click()
-  await page.getByRole('button', { name: /Finn/ }).click()
-  await expect(page.getByText('Op bezoek:', { exact: false })).toBeVisible()
-  const panel = page.getByRole('complementary', { name: 'Finn' })
-  const close = panel.getByRole('button', { name: 'Sluiten' })
-  const initial = await close.boundingBox()
-  await panel.getByText('Geplande taken').scrollIntoViewIfNeeded()
-  await expect(panel.getByText('Huidige taak')).not.toBeInViewport()
-  await expect(close).toBeInViewport({ ratio: 1 })
-  expect(await close.boundingBox()).toEqual(initial)
-  await close.click()
-  await expect(panel).toBeHidden()
+  const finn = page.getByRole('button', { name: /Finn/ })
+  await finn.click()
+  await expect(finn).toHaveAttribute('aria-expanded', 'true')
+  const info = page.locator('.list .agent-card .agent-info')
+  await expect(info).toContainText('Op bezoek:')
+  await expect(info).toContainText('Actieve sessie')
+  await expect(info).toContainText('npm test')
+  await expect(info).toContainText('Recente sessies')
+  await expect(info).toContainText('Geplande taken')
+  await expect(info).toContainText('Totale werktijd: 01:09')
+  await expect(page.locator('.details')).toHaveCount(0)
+  expect(await page.locator('.list').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await finn.press('Enter')
+  await expect(info).toHaveCount(0)
+  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
+  await page.locator('.request').first().click()
+  await expect(info).toContainText('Mag de release naar productie?')
+  await expect(page.locator('.details')).toHaveCount(0)
   expect(downloads.every((url) => new URL(url).origin === cfg.PUBLIC_ORIGIN)).toBe(true)
 })
 
@@ -758,6 +842,7 @@ test('installs the root worker with local icons and shows no private data offlin
 test('filters the activity timeline and opens a read-only task from the board', async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date())
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Takenbord' }).click()
@@ -776,8 +861,28 @@ test('filters the activity timeline and opens a read-only task from the board', 
   await expect(page.getByRole('complementary', { name: 'Finn' })).toBeVisible()
   await page.getByRole('button', { name: 'Sluiten' }).click()
   await page.getByRole('button', { name: 'Activiteit' }).click()
+  const roles = page.getByRole('combobox', { name: 'Alle rollen' })
+  await roles.selectOption('Ontwikkelaar')
+  const rows = page.locator('.activity-row')
+  await expect(rows.filter({ hasText: 'Mila' })).toHaveCount(0)
+  await expect(rows.filter({ hasText: 'Sam' }).first()).toBeVisible()
+  await page.getByRole('searchbox').fill('npm test')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('Finn')
+  await expect(rows).toContainText('Zoekfunctie bouwen')
+  await expect(rows).toContainText('Gemini 2.5 Pro')
+  await expect(rows).toContainText('Ontwikkelaar')
+  expect(await page.locator('.timeline').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await page.getByLabel('agenten', { exact: true }).selectOption('p4')
+  await expect(page.locator('.timeline')).toContainText('Geen resultaten')
+  await page.getByLabel('agenten', { exact: true }).selectOption('')
+  await page.getByRole('searchbox').clear()
+  await roles.selectOption('')
   await page.getByLabel('Alle statussen').selectOption('error')
   await expect(page.locator('.views button')).toHaveCount(1)
+  await expect(rows).toContainText('database niet bereikbaar')
   await page.getByRole('button', { name: 'Planning' }).click()
   await expect(page.locator('.views')).toContainText('Mislukt')
 })

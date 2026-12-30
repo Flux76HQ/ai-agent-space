@@ -4,6 +4,10 @@ const id = z.string().trim().min(1).max(96)
 const text = z.string().trim().min(1).max(140)
 const time = z.iso.datetime()
 const count = z.int().nonnegative()
+const command = z
+  .string()
+  .max(48)
+  .regex(/^[a-z0-9 -]+(?: …)?$/)
 const step = z.strictObject({
   at: time,
   kind: z.enum([
@@ -43,18 +47,20 @@ const step = z.strictObject({
       'process_manage',
     ])
     .optional(),
-  command: z
-    .string()
-    .max(48)
-    .regex(/^[a-z0-9 -]+(?: …)?$/)
-    .optional(),
+  command: command.optional(),
   outcome: z.enum(['ok', 'error', 'blocked', 'cancelled']).optional(),
   ms: count.max(86400000).optional(),
 })
 const state = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('working') }),
   z.strictObject({ kind: z.literal('thinking') }),
-  z.strictObject({ kind: z.literal('tool'), tool: z.enum(['terminal', 'browser', 'files', 'github']) }),
+  z
+    .strictObject({
+      kind: z.literal('tool'),
+      tool: z.enum(['terminal', 'browser', 'files', 'github']),
+      command: command.optional(),
+    })
+    .refine((s) => !s.command || s.tool === 'terminal'),
   z.strictObject({ kind: z.literal('handoff'), target: id }),
   z.strictObject({ kind: z.literal('meeting') }),
   z.strictObject({ kind: z.literal('waiting'), urgency: count, since: time, request: text }),
@@ -63,38 +69,50 @@ const state = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('offline') }),
   z.strictObject({ kind: z.literal('unknown') }),
 ])
-const profile = z.strictObject({
-  name: text,
-  role: text.optional(),
-  state,
-  task: text.optional(),
+const session = z.strictObject({
+  id,
+  title: text,
+  at: time,
   model: text.optional(),
   tokens: count.optional(),
-  usageSince: time.optional(),
-  notices: z
-    .array(
-      z.strictObject({
-        kind: z.enum(['question', 'input']),
-        since: time,
-        label: text,
-      }),
-    )
-    .max(2)
-    .optional(),
-  visitors: z.array(z.strictObject({ id, role: text })).max(12),
-  sessions: z.array(z.strictObject({ id, title: text, at: time })).max(8),
-  jobs: z
-    .array(
-      z.strictObject({
-        id: id.optional(),
-        name: text,
-        next: time,
-        result: z.enum(['ok', 'error', 'unknown']),
-      }),
-    )
-    .max(12),
-  lastError: text.optional(),
 })
+const profile = z
+  .strictObject({
+    name: text,
+    role: text.optional(),
+    state,
+    task: text.optional(),
+    model: text.optional(),
+    tokens: count.optional(),
+    usageSince: time.optional(),
+    notices: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['question', 'input']),
+          since: time,
+          label: text,
+        }),
+      )
+      .max(2)
+      .optional(),
+    visitors: z.array(z.strictObject({ id, role: text })).max(12),
+    sessions: z.array(session).max(8),
+    activeSessionId: id.optional(),
+    jobs: z
+      .array(
+        z.strictObject({
+          id: id.optional(),
+          name: text,
+          next: time,
+          result: z.enum(['ok', 'error', 'unknown']),
+        }),
+      )
+      .max(12),
+    lastError: text.optional(),
+  })
+  .refine(
+    (p) => !p.activeSessionId || ['working', 'thinking', 'tool', 'waiting'].includes(p.state.kind),
+  )
 const envelope = {
   version: z.literal(1),
   sourceId: id,
@@ -114,7 +132,16 @@ export const eventSchema = z.discriminatedUnion('type', [
         title: text,
         assignee: id.optional(),
         priority: z.int(),
-        status: z.enum(['triage', 'todo', 'ready', 'running', 'blocked', 'review', 'done', 'archived']),
+        status: z.enum([
+          'triage',
+          'todo',
+          'ready',
+          'running',
+          'blocked',
+          'review',
+          'done',
+          'archived',
+        ]),
         input: z.strictObject({ since: time, request: text.optional() }).optional(),
         steps: z.array(step).max(24).optional(),
         elapsedSeconds: count.optional(),
@@ -141,11 +168,20 @@ export const eventSchema = z.discriminatedUnion('type', [
 export type SpaceEvent = z.infer<typeof eventSchema>
 export type Profile = z.infer<typeof profile>
 export type State = Profile['state'] | { kind: 'stale' }
+export type Activity = {
+  state: State
+  at: string
+  sequence: number
+  task?: string
+  sessionId?: string
+  sessionTitle?: string
+  model?: string
+}
 export type Agent = Omit<Profile, 'state'> & {
   id: string
   state: State
   observedAt: string
-  activity: { state: State; at: string }[]
+  activity: Activity[]
 }
 type Observation = { at: string; sequence: number }
 export type Task = Extract<SpaceEvent, { type: 'task.snapshot' }>['data'] & Observation
@@ -181,12 +217,34 @@ export function ingest(space: Space, input: unknown): Space {
   }
   const old = space.agents.get(e.agentId)
   if (old && old.sequence >= e.sequence) return space
-  const state = e.data.state
+  const { state, task, activeSessionId: sessionId } = e.data
+  const current = e.data.sessions.find((s) => s.id === sessionId)
   const history = old?.agent.activity ?? []
-  const activity =
-    JSON.stringify(old?.agent.state) === JSON.stringify(state)
-      ? history
-      : [{ state, at: e.observedAt }, ...history].slice(0, 8)
+  const previous = history[0]
+  const repeated =
+    previous &&
+    previous.sessionId === sessionId &&
+    previous.task === task &&
+    JSON.stringify(previous.state) === JSON.stringify(state)
+  const entry: Activity = {
+    ...stamp,
+    state,
+    task,
+    sessionId,
+    sessionTitle: current?.title,
+    model: sessionId ? current?.model : undefined,
+  }
+  // A database scan can supply the session title after the first observer signal.
+  const activity = repeated
+    ? [
+        {
+          ...previous,
+          sessionTitle: entry.sessionTitle ?? previous.sessionTitle,
+          model: entry.model ?? previous.model,
+        },
+        ...history.slice(1),
+      ]
+    : [entry, ...history].slice(0, 8)
   const agent = { ...e.data, id: e.agentId, observedAt: e.observedAt, activity }
   return { ...next, agents: new Map(space.agents).set(e.agentId, { agent, sequence: e.sequence }) }
 }
@@ -205,7 +263,14 @@ export function view(space: Space, now: number) {
     })
     return observing && fresh(agent.observedAt)
       ? { ...agent, notices }
-      : { ...agent, notices, state: { kind: 'stale' }, task: undefined, visitors: [] }
+      : {
+          ...agent,
+          notices,
+          state: { kind: 'stale' },
+          task: undefined,
+          activeSessionId: undefined,
+          visitors: [],
+        }
   })
   const tasks = Array.from(space.tasks?.values() ?? [], (task) => ({
     ...task,
@@ -223,7 +288,8 @@ export function view(space: Space, now: number) {
   }[] = []
   const owners = new Map(agents.map((a) => [a.id, a]))
   for (const agent of agents) {
-    if (agent.state.kind === 'waiting') needs.push({ key: `agent:${agent.id}`, agent, ...agent.state })
+    if (agent.state.kind === 'waiting')
+      needs.push({ key: `agent:${agent.id}`, agent, ...agent.state })
   }
   for (const task of tasks) {
     if (task.stale || !task.input || Date.parse(task.input.since) > now) continue

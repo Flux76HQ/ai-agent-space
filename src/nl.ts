@@ -1,4 +1,4 @@
-import type { State } from './events'
+import type { Activity, Agent, State } from './events'
 
 const discordQuestion = 'Vraag in Discord'
 const clarification = 'Verduidelijking gevraagd'
@@ -208,11 +208,17 @@ export const t = {
   variation: 'Variatie',
   grade: 'Niveau',
   roles: 'Rollen',
-  groupBy: 'Groeperen op',
-  noGrouping: 'Niet groeperen',
+  groupBy: 'Groeperen op rol',
+  timelineRoles: 'Alle rollen',
+  activeSession: 'Actieve sessie',
+  latestSession: 'Laatste sessie',
+  noActiveSession: 'Geen actieve sessie bevestigd',
+  sessionRef: (id: string) => `Sessie #${id.slice(0, 8)}`,
+  previousWork: 'Eerder',
+  assignedTasks: 'Taken op naam',
+  activitySearch: 'Zoek op agent, taak of activiteit',
   allRoles: 'Alle groepen/rollen',
   roleGroup: 'Groep/rol',
-  usagePeriod: 'Tokens · lopende sessie',
   usageSince: 'Sessie vanaf',
   elapsed: 'Totale werktijd',
   elapsedInfo: 'Opgetelde uitvoeringstijd van alle pogingen, zonder wachttijd (hh:mm).',
@@ -253,7 +259,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'De chatbrug kan gevoelige regels afschermen en de rest van het antwoord tonen. Bij een afgeschermd antwoord kun je Henk om een veilige samenvatting vragen.',
+    'Klap in Lijst een agent open voor sessies, taken en activiteit. Groepeer met de rolschakelaar en filter de compacte tijdlijn op rol.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
@@ -466,4 +472,20 @@ export const t = {
 
 export function describe(state: State) {
   return state.kind === 'tool' ? t.tools[state.tool] : t.state[state.kind]
+}
+
+export function activityText(item: Activity, agents: Agent[]) {
+  const { state, task, sessionTitle, sessionId } = item
+  const detail =
+    state.kind === 'waiting'
+      ? state.request
+      : state.kind === 'error'
+        ? state.reason
+        : state.kind === 'handoff'
+          ? t.handoff(agents.find((a) => a.id === state.target)?.name ?? t.unavailable)
+          : state.kind === 'tool'
+            ? state.command
+            : undefined
+  const session = sessionTitle ?? (sessionId ? t.sessionRef(sessionId) : undefined)
+  return [...new Set([task, detail, session].filter(Boolean))].join(' · ')
 }

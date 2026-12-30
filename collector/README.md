@@ -352,6 +352,40 @@ The service does not isolate processes running as the same Unix user.
 Text filtering cannot reliably detect secrets in files, including screenshots
 or compressed documents. Hermes, its tools and providers may retain copies.
 
+## Active sessions (0.0.24)
+
+Deploy the 0.0.24 portal **first** and refresh open clients. The collector
+uses the existing observer's opaque session reference for the selected live
+turn, tool or input request. The reference expires with the observation;
+it is not inferred from Kanban, the newest session, or a meeting. Only exact
+profile, board and run matches supply a task label for a linked turn and an
+optional terminal command prefix. No new plugin hooks or credentials are needed.
+
+From the reviewed Windows checkout, substitute the existing SSH destination:
+
+```powershell
+git archive --format=tar.gz --prefix=ai-agent-space-0.0.24/ -o "$env:TEMP\ai-agent-space-collector-0.0.24.tar.gz" HEAD -- collector VERSION public/icon-192.png
+scp "$env:TEMP\ai-agent-space-collector-0.0.24.tar.gz" hermes@ubuntu-vm:
+ssh hermes@ubuntu-vm
+```
+
+On Ubuntu, as the existing service user, back up the private configuration
+and state before updating:
+
+```bash
+cd ~ &&
+tar -xzf ai-agent-space-collector-0.0.24.tar.gz &&
+cd ~/ai-agent-space-0.0.24/collector &&
+bash setup.sh update &&
+/usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check &&
+systemctl --user is-active ai-agent-space.service
+```
+
+From 0.0.23 this restarts only the running monitoring collector. Do not
+restart the gateway or reinstall the chat bridge for this change. Wait for a
+new observer signal after restart. For a downgrade, stop the new collector
+before restoring a matching pre-update database, outbox and portal.
+
 ## List, board and planning update (0.0.22)
 
 Deploy the matching **0.0.22+ portal first**, then update the collector.
@@ -461,7 +495,7 @@ It is only available to the same Unix user. There is no listener on the LAN.
 | [Profiles](https://hermesagent.com/docs/user-guide/profiles) | Default home and `profiles/<id>` with an identity file; `profile.yaml` display name or alias. No hardcoded roster. Presence of `.env` can identify a profile; its contents are never read. |
 | [Observer hooks](https://hermesagent.com/docs/developer-guide/observer-hooks) and [SDK targets](https://hermesagent.com/docs/developer-guide/plugins/sdk/hooks) | `model.request.started` → thinking, `.finished` → working, `.failed` → unknown pending a final result; `tool.started`/`finished` track known terminal, file, browser and GitHub families. Unknown tool names are not exported. Only `turn.end` with `failed` confirms a turn failure. A completed observed turn without other work is momentarily idle. No directive hooks, no reply manipulation. |
 | [Human input and subagents](https://hermesagent.com/docs/user-guide/features/hooks) | `input.requested`/`resolved` pair by request ID. Approval and sudo rank ahead of clarification; this is a display rule, not a Hermes urgency field. `subagent.started`/`stopped` pair by child session where available. Waits and visitors expire without evidence. |
-| [Session storage](https://hermesagent.com/docs/developer-guide/session-storage) | Up to eight recent sessions by `started_at`. Model and nonzero input + output token counts are from the newest session, not daily totals or subscription costs. No message table. |
+| [Session storage](https://hermesagent.com/docs/developer-guide/session-storage) | Up to eight recent sessions by `started_at`, with filtered model and reported input + output tokens (including zero) per session. Top-level usage remains for the newest session. No message table, daily total or subscription cost. |
 | [Cron](https://hermesagent.com/docs/developer-guide/cron-internals) | Up to twelve enabled jobs with a dated `next_run_at`. `ok` is confirmed success, `error`, `blocked_config` and `delivery_failed` indicate problems; pending delivery is unknown. |
 | [Kanban](https://hermesagent.com/docs/user-guide/features/kanban) and [1.1.1 schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py) | Up to 500 cards, with running and blocked cards first. Recent `assigned` plus a confirmed change between known owners shows a handoff. A current `blocked` row with `needs_input` confirms a human request regardless of when it started. Distinct `completed` and `gave_up` events count since Amsterdam midnight. Running requires a fresh start/worker heartbeat; ambiguous totals are unknown. A card is not a Discord prompt. |
 

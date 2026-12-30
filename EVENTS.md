@@ -42,7 +42,7 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
-| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
+| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `activeSessionId`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. Optional `input` is valid only on assigned, blocked cards. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
@@ -51,6 +51,15 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 `offline` or `unknown`. Higher urgency first, then oldest request. Tool and model
 activity are observable actions, not inferred reasoning. An absent agent signal
 is not proof of idle or offline.
+
+`activeSessionId` is the opaque session reference of the observed `working`,
+`thinking`, `tool` or `waiting` signal. A board heartbeat or the most recent
+database row alone cannot set it. A matching `sessions[].id` supplies title,
+start time and optional `model` and `tokens`. The active session can be older
+than the newest session or absent from the eight rows. The latter case shows
+only a short reference, never another session's metadata. Stale observations
+clear the active reference. A terminal `tool` state may carry `command` using
+the same short label rules as task steps; raw arguments and output are excluded.
 
 `waiting` describes a live blocking prompt, not the backlog of an agent.
 `task.snapshot.data.input` carries UTC `since` and an optional safe, short
@@ -118,6 +127,8 @@ an agent's lifetime. Stale requests and tasks leave the current view, and the la
 observation remains visible. A stale heartbeat invalidates all current states;
 `observing: false` denotes a reachable collector without source visibility. Daily
 figures also expire at local midnight. History retains eight transitions per agent.
+A change of state, task or active session starts a new entry. A repeated
+observation can fill in session metadata without changing the transition time.
 
 ## Collector conventions
 

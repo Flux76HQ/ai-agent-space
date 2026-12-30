@@ -18,6 +18,13 @@ def identifier(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{24}", value)
 
 
+def terminal_command(event):
+    command = summary(event.get("command"), limit=48)
+    if command and re.fullmatch(r"[a-z0-9 -]+(?: …)?", command):
+        return command
+    return None
+
+
 class Activity:
     def __init__(self):
         self.turns = {}
@@ -38,6 +45,7 @@ class Activity:
         if session in self.children and kind not in ("ask", "answer"):
             return False
         key = (session, turn)
+        work = event.get("work") if identifier(event.get("work")) else None
         if kind == "question":
             if not session:
                 return False
@@ -57,6 +65,7 @@ class Activity:
                         "since": iso(at),
                         "urgency": 2 if reason != "clarify" else 1,
                     },
+                    session, None,
                 )
             else:
                 self.waits.pop(ref, None)
@@ -70,11 +79,14 @@ class Activity:
         elif kind == "tool":
             tool = event.get("tool")
             if tool in ("terminal", "files", "browser", "github"):
-                self.tools[(key, ref)] = (at, {"kind": "tool", "tool": tool})
-            self.turns[key] = (at, {"kind": "working"})
+                state = {"kind": "tool", "tool": tool}
+                if work and tool == "terminal" and (command := terminal_command(event)):
+                    state["command"] = command
+                self.tools[(key, ref)] = (at, state, session, work)
+            self.turns[key] = (at, {"kind": "working"}, session, work)
         elif kind == "returned":
             self.tools.pop((key, ref), None)
-            self.turns[key] = (at, {"kind": "working"})
+            self.turns[key] = (at, {"kind": "working"}, session, work)
             if event.get("error") == "tool":
                 self.last_error = "@space:tool"
         elif kind in ("thinking", "working"):
@@ -82,7 +94,7 @@ class Activity:
                 since, previous = self.questions[session]
                 if at >= since and (not previous or turn != previous):
                     del self.questions[session]
-            self.turns[key] = (at, {"kind": kind})
+            self.turns[key] = (at, {"kind": kind}, session, work)
         elif kind == "attempt_failed":
             self.turns.pop(key, None)
             self.last = (at, {"kind": "unknown"})
@@ -103,16 +115,17 @@ class Activity:
     def state(self, now):
         expired = []
         for table in (self.turns, self.tools, self.children):
-            for key, (at, _) in list(table.items()):
+            for key, (at, *_) in list(table.items()):
                 if now - at > 60:
                     expired.append(at)
                     del table[key]
         if expired and max(expired) > self.last[0]:
             self.last = (max(expired), {"kind": "unknown"})
         active = []
-        for ref, (at, state) in list(self.waits.items()):
+        for ref, wait in list(self.waits.items()):
+            at = wait[0]
             if now - at <= 60:
-                active.append((at, state))
+                active.append(wait)
             elif now - at > NOTICE_TTL:
                 del self.waits[ref]
             elif at > self.last[0]:
@@ -122,10 +135,10 @@ class Activity:
         for table in (self.tools, self.turns):
             if table:
                 return max(table.values(), key=lambda pair: pair[0])
-        return self.last
+        return (*self.last, None, None)
 
     def notices(self, now):
-        # No session, request or message identifiers leave the collector.
+        # Notices never include session, request or message identifiers.
         self.questions = {
             key: item for key, item in self.questions.items() if now - item[0] <= NOTICE_TTL
         }
@@ -134,7 +147,7 @@ class Activity:
             at = max(item[0] for item in self.questions.values())
             notices.append({"kind": "question", "since": iso(at), "label": "@space:discord-question"})
         if self.waits:
-            at, wait = min(self.waits.values(), key=lambda pair: pair[0])
+            at, wait, _, _ = min(self.waits.values(), key=lambda pair: pair[0])
             notices.append({"kind": "input", "since": iso(at), "label": wait["request"]})
         return notices
 
@@ -241,8 +254,7 @@ class Office:
             if action in ("terminal", "files", "browser", "github", "read_file", "write_file",
                           "patch", "search_files", "process_manage"):
                 step["tool"] = action
-            command = summary(event.get("command"), limit=48)
-            if action == "terminal" and command and re.fullmatch(r"[a-z0-9 -]+(?: …)?", command):
+            if action == "terminal" and (command := terminal_command(event)):
                 step["command"] = command
             if event.get("outcome") in ("ok", "error", "cancelled", "blocked"):
                 step["outcome"] = event["outcome"]
@@ -290,7 +302,7 @@ class Office:
 
     def snapshot(self, profile, now):
         activity = self.activity[profile]
-        at, state = activity.state(now)
+        at, state, session, work = activity.state(now)
         info = dict(self.people[profile])
         notices = activity.notices(now)
         if notices:
@@ -301,6 +313,7 @@ class Office:
         move = self.moves.get(profile)
         if state["kind"] != "waiting" and move and 0 <= now - move[3] < 15 and move[0] >= at:
             at, state = move[0], {"kind": "handoff", "target": move[1]}
+            session, work = None, None
             info["task"] = move[2]
         for card, seen, signal in assigned:
             if (
@@ -315,7 +328,13 @@ class Office:
                 info["lastError"] = "@space:failed"
                 info["task"] = card["title"]
                 state = {"kind": "error", "reason": info["lastError"]}
+                session, work = None, None
             if card["status"] == "running" and 0 < seen <= now:
+                # A board heartbeat cannot renew a session or identify a concurrent turn.
+                if session or work:
+                    if self.links.get((profile, work)) == card["id"]:
+                        info["task"] = card["title"]
+                    continue
                 if seen > at and (state["kind"] in ("unknown", "idle", "working") or now - at > 60):
                     at, state = seen, {"kind": "working"}
                 if now - seen <= 60 and state["kind"] in ("working", "thinking", "tool"):
@@ -324,7 +343,12 @@ class Office:
         urgent = state["kind"] in ("waiting", "error") and 0 <= now - at <= 60
         if meeting and 0 <= now - meeting <= 60 and not urgent:
             at, state = meeting, {"kind": "meeting"}
+            session = None
             info["task"] = "@space:discussion"
+        if session:
+            info["activeSessionId"] = session
+        if "command" in state and "task" not in info:
+            state = {"kind": "tool", "tool": state["tool"]}
         visitors = [{"id": key, "role": "@space:visitor"} for key in list(activity.children)[:12]]
         return ("agent.snapshot", at or now, {**info, "state": state, "visitors": visitors}, profile)
 

@@ -43,7 +43,9 @@ export function simulator(start: number, scenario: Scenario) {
     if (scenario === 'stale') states[4] = { kind: 'unknown' }
     if (scenario === 'social') {
       for (let i = 0; i < 7; i++)
-        states[i] = { kind: phase < 3 ? (i % 2 ? 'idle' : 'meeting') : phase < 6 ? 'idle' : 'working' }
+        states[i] = {
+          kind: phase < 3 ? (i % 2 ? 'idle' : 'meeting') : phase < 6 ? 'idle' : 'working',
+        }
     }
     const at = scenario === 'outage' && !warmup ? start - 90_000 : now
     send({ type: 'heartbeat', data: { observing: true } }, at)
@@ -51,21 +53,27 @@ export function simulator(start: number, scenario: Scenario) {
     active.forEach((status, i) => {
       const [name, role, title] = t.fixtures[i]
       const state = warmup && status.kind !== 'offline' ? ({ kind: 'working' } as const) : status
+      if (state.kind === 'tool' && state.tool === 'terminal') state.command = 'npm test'
       const task = ['offline', 'idle', 'unknown'].includes(state.kind) ? undefined : title
+      const model = ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3]
+      const tokens = 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0)
       const data: Profile = {
         name,
         role,
         state,
         task,
-        model: ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3],
-        tokens: 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0),
+        model,
+        tokens,
+        activeSessionId: ['working', 'thinking', 'tool', 'waiting'].includes(state.kind)
+          ? `s${i}`
+          : undefined,
         usageSince: iso(start - 1200000),
         visitors:
           !warmup && i === 2 && state.kind === 'tool' && phase < 8
             ? [{ id: 'child', role: t.visitor }]
             : [],
         sessions: [
-          { id: `s${i}`, title, at: iso(start - 1200000) },
+          { id: `s${i}`, title, at: iso(start - 1200000), model, tokens },
           { id: `m${i}`, title: t.session, at: iso(start - 5400000) },
         ],
         jobs: [
@@ -79,7 +87,8 @@ export function simulator(start: number, scenario: Scenario) {
         lastError: state.kind === 'error' ? state.reason : undefined,
       }
       if (scenario === 'attention' && !warmup) {
-        if (i === 0) data.notices = [{ kind: 'question', since: iso(start), label: t.discordQuestion }]
+        if (i === 0)
+          data.notices = [{ kind: 'question', since: iso(start), label: t.discordQuestion }]
         if (i === 5)
           data.notices = [{ kind: 'input', since: iso(start - 180_000), label: t.clarification }]
       }

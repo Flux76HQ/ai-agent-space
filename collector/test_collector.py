@@ -276,6 +276,31 @@ class Fixtures(unittest.TestCase):
         self.assertNotIn("local-private-id", json.dumps(data))
         self.assertEqual(path.read_bytes(), before)
 
+    def test_active_session_follows_observed_turn_not_newest_session(self):
+        path = self.home / "state.db"
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE sessions(id, started_at, title, model, input_tokens, output_tokens);
+                INSERT INTO sessions VALUES('older-private-id', 100, 'Review', 'model-a', 42, 7);
+                INSERT INTO sessions VALUES('newer-private-id', 200, 'Report', 'model-b', 0, 0);
+            """)
+        older, newer = opaque("older-private-id"), opaque("newer-private-id")
+        self.assertNotIn("activeSessionId", self.office.scan(NOW)[0][2])
+        tool = self.observe("tool", session=older, tool="files", id=opaque("call"))[0][2]
+        self.assertEqual(tool["activeSessionId"], older)
+        self.assertEqual(tool["model"], "model-b")
+        self.assertEqual(tool["sessions"][1], {
+            "id": older, "at": iso(100), "title": "Review", "model": "model-a", "tokens": 49,
+        })
+        self.assertNotIn("private-id", json.dumps(tool))
+        wait = self.observe("ask", NOW + 1, session=newer, reason="clarify", id=opaque("q"))[0][2]
+        self.assertEqual(wait["activeSessionId"], newer)
+        self.assertEqual(self.observe("answer", NOW + 2, id=opaque("q"))[0][2]["activeSessionId"], older)
+        ended = self.observe("end", NOW + 3, session=older, completed=True)[0][2]
+        self.assertNotIn("activeSessionId", ended)
+        self.observe("working", NOW + 4, session=newer)
+        self.assertNotIn("activeSessionId", self.office.snapshot(self.agent, NOW + 65)[2])
+
     def test_task_time_totals_retries_and_freezes_unconfirmed_running_work(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.row_factory = sqlite3.Row
@@ -591,7 +616,9 @@ class Fixtures(unittest.TestCase):
             before = self.office.scan(NOW)
             self.assertNotIn("private", str(before))
             for wrong in (f"{self.board}\nfirst\n8", "other-board\nfirst\n9"):
-                self.assertEqual(len(self.observe("thinking", work=opaque(wrong))), 1)
+                unmatched = self.observe("thinking", work=opaque(wrong))
+                self.assertEqual(len(unmatched), 1)
+                self.assertNotIn("task", unmatched[0][2])
             link = opaque(f"{self.board}\nfirst\n9")
             self.observe("thinking", work=link)
             output = self.observe("returned", NOW + 1, work=link, tool="terminal", command="git diff …",
@@ -603,10 +630,16 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(steps[1]["kind"], "thinking")
             self.assertEqual(steps[-1]["note"], "Checking search results")
             self.assertNotIn("private", str(output))
+            tool = self.observe("tool", NOW + 2, work=link, tool="terminal",
+                                command="npm test", args="private")[0][2]
+            self.assertEqual(tool["task"], "first")
+            self.assertEqual(tool["state"]["command"], "npm test")
+            self.assertNotIn("private", str(tool))
             db.execute("UPDATE tasks SET current_run_id=10 WHERE id='first'")
             db.commit()
             after = self.office.scan(NOW + 15)
             self.assertNotIn("git diff", str(after))
+            self.assertNotIn("command", self.office.snapshot(self.agent, NOW + 15)[2]["state"])
             self.assertEqual(len(self.observe("thinking", NOW + 16, work=link)), 1)
 
     def test_outbox_survives_restart_and_preserves_retries_and_sequence(self):
