@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   mdiAccountGroupOutline,
@@ -35,8 +35,21 @@ import { Status } from './Status'
 import { describe, t } from './nl'
 import { hour, time } from './clock'
 import { Portrait } from './Portrait'
+import {
+  assignment,
+  emptyWardrobe,
+  isOutfit,
+  look,
+  planDesks,
+  roleStyle,
+  type Look,
+  type Wardrobe,
+} from './people'
+import { request } from './request'
+import { WardrobeEditor } from './WardrobeEditor'
 import { scenarios, type Scenario } from './simulator'
 import './style.css'
+import './studio-settings.css'
 
 const Office = lazy(() => import('./office/Office'))
 const menu = {
@@ -72,7 +85,12 @@ function TeamToggle({
   const errors = data.agents.filter((a) => a.state.kind === 'error').length
   return (
     <h2 className="team-heading">
-      <button className="row" aria-expanded={expanded} aria-controls="team-members" onClick={toggle}>
+      <button
+        className="row"
+        aria-expanded={expanded}
+        aria-controls="team-members"
+        onClick={toggle}
+      >
         <Mdi path={mdiAccountGroupOutline} />
         <span>{t.team}</span>
         {!expanded && (
@@ -134,7 +152,17 @@ function NoticeList({
   )
 }
 
-function Details({ a, data, close }: { a: Agent; data: OfficeView; close: () => void }) {
+function Details({
+  a,
+  data,
+  close,
+  appearance,
+}: {
+  a: Agent
+  data: OfficeView
+  close: () => void
+  appearance: Look
+}) {
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     exit.current?.focus()
@@ -145,7 +173,7 @@ function Details({ a, data, close }: { a: Agent; data: OfficeView; close: () => 
   return (
     <aside className="details card" aria-label={a.name}>
       <div className="row">
-        <Portrait id={a.id} />
+        <Portrait appearance={appearance} />
         <div className="grow">
           <h2>{a.name}</h2>
           {a.role ?? t.role}
@@ -269,12 +297,52 @@ function useMedia(query: string) {
 function App({ session }: { session?: Session }) {
   const [scenario, setScenario] = useState<Scenario>('live')
   const demo = session ? !!session.demo : import.meta.env.DEV
-  const { data, now, disconnected, chat } = useFeed(demo, scenario)
+  const { data: feed, now, disconnected, chat } = useFeed(demo, scenario)
+  const [section, setSection] = useState<'account' | 'appearance' | 'seating'>('account')
+  const [config, setConfig] = useState<{ revision: number; data: Wardrobe }>()
+  const [unavailable, setUnavailable] = useState(false)
+  async function loadWardrobe() {
+    if (!session) return
+    try {
+      const next = await request<{ revision: number; data: Wardrobe }>('/api/v1/wardrobe')
+      setConfig((old) => (old && old.revision >= next.revision ? old : next))
+      setUnavailable(false)
+    } catch {
+      setUnavailable(true)
+    }
+  }
+  useEffect(() => {
+    void loadWardrobe()
+    window.addEventListener('focus', loadWardrobe)
+    return () => window.removeEventListener('focus', loadWardrobe)
+  }, [])
+  const wardrobe = config?.revision ? config.data : emptyWardrobe
+  const roster = JSON.stringify(feed.agents.map(({ id, name, role }) => [id, name, role]))
+  const team = useMemo(() => {
+    const ids = planDesks(feed.agents, wardrobe)
+    const people = new Map(
+      feed.agents.map((person) => {
+        const { role, grade, style } = assignment(wardrobe, person)
+        const manual = wardrobe.members.find((m) => m.id === person.id)?.role
+        const label =
+          !manual && person.role ? person.role : isOutfit(role) ? t.roleNames[role] : role.slice(7)
+        return [person.id, { label, appearance: look(person.id, style, grade) }] as const
+      }),
+    )
+    return { ids, people, desks: ids.map((id) => people.get(id)!.appearance) }
+  }, [roster, wardrobe])
+  const data = {
+    ...feed,
+    agents: feed.agents.map((a) => ({ ...a, role: team.people.get(a.id)!.label })),
+  }
+  const byId = new Map(data.agents.map((a) => [a.id, a]))
   useBadge(demo ? 0 : data.needs.length, chat.unread)
   const settings = useRef<HTMLDialogElement>(null)
   const [focus, select] = useState<string>()
   const lastFocus = useRef<HTMLElement | null>(null)
-  const [page, go] = useState<Page>(() => (matchMedia('(max-width: 720px)').matches ? 'list' : 'office'))
+  const [page, go] = useState<Page>(() =>
+    matchMedia('(max-width: 720px)').matches ? 'list' : 'office',
+  )
   const [rosterOpen, setRosterOpen] = useState(() => !matchMedia('(max-width: 720px)').matches)
   const [listOpen, setListOpen] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -350,7 +418,11 @@ function App({ session }: { session?: Session }) {
             <button
               className="icon"
               aria-label={t.account}
-              onClick={() => settings.current?.showModal()}
+              onClick={() => {
+                setSection('account')
+                void loadWardrobe()
+                settings.current?.showModal()
+              }}
             >
               <Mdi path={mdiCogOutline} />
             </button>
@@ -359,8 +431,33 @@ function App({ session }: { session?: Session }) {
       </header>
       {session && <InstallOffer banner />}
       {session && (
-        <dialog className="settings" ref={settings}>
-          <Account session={session} close={() => settings.current?.close()} />
+        <dialog
+          className={`settings ${section !== 'account' ? 'studio-settings' : ''}`}
+          ref={settings}
+          onClose={() => setSection('account')}
+        >
+          {section === 'account' ? (
+            <Account
+              session={session}
+              close={() => settings.current?.close()}
+              customize={setSection}
+            />
+          ) : config && !unavailable ? (
+            <WardrobeEditor
+              key={section}
+              section={section}
+              agents={feed.agents}
+              initial={config}
+              back={() => setSection('account')}
+              close={() => settings.current?.close()}
+              update={setConfig}
+            />
+          ) : (
+            <div className="account">
+              <p role="alert">{unavailable ? t.loadFailed : t.loading}</p>
+              <button onClick={() => setSection('account')}>{t.back}</button>
+            </div>
+          )}
         </dialog>
       )}
       {disconnected && (
@@ -387,7 +484,9 @@ function App({ session }: { session?: Session }) {
                   <div className="row">
                     <Hand size={16} />
                     <strong>{a.name}</strong>
-                    <small>{t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}</small>
+                    <small>
+                      {t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}
+                    </small>
                   </div>
                   <div>{request ?? t.noQuestion}</div>
                   {title && <small>{title}</small>}
@@ -404,11 +503,15 @@ function App({ session }: { session?: Session }) {
           </section>
           {current !== 'list' && (
             <section className="roster card">
-              <TeamToggle data={data} expanded={rosterOpen} toggle={() => setRosterOpen(!rosterOpen)} />
+              <TeamToggle
+                data={data}
+                expanded={rosterOpen}
+                toggle={() => setRosterOpen(!rosterOpen)}
+              />
               <div className="members" id="team-members" hidden={!rosterOpen}>
                 {data.agents.map((a) => (
                   <button key={a.id} aria-pressed={a.id === focus} onClick={() => open(a.id)}>
-                    <Portrait id={a.id} />
+                    <Portrait appearance={team.people.get(a.id)!.appearance} />
                     <span className="grow">
                       <span className="line">
                         <strong title={a.role}>{a.name}</strong>
@@ -460,7 +563,7 @@ function App({ session }: { session?: Session }) {
             <div id="team-members" hidden={!listOpen}>
               {data.agents.map((a) => (
                 <button className="card row" key={a.id} onClick={() => open(a.id)}>
-                  <Portrait id={a.id} />
+                  <Portrait appearance={team.people.get(a.id)!.appearance} />
                   <span className="grow">
                     <strong>{a.name}</strong> · {a.role ?? t.role}
                     <small>
@@ -481,7 +584,9 @@ function App({ session }: { session?: Session }) {
               <Summary data={data} />
             </div>
             <Office
-              data={data}
+              data={{ ...data, agents: team.ids.map((id) => byId.get(id)!) }}
+              desks={team.desks}
+              visitor={roleStyle(wardrobe, 'visitor')}
               selected={selected}
               onSelect={open}
               onClose={close}
@@ -491,7 +596,15 @@ function App({ session }: { session?: Session }) {
             />
           </Suspense>
         )}
-        {selected && <Details key={selected.id} a={selected} data={data} close={close} />}
+        {selected && (
+          <Details
+            key={selected.id}
+            a={selected}
+            appearance={team.people.get(selected.id)!.appearance}
+            data={data}
+            close={close}
+          />
+        )}
       </div>
     </main>
   )

@@ -47,5 +47,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           outputs: type=image,push=true,rewrite-timestamp=true
-          build-args: SOURCE_DATE_EPOCH=${{ steps.channel.outputs.epoch }}
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ steps.channel.outputs.epoch }}
+            GIT_COMMIT=${{ github.sha }}
           tags: ${{ steps.channel.outputs.tags }}

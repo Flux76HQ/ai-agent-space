@@ -1,37 +1,220 @@
-// The SVG portrait and the animated rig share the same factory finishes.
-const finishes = [
-  ['#e55943', '#ffcf85', '#ffedda', 'twin'],
-  ['#24847e', '#92ffee', '#edfff9', 'audio'],
-  ['#9771ca', '#e0cbff', '#faf1ff', 'leaf'],
-  ['#617493', '#bbecff', '#ebf0fc', 'fin'],
-  ['#cc6440', '#ffe1a2', '#fff4e7', 'aerial'],
-  ['#3578bf', '#91ebff', '#edf7ff', 'peak'],
-  ['#869f48', '#e2ff9b', '#fcffeb', 'crest'],
-  ['#ab587d', '#ffbada', '#ffedf2', 'twin'],
-  ['#598891', '#abf5ed', '#eefeff', 'audio'],
-  ['#406eb4', '#95eaff', '#eff5ff', 'aerial'],
-  ['#e38824', '#ffe57b', '#fff4d7', 'fin'],
-  ['#577d66', '#b0ffcd', '#f4ffef', 'audio'],
+import { z } from 'zod'
+import type { Agent } from './events.ts'
+
+export const outfits = [
+  'lead',
+  'manager',
+  'coder',
+  'review',
+  'security',
+  'writer',
+  'standard',
+  'visitor',
 ] as const
-
-export function look(id: string) {
-  let seed = 2166136261
-  for (const char of id) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0
-  const style = seed % finishes.length
-  const [paint, light, shell, crown] = finishes[style]
-  return {
-    paint,
-    light,
-    shell,
-    crown,
-    eyes: (seed >>> 10) % 4,
-    badge: (seed >>> 16) % 3,
-    width: 0.96 + ((seed >>> 12) % 5) * 0.02,
-    height: 0.94 + ((seed >>> 20) % 5) * 0.03,
-    side: seed & 1 ? 1 : -1,
-  }
-}
-
-export type Look = ReturnType<typeof look>
+export const departments = ['management', 'content', 'development', 'quality', 'general'] as const
+export const desks = ['oak', 'technical', 'inspection', 'library', 'plain'] as const
+export const crowns = [
+  'audio',
+  'aerial',
+  'twin',
+  'peak',
+  'leaf',
+  'fin',
+  'crest',
+  'beret',
+  'radio',
+  'none',
+] as const
+export const glasses = ['none', 'round', 'square'] as const
+export const emblems = [
+  'pin',
+  'calendar',
+  'code',
+  'check',
+  'shield',
+  'pen',
+  'ring',
+  'pass',
+] as const
+export const grades = ['junior', 'medior', 'senior', 'lead'] as const
+export const variations = ['none', 'subtle', 'full'] as const
+export type Outfit = (typeof outfits)[number]
+const colour = z.string().regex(/^#[0-9a-f]{6}$/i)
+const uniform = z.strictObject({
+  outfit: z.enum(outfits),
+  paint: colour,
+  accent: colour,
+  crown: z.enum(crowns),
+  glasses: z.enum(glasses),
+  emblem: z.enum(emblems),
+  department: z.enum(departments),
+  desk: z.enum(desks),
+  variation: z.enum(variations),
+})
+export type Uniform = z.infer<typeof uniform>
+const roleKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(150)
+  .refine((k) => isOutfit(k) || /^custom:\S[^\p{C}]*$/u.test(k))
+export const wardrobeSchema = z
+  .strictObject({
+    roles: z.array(z.strictObject({ key: roleKey, style: uniform })).max(256),
+    members: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(96),
+          role: roleKey.optional(),
+          grade: z.enum(grades).optional(),
+          style: uniform.optional(),
+          seat: z.int().min(0).max(499).optional(),
+        }),
+      )
+      .max(500),
+  })
+  .refine(({ roles, members }) => {
+    const seats = members.flatMap((m) => (m.seat === undefined ? [] : [m.seat]))
+    return (
+      new Set(roles.map((r) => r.key)).size === roles.length &&
+      new Set(members.map((m) => m.id)).size === members.length &&
+      new Set(seats).size === seats.length
+    )
+  })
+export type Wardrobe = z.infer<typeof wardrobeSchema>
+export const emptyWardrobe: Wardrobe = { roles: [], members: [] }
 export const graphite = '#263341'
 export const alloy = '#85959e'
+
+function preset(
+  outfit: Outfit,
+  paint: string,
+  accent: string,
+  crown: Uniform['crown'],
+  specs: Uniform['glasses'],
+  emblem: Uniform['emblem'],
+  department: Uniform['department'],
+  desk: Uniform['desk'],
+): Uniform {
+  return {
+    outfit,
+    paint,
+    accent,
+    crown,
+    glasses: specs,
+    emblem,
+    department,
+    desk,
+    variation: 'subtle',
+  }
+}
+export const presets = {
+  lead: preset('lead', '#223c60', '#f2b74b', 'audio', 'square', 'pin', 'management', 'oak'),
+  manager: preset(
+    'manager',
+    '#b35b28',
+    '#f9dd9c',
+    'aerial',
+    'none',
+    'calendar',
+    'management',
+    'oak',
+  ),
+  coder: preset('coder', '#265dbd', '#93def6', 'audio', 'none', 'code', 'development', 'technical'),
+  review: preset('review', '#31715b', '#c9e8bb', 'twin', 'round', 'check', 'quality', 'inspection'),
+  security: preset(
+    'security',
+    '#303b4c',
+    '#ed5144',
+    'radio',
+    'none',
+    'shield',
+    'quality',
+    'inspection',
+  ),
+  writer: preset('writer', '#8f334d', '#f2b26a', 'beret', 'round', 'pen', 'content', 'library'),
+  standard: preset('standard', '#55798a', '#a8e3db', 'fin', 'none', 'ring', 'general', 'plain'),
+  visitor: preset('visitor', '#89929f', '#f3bb66', 'aerial', 'none', 'pass', 'general', 'plain'),
+}
+export function isOutfit(key: string): key is Outfit {
+  return Object.hasOwn(presets, key)
+}
+const normalize = (value: string) =>
+  value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[-_]+/g, ' ')
+export function detectRole(role?: string, name = '') {
+  const source = normalize(role || name)
+  if (/\b(cyber\s*security|security|beveiliging|cyberveiligheid)/.test(source)) return 'security'
+  if (/\b(project\s*(manager|leider)|planner|scrum\s*master)/.test(source)) return 'manager'
+  if (/\b(coordinator|directeur|director|executive|orchestrator)\b/.test(source)) return 'lead'
+  if (/\b(reviewer|review|tester|qa|controleur|quality)/.test(source)) return 'review'
+  if (/\b(coder|developer|ontwikkelaar|programmeur|software engineer)/.test(source)) return 'coder'
+  if (/\b(writer|documentati|documentation|schrijver|redacteur)/.test(source)) return 'writer'
+  if (/\b(visitor|bezoeker|subagent)\b/.test(source)) return 'visitor'
+  return role ? `custom:${role.trim()}` : 'standard'
+}
+type Person = Pick<Agent, 'id' | 'name' | 'role'>
+export function roleStyle(settings: Wardrobe, key: string): Uniform {
+  return (
+    settings.roles.find((r) => r.key === key)?.style ?? presets[isOutfit(key) ? key : 'standard']
+  )
+}
+export function assignment(settings: Wardrobe, person: Person) {
+  const member = settings.members.find((m) => m.id === person.id)
+  const role = member?.role ?? detectRole(person.role, person.name)
+  const words = normalize(`${person.role ?? ''} ${person.name}`)
+  const grade =
+    member?.grade ??
+    grades.find((g) => words.split(/\s+/).includes(g)) ??
+    (role === 'lead' ? 'lead' : 'medior')
+  return { role, grade, style: member?.style ?? roleStyle(settings, role), seat: member?.seat }
+}
+
+// Stable identity details are independent of the order in the roster.
+export function look(id: string, style: Uniform, grade: (typeof grades)[number] = 'medior') {
+  let seed = 2166136261
+  for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
+  const amount = { none: 0, subtle: 1, full: 2 }[style.variation]
+  const tint = Number.parseInt(style.paint.slice(1), 16)
+  const delta = amount * (((seed >>> 6) % 19) - 9)
+  const paint =
+    '#' +
+    [16, 8, 0]
+      .map((shift) =>
+        Math.max(0, Math.min(255, ((tint >>> shift) & 255) + delta))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  const security = style.outfit === 'security'
+  return {
+    ...style,
+    paint,
+    grade,
+    shell: security ? '#657381' : '#fff8e8',
+    light: security ? '#ffad88' : style.accent,
+    eyes: amount ? (seed >>> 10) % 4 : 1,
+    width: 1 + amount * (((seed >>> 12) % 5) - 2) * 0.018,
+    height: 1 + amount * (((seed >>> 20) % 5) - 2) * 0.023,
+    side: amount && seed & 1 ? 1 : -1,
+    rhythm: 1 + amount * (((seed >>> 5) % 9) - 4) * 0.021,
+  }
+}
+export type Look = ReturnType<typeof look>
+
+export function planDesks(agents: Person[], settings: Wardrobe) {
+  const planned = agents.map((a) => ({ id: a.id, ...assignment(settings, a) }))
+  const result = Array<string>(agents.length).fill('')
+  const free = planned.filter((a) => {
+    if (a.seat === undefined || a.seat >= result.length) return true
+    result[a.seat] = a.id
+    return false
+  })
+  free.sort(
+    (a, b) =>
+      departments.indexOf(a.style.department) - departments.indexOf(b.style.department) ||
+      a.role.localeCompare(b.role, 'nl') ||
+      a.id.localeCompare(b.id, 'en'),
+  )
+  let next = 0
+  return result.map((id) => id || free[next++].id)
+}

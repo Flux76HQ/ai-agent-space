@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container beta 0.0.14 and collector 0.0.13, 2026-12-30. The first deployment uses a single Node
+Container and chat bridge 0.0.15, compatible with monitoring collector 0.0.13. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -105,7 +105,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 69 | OAuth | partial | Signed OIDC fixtures in server/app.test.ts. Gap: live Authentik. | application |
 | 70 | JWT rotation | partial | openid-client resolves issuer signing keys. Gap: operator rollover drill. | |
 | 71 | TLS | partial | server/config.ts requires HTTPS except loopback. Gap: proxy policy. | |
-| 72 | Encryption at rest | partial | server/auth.ts encrypts TOTP; server/chat.ts encrypts chat with a separate derived key. Gap: host disk encryption. | |
+| 72 | Encryption at rest | partial | server/auth.ts encrypts TOTP; server/chat.ts and server/files.ts encrypt chat, attachment names and bytes with a separate derived key. Gap: host disk encryption. | |
 | 73 | Encryption in transit | partial | README defines HTTPS. Gap: deployment network verification. | |
 | 74 | WAF | not-now | Review proxy policy before deployment. | |
 | 75 | DDoS protection | not-now | Review exposure with proxy. | |

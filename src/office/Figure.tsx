@@ -1,34 +1,45 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Group, MathUtils } from 'three'
-import { look } from '../people'
+import type { Look } from '../people'
 import type { State } from '../events'
 import { bake, Enamel } from './kit'
 import { seat, stationary, type Place } from './layout'
-import { chassis, forearm, helmet, shin, thigh, upperArm } from './robot'
+import { accessory, chassis, forearm, helmet, shin, thigh, upperArm } from './robot'
 import { Visor } from './Visor'
 import { Walker } from './walk'
 
 const upperLeg = bake(thigh)
 
 interface Props {
-  id: string
+  appearance: Look
   index: number
   state: State
   reduced: boolean
   place: Place
   home: Place
   visitor?: boolean
+  preview?: boolean
   onClick: () => void
 }
 
-export function Figure({ id, index, state, reduced, place, home, visitor, onClick }: Props) {
+export function Figure({
+  appearance,
+  index,
+  state,
+  reduced,
+  place,
+  home,
+  visitor,
+  preview,
+  onClick,
+}: Props) {
   const group = useRef<Group>(null),
     body = useRef<Group>(null),
     head = useRef<Group>(null)
   const [walker] = useState(() => new Walker(state.kind === 'handoff' ? home : place))
-  const { appearance, shell, torso, boot, limbs } = useMemo(() => {
-    const appearance = look(id)
+  const { shell, torso, boot, limbs, prop } = useMemo(() => {
+    const item = accessory(appearance)
     const limbs = [-1, 1].map((side) => ({
       side,
       arm: bake(upperArm(appearance, side)),
@@ -39,24 +50,25 @@ export function Figure({ id, index, state, reduced, place, home, visitor, onClic
       elbow: new Group(),
     }))
     return {
-      appearance,
+      prop: item ? bake(item) : undefined,
       limbs,
       shell: bake(helmet(appearance)),
       torso: bake(chassis(appearance)),
       boot: bake(shin(appearance)),
     }
-  }, [id])
+  }, [appearance])
   useEffect(
     () => () => {
       shell.dispose()
       torso.dispose()
       boot.dispose()
+      prop?.dispose()
       for (const { arm, forearm } of limbs) {
         arm.dispose()
         forearm.dispose()
       }
     },
-    [shell, torso, boot, limbs],
+    [shell, torso, boot, limbs, prop],
   )
   const stopped = stationary.has(state.kind)
   const animate = !reduced && !stopped
@@ -68,10 +80,11 @@ export function Figure({ id, index, state, reduced, place, home, visitor, onClic
     return () => {
       gl.shadowMap.needsUpdate = true
     }
-  }, [gl, state.kind, index])
+  }, [gl, state.kind, index, appearance])
+  const holding = useRef<Group>(null)
   useFrame(({ clock }, delta) => {
     const g = group.current!
-    const t = clock.elapsedTime * 3 + index
+    const t = clock.elapsedTime * 3 * appearance.rhythm + index
     const dt = Math.min(0.1, delta)
     const previousSeat = walker.seated
     const walking = walker.moving
@@ -83,7 +96,9 @@ export function Figure({ id, index, state, reduced, place, home, visitor, onClic
       gl.shadowMap.needsUpdate = true
     const stride = moving ? Math.sin(walker.stride) * (1 - walker.seated) : 0
     const sit = visitor ? 0 : walker.seated
-    if (visitor) {
+    if (preview) {
+      g.position.set(0, 0.01, 0)
+    } else if (visitor) {
       const origin = seat(index)
       g.position.set(origin.x + 1.48, 0.07, origin.z - 0.74)
       g.rotation.y = -0.95
@@ -103,18 +118,40 @@ export function Figure({ id, index, state, reduced, place, home, visitor, onClic
     }
     body.current!.position.y = animate ? 0.021 * Math.sin(t) : 0
     body.current!.rotation.z = stride * 0.052
-    const typing = state.kind === 'working' || state.kind === 'tool'
+    const typing = !preview && (state.kind === 'working' || state.kind === 'tool')
     const meeting = state.kind === 'meeting'
     const gesture = animate && meeting ? Math.sin(t) : 0
     const nod = animate ? Math.sin(t * 0.64) : 0
     head.current!.rotation.set(
-      (state.kind === 'idle' ? 0.09 : thinking ? -0.31 : typing ? -0.06 : -0.17) + nod * 0.048,
-      moving ? 0 : 0.18 + gesture * 0.22 + nod * 0.078,
+      (preview
+        ? -0.025
+        : state.kind === 'idle'
+          ? 0.09
+          : thinking
+            ? -0.31
+            : typing
+              ? -0.06
+              : -0.17) +
+        nod * 0.048,
+      moving || preview ? 0 : 0.18 + gesture * 0.22 + nod * 0.078,
       thinking ? 0.18 + nod * 0.09 : waiting ? -0.09 : gesture * 0.075,
     )
+    const hold = !!prop && (preview || (!moving && (state.kind === 'idle' || waiting)))
+    if (holding.current) holding.current.visible = hold
     for (const { hip, knee, shoulder, elbow, side } of limbs) {
       hip.rotation.x = -1.42 * sit - side * stride * 0.62
       knee.rotation.x = 1.31 * sit + Math.max(0, side * stride) * 0.48
+      if (hold && side === -1) {
+        shoulder.rotation.set(-0.29, 0, -0.216)
+        elbow.rotation.set(-0.84, 0.363, 0.28)
+        continue
+      }
+      if (preview) {
+        const greet = appearance.outfit === 'lead' && side === 1
+        shoulder.rotation.set(-0.108, 0, side * (greet ? 0.446 : 0.216))
+        elbow.rotation.set(greet ? -1.39 : -0.28, 0, greet ? 0.68 : -side * 0.28)
+        continue
+      }
       const wave = waiting && side === 1 && !moving
       const ponder = thinking && side === -1 && !moving
       const tap = typing && animate ? side * 0.14 * Math.sin(t * 4) : 0
@@ -168,7 +205,12 @@ export function Figure({ id, index, state, reduced, place, home, visitor, onClic
         </primitive>
       ))}
       <group ref={body}>
-        <Enamel shape={torso} />
+        <Enamel shape={torso} cloth />
+        {prop && (
+          <group ref={holding} position={[-0.514, 0.984, 0.703]} rotation={[-0.114, -0.136, 0.133]}>
+            <Enamel shape={prop} />
+          </group>
+        )}
         <group
           ref={head}
           position={[0, 2.154, 0.043]}

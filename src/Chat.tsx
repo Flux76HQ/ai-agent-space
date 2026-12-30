@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send, X } from 'lucide-react'
-import { mdiChatOutline } from '@mdi/js'
+import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
+import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
 import { Mdi } from './Mdi'
 import { request } from './request'
 import { t } from './nl'
@@ -15,14 +16,45 @@ type Message = {
   status: keyof typeof t.chatStatus
   reply?: string
   unread: boolean
+  files: Attachment[]
+  replyFiles: Attachment[]
 }
-type History = { online: boolean; more: boolean; messages: Message[] }
+type History = { online: boolean; fileSupport: boolean; more: boolean; messages: Message[] }
 const route = '/api/v1/chat'
 const date = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, day: 'numeric', month: 'short' })
+const accept = Array.from(fileTypes.keys(), (ext) => '.' + ext).join(',')
+const sizeLabel = (bytes: number) => `${Math.ceil(bytes / 1024).toLocaleString('nl-NL')} kB`
+
+function FileLinks({ items }: { items: Attachment[] }) {
+  return items.map(({ id, name, type, size }) => {
+    const url = `${route}/files/${id}`
+    return (
+      <a className="chat-file" href={url} download={name} key={id}>
+        {type.startsWith('image/') && <img src={url} alt="" loading="lazy" />}
+        <span className="row">
+          <Mdi path={mdiDownload} size={16} />
+          {name} · {sizeLabel(size)}
+        </span>
+      </a>
+    )
+  })
+}
+function encode(file: File) {
+  return new Promise<{ name: string; data: string }>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve({ name: file.name, data: String(reader.result).split(',')[1] })
+    reader.readAsDataURL(file)
+  })
+}
 
 export function Chat({ unread, revision }: { unread: number; revision: number }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const [uploads, attach] = useState<File[]>([])
+  const [dragging, drag] = useState(false)
+  const [fileError, fileWarning] = useState('')
   const log = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const [history, setHistory] = useState<History>()
@@ -36,6 +68,24 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
   const queued = history?.messages.filter((m) => m.status === 'queued').length ?? 0
   const full = queued >= 10
   const older = before.length > 0
+  const canSend =
+    !!history?.online &&
+    (!uploads.length || history.fileSupport) &&
+    (!!draft.trim() || uploads.length > 0) &&
+    !sending &&
+    !full &&
+    !error
+  function add(items: FileList) {
+    if (sending || !items.length) return
+    const next = [...uploads, ...Array.from(items)]
+    if (!history?.fileSupport) return fileWarning(t.chatFilesUpdate)
+    if (next.length > fileCount || next.reduce((sum, file) => sum + file.size, 0) > fileLimit)
+      return fileWarning(t.fileLimit)
+    if (next.some((file) => !mediaType(file.name) || !file.size)) return fileWarning(t.fileFormat)
+    fileWarning('')
+    pending(undefined)
+    attach(next)
+  }
   useEffect(() => {
     function enter() {
       if (location.hash !== '#chat') return
@@ -86,6 +136,7 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
         if (next.messages.some((m) => m.id === uncertain)) {
           pending(undefined)
           write('')
+          attach([])
         }
       } catch {
         if (!active) return
@@ -108,14 +159,27 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
 
   async function submit() {
     const text = draft.trim()
-    if (!text || sending || full || older || !history?.online || error) return
+    if (!canSend || older) return
     const id = uncertain ?? crypto.randomUUID()
     send(true)
     composer.current?.focus()
     try {
-      await request(route, { id, text })
+      const files = uploads.length ? await Promise.all(uploads.map(encode)) : undefined
+      const response = await fetch(route, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, text, files }),
+      })
+      if (!response.ok) {
+        if (response.status === 413) return fileWarning(t.fileProxy)
+        if (response.status === 400 && files) return fileWarning(t.fileFormat)
+        if (response.status === 409 && files) return fileWarning(t.chatFilesUpdate)
+        throw Error(`HTTP ${response.status}`)
+      }
       write((value) => (value.trim() === text ? '' : value))
       pending(undefined)
+      fileWarning('')
+      attach([])
     } catch {
       // A retry of this draft must carry the same ID, even after a lost HTTP response.
       pending(id)
@@ -141,14 +205,49 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
       <dialog
         ref={dialog}
         aria-label={t.chat}
-        className="settings chat"
+        className={`settings chat${dragging ? ' dragging' : ''}`}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes('Files')) {
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'copy'
+            drag(true)
+          }
+        }}
+        onDragLeave={(event) => {
+          if (!(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          ))
+            drag(false)
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          drag(false)
+          if (older) setBefore([])
+          add(event.dataTransfer.files)
+          composer.current?.focus()
+        }}
+        onPaste={(event) => {
+          if (event.clipboardData.files.length) {
+            event.preventDefault()
+            if (older) setBefore([])
+            add(event.clipboardData.files)
+          }
+        }}
         onKeyDown={(e) => e.stopPropagation()}
         onClose={() => {
+          drag(false)
           show(false)
           setHistory(undefined)
           setBefore([])
         }}
       >
+        {dragging && (
+          <div className="drop-target" role="status">
+            <Mdi path={mdiPaperclip} size={38} />
+            {t.dropFiles}
+          </div>
+        )}
         <div className="row">
           <h2 className="grow">
             <Mdi path={mdiChatOutline} />
@@ -161,7 +260,9 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
         <small>{t.chatInfo}</small>
         <div className="chat-log" ref={log} tabIndex={0} aria-label={t.chatHistory}>
           {history?.more && (
-            <button onClick={() => setBefore([...before, history.messages[0].seq])}>{t.older}</button>
+            <button onClick={() => setBefore([...before, history.messages[0].seq])}>
+              {t.older}
+            </button>
           )}
           {history?.messages.length === 0 && <p>{t.chatEmpty}</p>}
           {history?.messages.map((m) => (
@@ -170,12 +271,14 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
                 <small>
                   {t.you} · {date.format(m.at)} · {time(m.at)}
                 </small>
-                <p>{m.text}</p>
+                {m.text && <p>{m.text}</p>}
+                <FileLinks items={m.files} />
               </div>
-              {m.reply && (
+              {(m.reply || m.replyFiles.length > 0) && (
                 <div className="bubble" data-unread={m.unread ? m.id : undefined}>
                   <strong>{t.henk}</strong>
-                  <p>{m.reply}</p>
+                  {m.reply && <p>{m.reply}</p>}
+                  <FileLinks items={m.replyFiles} />
                 </div>
               )}
               {m.status !== 'answered' && (
@@ -201,6 +304,24 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
             {history && !history.online && <p role="status">{t.chatOffline}</p>}
             {full && <p role="status">{t.queueFull}</p>}
             {uncertain && <p role="alert">{t.sendUnknown}</p>}
+            {fileError && <p role="alert">{fileError}</p>}
+            <div className="file-tray">
+              {uploads.map((f, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  disabled={sending}
+                  aria-label={`${t.removeFile} ${f.name}`}
+                  onClick={() => {
+                    attach(uploads.filter((_, j) => j !== i))
+                    pending(undefined)
+                    fileWarning('')
+                  }}
+                >
+                  {f.name} · {sizeLabel(f.size)} <X size={14} />
+                </button>
+              ))}
+            </div>
             <textarea
               ref={composer}
               aria-label={t.chatMessage}
@@ -220,14 +341,37 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
                 pending(undefined)
               }}
             />
-            <button
-              className="row"
-              type="submit"
-              disabled={!history?.online || !draft.trim() || sending || full || error}
-            >
-              <Send size={16} />
-              {uncertain ? t.retry : t.send}
-            </button>
+            <div className="row">
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                accept={accept}
+                aria-label={t.attachFile}
+                onChange={(event) => {
+                  if (event.target.files?.length) add(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                className="icon"
+                aria-label={t.attachFile}
+                title={t.attachFile}
+                disabled={sending || !history?.fileSupport}
+                onClick={() => picker.current?.click()}
+              >
+                <Mdi path={mdiPaperclip} />
+              </button>
+              <small className="grow">
+                {history && !history.fileSupport ? t.chatFilesUpdate : t.fileHint}
+              </small>
+              <button className="row" type="submit" disabled={!canSend}>
+                <Send size={16} />
+                {uncertain ? t.retry : t.send}
+              </button>
+            </div>
           </form>
         )}
         {error && <p role="alert">{t.chatError}</p>}

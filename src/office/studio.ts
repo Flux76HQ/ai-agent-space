@@ -1,4 +1,5 @@
 import { Kit } from './kit'
+import type { Look } from '../people'
 import {
   back,
   loungePlace,
@@ -232,10 +233,16 @@ function conference(k: Kit, room: Layout, row: number) {
   plant(k, -8.67, 0, z + 2.47, 0.83)
 }
 
-function desk(k: Kit, i: number) {
+function desk(k: Kit, i: number, look: Look) {
   const { x, z } = seat(i)
   k.origin.set(x, 0, z)
-  const tone = ['#a6c6b3', '#f1c075', '#98b5cc', '#cd967b', '#acadc4', '#9dbdb8'][i % 6]
+  const tone = {
+    management: '#ecc28b',
+    content: '#d7a593',
+    development: '#a2bfdf',
+    quality: '#a6c6b3',
+    general: '#bcc2cb',
+  }[look.department]
   k.add('soft', tone, 0, 0.033, 0, 3.77, 0.055, 2.93)
   k.add('soft', '#f7dfb5', 0, 0.064, 0, 3.54, 0.012, 2.7)
   k.add('soft', tone, 0, 0.075, 0, 3.46, 0.013, 2.62)
@@ -249,7 +256,17 @@ function desk(k: Kit, i: number) {
     k.add('box', oak, 0.92, 0.32 + 0.28 * n, 0.907, 0.18, 0.045, 0.03)
   }
   k.add('soft', oak, 0, 1, 0.4, 2.96, 0.16, 1.18)
-  k.add('soft', '#f3ca91', 0, 1.086, 0.4, 2.99, 0.092, 1.19)
+  k.add(
+    'soft',
+    look.desk === 'oak' ? '#ce8d5a' : '#f3ca91',
+    0,
+    1.086,
+    0.4,
+    look.desk === 'oak' ? 3.27 : 2.99,
+    0.092,
+    1.19,
+  )
+  k.add('soft', look.paint, 0, 1.006, 1, 2.67, 0.063, 0.03)
   k.add('soft', '#44635f', -0.02, 1.144, 0.38, 1.62, 0.032, 0.72)
   k.add('soft', dark, -0.56, 1.18, 0.68, 0.51, 0.06, 0.32)
   k.add('rod', dark, -0.56, 1.39, 0.68, 0.085, 0.4, 0.085)
@@ -271,9 +288,23 @@ function desk(k: Kit, i: number) {
   k.add('ball', '#e8e4de', 0.74, 1.211, 0.214, 0.182, 0.137, 0.268)
   mug(k, 1.057, 1.13, 0.19, i % 2 ? '#f08c47' : cream)
   plant(k, -1.282, 1.13, 0.171, 0.282, i % 2 ? '#f2a336' : '#e17455')
-  k.add('soft', books[i % 6], 0.766, 1.18, 0.78, 0.56, 0.08, 0.33, 0, -0.17)
-  k.add('soft', cream, 0.766, 1.234, 0.78, 0.51, 0.03, 0.32, 0, -0.17)
-  k.add('rod', dark, 0.799, 1.27, 0.793, 0.037, 0.37, 0.037, Math.PI / 2, 0.28, Math.PI / 2)
+  if (look.desk === 'technical' || look.desk === 'inspection') {
+    const tall = look.desk === 'inspection'
+    const w = tall ? 0.56 : 0.896,
+      h = tall ? 1.023 : 0.62
+    k.add('rod', dark, 0.567, 1.363, 0.615, 0.073, 0.419, 0.073)
+    k.add('soft', graphiteDesk, 0.557, 1.667, 0.615, w, h, 0.106, -0.12, -0.17)
+    k.add('soft', '#172e3b', 0.548, 1.675, 0.673, w - 0.078, h - 0.07, 0.019, -0.12, -0.17)
+    k.add('rod', look.accent, 0.568, 1.667, 0.71, 0.132, 0.02, 0.132, Math.PI / 2)
+  } else {
+    k.add('soft', look.paint, 0.766, 1.18, 0.78, 0.56, 0.08, 0.33, 0, -0.17)
+    k.add('soft', cream, 0.766, 1.234, 0.78, 0.51, 0.03, 0.32, 0, -0.17)
+    k.add('rod', dark, 0.799, 1.27, 0.793, 0.037, 0.37, 0.037, Math.PI / 2, 0.28, Math.PI / 2)
+    if (look.desk === 'library')
+      for (let n = 0; n < 4; n++)
+        k.add('soft', books[n], 0.177 + n * 0.074, 1.34, 0.77, 0.067, 0.436 - n * 0.035, 0.269)
+    if (look.desk === 'oak') k.add('soft', brass, -0.071, 1.197, 0.93, 0.514, 0.135, 0.091)
+  }
   casterChair(k, 0.24, -0.69, -1, '#3d5361')
   k.add('rod', dark, 1.28, 1.19, 0.73, 0.28, 0.09, 0.28)
   k.add('rod', brass, 1.28, 1.225, 0.73, 0.203, 0.04, 0.203)
@@ -301,7 +332,9 @@ export function lamps(room: Layout, night: boolean) {
   return k
 }
 
-export function studio(count: number, room: Layout) {
+const graphiteDesk = '#2f323d'
+export function studio(desks: Look[], room: Layout) {
+  const count = desks.length
   const k = new Kit(),
     end = room.end,
     depth = end - back,
@@ -310,7 +343,7 @@ export function studio(count: number, room: Layout) {
   k.add('box', '#c08b55', 0, -0.36, center, width + 0.18, 0.055, depth + 0.18)
   k.add('box', '#78462f', 0, -0.235, center, width + 0.21, 0.215, depth + 0.21)
   k.add('box', light, 0, -0.075, center, width + 0.24, 0.14, depth + 0.24)
-  for (let i = 0; i < count; i++) desk(k, i)
+  desks.forEach((look, i) => desk(k, i, look))
   for (let row = 0; row < room.rows; row++) {
     conference(k, room, row)
     lounge(k, room, row)
@@ -318,14 +351,17 @@ export function studio(count: number, room: Layout) {
   plant(k, 8.89, 0, back + 0.96, 1.06, '#e77d52')
   plant(k, -8.78, 0, back + 1, 1.16, '#d97649')
   if (count <= 7) {
-    k.add('soft', oak, 7.18, 0.52, -3.9, 3.1, 1, 1.15)
-    k.add('soft', cream, 7.18, 1.08, -3.9, 3.22, 0.14, 1.24)
-    k.add('soft', '#65767b', 7.22, 1.53, -3.89, 1.38, 0.8, 0.88)
-    k.add('box', '#25333a', 7.22, 1.46, -3.43, 1.16, 0.21, 0.04)
-    k.add('box', cream, 7.22, 1.4, -3.28, 0.87, 0.035, 0.44)
-    k.add('box', cream, 7.22, 2, -4.13, 0.89, 0.59, 0.05, -0.24)
-    plant(k, 8.35, 1.15, -3.82, 0.51)
-    plant(k, 5.93, 1.15, -3.82, 0.38, '#cf794c')
+    const { x, z } = seat(7)
+    k.origin.set(x, 0, z)
+    k.add('soft', oak, 0, 0.52, -0.25, 3.1, 1, 1.15)
+    k.add('soft', cream, 0, 1.08, -0.25, 3.22, 0.14, 1.24)
+    k.add('soft', '#65767b', 0.04, 1.53, -0.24, 1.38, 0.8, 0.88)
+    k.add('box', '#25333a', 0.04, 1.46, 0.22, 1.16, 0.21, 0.04)
+    k.add('box', cream, 0.04, 1.4, 0.37, 0.87, 0.035, 0.44)
+    k.add('box', cream, 0.04, 2, -0.48, 0.89, 0.59, 0.05, -0.24)
+    plant(k, 1.17, 1.15, -0.17, 0.51)
+    plant(k, -1.25, 1.15, -0.17, 0.38, '#cf794c')
+    k.origin.set(0, 0, 0)
   }
   // Coffee bar with a grinder, espresso machine and stacked cups.
   k.add('soft', '#97613c', -4.57, 0.6, back + 0.47, 2.9, 1.2, 0.85)

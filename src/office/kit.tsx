@@ -5,12 +5,14 @@ import {
   Color,
   CylinderGeometry,
   Euler,
+  ExtrudeGeometry,
   Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
   Quaternion,
   SphereGeometry,
+  Shape as Outline,
   TorusGeometry,
   Vector3,
 } from 'three'
@@ -40,7 +42,26 @@ function mould(rings: [number, number, number, number?][], power: number) {
   return g
 }
 
+function panel(points: [number, number][]) {
+  const outline = new Outline()
+  points.forEach(([x, y], i) => (i ? outline.lineTo(x, y) : outline.moveTo(x, y)))
+  outline.closePath()
+  return mergeVertices(new ExtrudeGeometry(outline, { depth: 1, bevelEnabled: false }))
+}
 const geometry = {
+  triangle: panel([
+    [-0.5, 0.5],
+    [0.5, 0.5],
+    [0, -0.5],
+  ]),
+  shield: panel([
+    [-0.5, 0.34],
+    [0, 0.5],
+    [0.5, 0.34],
+    [0.4, -0.19],
+    [0, -0.5],
+    [-0.4, -0.19],
+  ]),
   box: new BoxGeometry(),
   soft: mergeVertices(new RoundedBoxGeometry(1, 1, 1, 1, 0.13)),
   pod: mergeVertices(new RoundedBoxGeometry(1, 1, 1, 2, 0.34)),
@@ -162,9 +183,10 @@ export function bake(kit: Kit) {
 }
 
 const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.18 })
+const fabric = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 })
 
-export function Enamel({ shape }: { shape: BufferGeometry }) {
-  return <mesh geometry={shape} material={enamel} castShadow receiveShadow />
+export function Enamel({ shape, cloth = false }: { shape: BufferGeometry; cloth?: boolean }) {
+  return <mesh geometry={shape} material={cloth ? fabric : enamel} castShadow receiveShadow />
 }
 
 type Finish = 'matte' | 'lit'

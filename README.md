@@ -92,6 +92,22 @@ identify the owner. Only the initial setup grant or recently signed-in owner
 can link an identity. Configure provider MFA in Authentik. Empty all three
 settings to disable OIDC; changes take effect on container replacement.
 
+### Office settings
+
+Open **Account → Rollen & uiterlijk** to preview an outfit, change a role's
+colours, accessories, department and desk, or add a custom role. **Per agent**
+overrides the role, seniority or design for one profile. Clear the personal
+outfit checkbox to inherit role changes again. **Kantoorindeling** groups
+unassigned seats by department and role; fixed desks take priority. If a
+fixed desk falls outside a smaller roster, the agent gets a temporary seat.
+The owner saves these settings in SQLite, separately for each source and
+demo/live mode. They do not change agent permissions or Hermes profiles.
+**Over deze app** shows the version, channel, CI build revision when available,
+release notes, privacy information and component credits.
+
+Drag with one finger to rotate the office; pinch with two fingers to zoom
+around their midpoint. The camera buttons and keyboard remain available.
+
 ### Optional chat with Henk
 
 The default deployment remains read-only. To enable **Chat met Henk** alongside
@@ -108,8 +124,24 @@ exact `POST /api/v1/chat/bridge` in addition to the ingestion exception.
 The two endpoints require different bearer tokens. Never exempt `/api/v1/chat`
 from owner authentication. Do not log request/response bodies.
 
-The browser reads and posts plain text at `/api/v1/chat` with an owner session.
+The browser reads and posts text and optional attachments at `/api/v1/chat` with an owner session.
 Send with Enter (Shift+Enter inserts a line break) or the send button.
+Drop files anywhere in the open chat, paste a screenshot or use the paperclip.
+Remove pending files before sending; sending without a caption is supported.
+Both directions allow **8 files, 20 MiB total per message**: PNG, JPEG, WebP,
+GIF, PDF, DOCX, XLSX, PPTX and UTF-8 TXT, MD, LOG, CSV or JSON. File names
+must start with a letter or digit; use letters, numbers, spaces, dots,
+parentheses, hyphens or underscores. Type checks are not malware scanning.
+Only share trusted content suitable for the agent and its model provider.
+
+For Nginx Proxy Manager, set `client_max_body_size 30m;` for the portal host
+or both chat POST locations, including `/api/v1/chat/bridge`. The extra room
+covers base64 and JSON; the server caps these requests at 29 MiB. HTTP 413
+can indicate a lower limit on an upstream proxy. Do not expose file downloads
+through a public location. `/api/v1/chat/files/:id` requires an owner session.
+File names and content are encrypted in the same database and expire with
+the parent message. Allow for larger backups and disk use.
+
 You can queue up to ten follow-ups without waiting for a reply. Henk
 processes them in order in the same conversation. Follow-ups do not
 interrupt an ongoing turn. The bridge waits for new work and the portal
@@ -165,9 +197,9 @@ supported (including many Android launchers), the OS may show a notification
 dot instead. The title and chat button also show counts. Closed apps update
 on visible pushes, not silent background refreshes; reopening reconciles counts.
 
-Upgrade the app **before** the [0.0.13 collector, observer and optional
-chat bridge](collector/README.md#update-rotate-stop-or-remove). Older collectors
-still work but cannot supply detailed command steps. Back up SQLite before
+Upgrade the app **before** the [0.0.15 chat bridge](collector/README.md#chat-attachments).
+The 0.0.13 monitoring collector and observer need no change for attachments.
+Older bridges still support text. Back up SQLite before
 upgrading; restore that backup and matching old collector for a downgrade.
 
 ### Upgrade, backup, migration and recovery

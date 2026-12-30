@@ -11,8 +11,16 @@ export type Place = { path: Point[]; yaw: number; seated: boolean; lounge?: 'sof
 export const stationary = new Set(['error', 'unknown', 'stale'])
 
 const rowZ = (row: number) => row * spacing - 3.65
+export function deskOrder(index: number) {
+  // The first seven slots leave the printer bay free. Neighbours in the
+  // department order occupy adjacent desks, even at a turn in the row.
+  return (
+    [1, 0, 4, 5, 6, 2, 3, 7][index] ??
+    (Math.floor(index / 4) % 2 ? index : index + 3 - 2 * (index % 4))
+  )
+}
 export function seat(index: number): Point {
-  const i = [5, 6, 1, 4, 7, 2, 0, 3][index] ?? index
+  const i = deskOrder(index)
   return { x: ((i % 4) - 1.5) * column, z: rowZ(Math.floor(i / 4)) }
 }
 

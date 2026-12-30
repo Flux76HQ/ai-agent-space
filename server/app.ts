@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit'
 import serve from '@fastify/static'
 import { z } from 'zod'
 import { eventSchema, type SpaceEvent } from '../src/events.ts'
+import { wardrobeSchema, emptyWardrobe } from '../src/people.ts'
 import { installAuth, matches } from './auth.ts'
 import type { Config } from './config.ts'
 import { openStore } from './store.ts'
@@ -99,7 +100,53 @@ export async function buildApp(cfg: Config, file: string) {
   })
   app.get('/api/version', async (req, res) => {
     if (!authenticated(req)) return res.code(401).send()
-    return { version, channel: cfg.AI_AGENT_SPACE_TAG.includes('beta') ? 'beta' : 'stable' }
+    const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
+    return {
+      version,
+      channel: cfg.AI_AGENT_SPACE_TAG.includes('beta') ? 'beta' : 'stable',
+      commit: /^[a-f0-9]{40}$/.test(process.env.SPACE_COMMIT ?? '')
+        ? process.env.SPACE_COMMIT
+        : null,
+      components: {
+        'Node.js': process.versions.node,
+        SQLite: process.versions.sqlite,
+        Fastify: app.version,
+        React: dependencies.react,
+        'Three.js': dependencies.three,
+        'React Three Fiber': dependencies['@react-three/fiber'],
+        'Material Design Icons': dependencies['@mdi/js'],
+        'Web Push': dependencies['web-push'],
+      },
+    }
+  })
+  store.db.exec(
+    'CREATE TABLE IF NOT EXISTS wardrobes(scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)',
+  )
+  const scope = `${cfg.OFFICE_MODE}:${cfg.SOURCE_ID}`
+  app.get('/api/v1/wardrobe', async (req, res) => {
+    if (!authenticated(req)) return res.code(401).send()
+    const row = store.db.prepare('SELECT revision,body FROM wardrobes WHERE scope=?').get(scope)
+    return row
+      ? { revision: row.revision, data: wardrobeSchema.parse(JSON.parse(String(row.body))) }
+      : { revision: 0, data: emptyWardrobe }
+  })
+  app.post('/api/v1/wardrobe', async (req, res) => {
+    if (!authenticated(req)) return res.code(401).send()
+    const input = z
+      .strictObject({ revision: z.int().nonnegative(), data: wardrobeSchema })
+      .safeParse(req.body)
+    if (!input.success) return res.code(400).send()
+    const { revision, data } = input.data
+    const saved =
+      revision === 0
+        ? store.db
+            .prepare('INSERT OR IGNORE INTO wardrobes VALUES (?,1,?)')
+            .run(scope, JSON.stringify(data))
+        : store.db
+            .prepare('UPDATE wardrobes SET revision=revision+1,body=? WHERE scope=? AND revision=?')
+            .run(JSON.stringify(data), scope, revision)
+    if (!saved.changes) return res.code(409).send()
+    return { revision: revision + 1, data }
   })
   app.get('/api/v1/live', async (req, res) => {
     if (!authenticated(req)) return res.code(401).send()
@@ -147,7 +194,9 @@ export async function buildApp(cfg: Config, file: string) {
         write(`event: unread\ndata: ${events}\n\n`)
         return
       }
-      write(events.length ? `event: update\ndata: ${JSON.stringify(events)}\n\n` : ': heartbeat\n\n')
+      write(
+        events.length ? `event: update\ndata: ${JSON.stringify(events)}\n\n` : ': heartbeat\n\n',
+      )
     }
     write(`event: snapshot\ndata: ${JSON.stringify(initial)}\n\n`)
     if (cfg.CHAT_BRIDGE_TOKEN) notify(unreadReplies(store.db, cfg))

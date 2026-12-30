@@ -10,6 +10,9 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { buildApp } from './app.ts'
 import { config, validatePath } from './config.ts'
 import { openStore } from './store.ts'
+import { attachments } from './files.ts'
+import { fileLimit } from '../src/files.ts'
+import { presets } from '../src/people.ts'
 import type { SpaceEvent } from '../src/events.ts'
 
 vi.mock('web-push', async (actual) => ({
@@ -113,7 +116,11 @@ it('keeps the live stream open for unread counts and updates after a large snaps
     expect(text.indexOf('event: unread')).toBeGreaterThan(64 * 1024)
     await ingest([{ ...beat, sequence: 101 }])
     await readThrough('event: update\ndata:')
-    expect(text.match(/^event: \w+/gm)).toEqual(['event: snapshot', 'event: unread', 'event: update'])
+    expect(text.match(/^event: \w+/gm)).toEqual([
+      'event: snapshot',
+      'event: unread',
+      'event: update',
+    ])
   } finally {
     await reader.cancel()
   }
@@ -222,7 +229,9 @@ it('pushes only new confirmed requests and unread replies, never message or task
   await send([wait])
   await post('logout')
   await send([{ ...card, eventId: 'another', sequence: 8, data: { ...card.data, id: 't2' } }])
-  expect(vi.mocked(sendNotification).mock.calls.map(([, body]) => JSON.parse(String(body)))).toEqual([
+  expect(
+    vi.mocked(sendNotification).mock.calls.map(([, body]) => JSON.parse(String(body))),
+  ).toEqual([
     { kind: 'request', count: 1 },
     { kind: 'chat', count: 2 },
     { kind: 'request', count: 2 },
@@ -245,7 +254,9 @@ it('requires a single persistent host bind and rejects unsafe Dockhand paths', (
   ])
   expect(service.environment.DATA_PATH).toMatch(/^\$\{DATA_PATH:\?/)
   expect(service.environment.AI_AGENT_SPACE_TAG).toBe('${AI_AGENT_SPACE_TAG:-latest}')
-  expect(service.image).toBe(`ghcr.io/flux76hq/ai-agent-space:${service.environment.AI_AGENT_SPACE_TAG}`)
+  expect(service.image).toBe(
+    `ghcr.io/flux76hq/ai-agent-space:${service.environment.AI_AGENT_SPACE_TAG}`,
+  )
   expect(example).toMatch(/^AI_AGENT_SPACE_TAG=latest$/m)
   const path = example.match(/^DATA_PATH=(.+)$/m)![1]
   expect(validatePath(path)).toMatch(/^\/mnt\/user\/appdata\//)
@@ -298,6 +309,108 @@ it('preserves state on disk across replacement, rejects replay, bounds transitio
   }
 })
 
+it('guards and persists the wardrobe with optimistic revision checks', async () => {
+  const { app, jar, post } = await create()
+  const url = '/api/v1/wardrobe'
+  const data = { roles: [{ key: 'coder', style: presets.writer }], members: [{ id: 'a', seat: 1 }] }
+  const save = (revision: number) =>
+    app.inject({
+      method: 'POST',
+      url,
+      payload: { revision, data },
+      headers: { origin },
+      cookies: { ...jar },
+    })
+  expect((await app.inject(url)).statusCode).toBe(401)
+  expect((await save(0)).statusCode).toBe(401)
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  expect((await save(0)).statusCode).toBe(200)
+  expect((await save(0)).statusCode).toBe(409)
+  expect((await app.inject({ url, cookies: jar })).json()).toEqual({ revision: 1, data })
+})
+
+it('accepts up to 20 MiB in total and rejects renamed, active and unsafe files', () => {
+  const data = Buffer.alloc(fileLimit, 65).toString('base64')
+  expect(attachments.safeParse([{ name: 'large.txt', data }]).success).toBe(true)
+  expect(
+    attachments.safeParse([
+      { name: 'large.txt', data },
+      { name: 'note.md', data: 'YQ==' },
+    ]).success,
+  ).toBe(false)
+  for (const name of ['../a.txt', 'a.js', 'a.svg', 'a.docm', 'a.pdf', 'a.png', 'a.docx'])
+    expect(attachments.safeParse([{ name, data: 'YQ==' }]).success).toBe(false)
+})
+
+it('shares chat files in both directions only with a compatible bridge and the owner', async () => {
+  const token = secret()
+  const { app, jar, post } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: token })
+  const url = '/api/v1/chat'
+  const relay = (payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: url + '/bridge',
+      headers: { authorization: `Bearer ${token}` },
+      payload,
+    })
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  const id = randomUUID()
+  const input = {
+    name: 'voorbeeld.png',
+    data: readFileSync('public/icon-192.png').toString('base64'),
+  }
+  const output = { name: 'verslag.md', data: Buffer.from('Test report').toString('base64') }
+  const send = (file: typeof input) =>
+    app.inject({
+      method: 'POST',
+      url,
+      cookies: { ...jar },
+      headers: { origin },
+      payload: { id, text: '', files: [file] },
+    })
+  await relay({ poll: true })
+  expect((await send(input)).statusCode).toBe(409)
+  await relay({ poll: true, files: true })
+  expect((await send(input)).statusCode).toBe(202)
+  expect((await send(input)).statusCode).toBe(200)
+  expect((await send(output)).statusCode).toBe(409)
+  expect((await relay({ poll: true })).json()).toEqual({})
+  expect((await relay({ poll: true, files: true })).json().files).toEqual([input])
+  for (let n = 0; n < 2; n++)
+    expect((await relay({ id, status: 'answered', text: '', files: [output] })).statusCode).toBe(
+      200,
+    )
+  const history = (await app.inject({ url, cookies: jar })).json().messages[0]
+  expect(history.replyFiles).toHaveLength(1)
+  for (const [ref, file] of [
+    [history.files[0], input],
+    [history.replyFiles[0], output],
+  ]) {
+    expect(ref.data).toBeUndefined()
+    const path = `${url}/files/${ref.id}`
+    expect(
+      (await app.inject({ url: path, headers: { authorization: `Bearer ${token}` } })).statusCode,
+    ).toBe(401)
+    const download = await app.inject({ url: path, cookies: jar })
+    expect(download.rawPayload.toString('base64')).toBe(file.data)
+    expect(download.headers['content-disposition']).toContain(file.name)
+  }
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(history.at + 8 * 86400000)
+  try {
+    await relay({ poll: true, files: true })
+  } finally {
+    clock.mockRestore()
+  }
+  expect(
+    (await app.inject({ url: `${url}/files/${history.replyFiles[0].id}`, cookies: jar }))
+      .statusCode,
+  ).toBe(404)
+})
+
 it('isolates owner chat, claims each instruction once and removes expired history', async () => {
   const token = secret()
   const { app, post, jar } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: token })
@@ -321,7 +434,9 @@ it('isolates owner chat, claims each instruction once and removes expired histor
   const job = { id: randomUUID(), text: 'Hoe gaat het?' }
   expect((await send(job)).statusCode).toBe(401)
   expect((await bridge({ poll: true }, cfg.COLLECTOR_TOKEN)).statusCode).toBe(401)
-  expect((await app.inject({ url, headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401)
+  expect(
+    (await app.inject({ url, headers: { authorization: `Bearer ${token}` } })).statusCode,
+  ).toBe(401)
   await post('setup', { key: cfg.SETUP_KEY })
   expect((await history()).statusCode).toBe(401)
   const entry = await post('password', { username: 'owner', password: secret() })
@@ -341,7 +456,8 @@ it('isolates owner chat, claims each instruction once and removes expired histor
   expect(claimed).toEqual({ ...job, thread: expect.any(String) })
   expect((await bridge({ poll: true })).json()).toEqual({})
   expect(
-    (await bridge({ id: job.id, status: 'answered', text: 'Goed', reasoning: 'private' })).statusCode,
+    (await bridge({ id: job.id, status: 'answered', text: 'Goed', reasoning: 'private' }))
+      .statusCode,
   ).toBe(400)
   const answer = { id: job.id, status: 'answered', text: 'Goed' }
   expect((await bridge(answer)).statusCode).toBe(200)
@@ -370,7 +486,8 @@ it('isolates owner chat, claims each instruction once and removes expired histor
 it('binds setup to the browser, requires MFA, prevents TOTP replay and last-method lockout', async () => {
   const { app, post, jar } = await create()
   const credentials = { username: 'owner', password: secret() }
-  const canRead = async () => (await app.inject({ url: '/api/version', cookies: { ...jar } })).statusCode
+  const canRead = async () =>
+    (await app.inject({ url: '/api/version', cookies: { ...jar } })).statusCode
   expect(
     (await app.inject({ method: 'POST', url: '/auth/setup', payload: { key: cfg.SETUP_KEY } }))
       .statusCode,
@@ -380,8 +497,14 @@ it('binds setup to the browser, requires MFA, prevents TOTP replay and last-meth
   const code = new TOTP({ secret: enrollment.json().secret }).generate()
   expect(await canRead()).toBe(401)
   expect(
-    (await app.inject({ method: 'POST', url: '/auth/confirm', headers: { origin }, payload: { code } }))
-      .statusCode,
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/auth/confirm',
+        headers: { origin },
+        payload: { code },
+      })
+    ).statusCode,
   ).toBe(403)
   expect((await post('confirm', { code })).statusCode).toBe(200)
   expect(await canRead()).toBe(200)
@@ -398,7 +521,8 @@ it('rate limits setup attempts and refuses unsolicited external login responses'
   const { app, post } = await create()
   expect((await app.inject('/auth/callback?code=unexpected')).statusCode).toBe(403)
   expect((await post('passkey/verify')).statusCode).toBe(403)
-  for (let i = 0; i < 20; i++) expect((await post('setup', { key: 'invalid' })).statusCode).toBe(403)
+  for (let i = 0; i < 20; i++)
+    expect((await post('setup', { key: 'invalid' })).statusCode).toBe(403)
   expect((await post('setup', { key: 'invalid' })).statusCode).toBe(429)
 })
 
