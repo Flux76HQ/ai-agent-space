@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import socket
 import time
 from functools import lru_cache
@@ -12,6 +13,14 @@ from hermes_sdk import input as human
 
 plugin = Plugin()
 SOCKET = str(Path.home() / ".local/state/ai-agent-space/observer.sock")
+COMMANDS = (
+    "npm run build", "npm run lint", "npm run test", "npm test", "npm ci", "npm install",
+    "git status", "git diff", "git log", "git add", "git commit", "git push", "git fetch",
+    "gh pr view", "gh pr checks", "gh pr list", "gh run view", "gh run list",
+    "python -m pytest", "python3 -m pytest", "uv run pytest", "pytest", "python", "python3",
+    "docker compose", "docker build", "dotnet build", "dotnet test", "go test", "cargo test",
+    "npx playwright test", "pnpm test", "pnpm build", "node", "bash", "sh", "rg", "ls", "pwd",
+)
 
 
 def opaque(value):
@@ -33,6 +42,14 @@ def send(kind, ctx, event):
         ),
         "turn": opaque(getattr(event, "turn_id", None) or getattr(event, "parent_turn_id", None)),
     }
+    if kind in ("tool", "returned", "thinking", "working", "attempt_failed"):
+        board = os.environ.get("HERMES_KANBAN_DB")
+        task = os.environ.get("HERMES_KANBAN_TASK")
+        run = os.environ.get("HERMES_KANBAN_RUN_ID")
+        if board and task and run and not os.environ.get("HERMES_DELEGATED_CHILD_CONTEXT"):
+            identity = f"{board}\n{task}\n{run}"
+            if len(identity) <= 512:
+                data["work"] = opaque(identity)
     if kind in ("ask", "answer"):
         data["id"] = opaque(event.request_id)
         data["reason"] = event.kind if event.kind in ("sudo", "clarify", "approval") else "input"
@@ -49,6 +66,24 @@ def send(kind, ctx, event):
             data["tool"] = "browser"
         elif name.startswith(("github_", "mcp_github_")):
             data["tool"] = "github"
+        if "work" in data:
+            if name in ("read_file", "write_file", "patch", "search_files", "process_manage"):
+                data["action"] = name
+            if name == "terminal":
+                args = getattr(event, "args", None)
+                raw = args.get("command") if isinstance(args, dict) else None
+                if isinstance(raw, str):
+                    # Only a literal from this fixed list may leave the plugin.
+                    for prefix in COMMANDS:
+                        if raw == prefix or raw.startswith(prefix + " "):
+                            data["command"] = prefix + (" …" if raw != prefix else "")
+                            break
+            if kind == "returned":
+                if event.status in ("ok", "error", "cancelled", "blocked"):
+                    data["outcome"] = event.status
+                ms = getattr(event, "duration_ms", None)
+                if type(ms) in (float, int) and 0 <= ms <= 86400000:
+                    data["ms"] = int(ms)
         if kind == "returned" and event.status == "error":
             data["error"] = "tool"
     elif kind == "end":

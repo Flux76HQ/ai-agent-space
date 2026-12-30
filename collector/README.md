@@ -127,11 +127,10 @@ Do not assume that every client, provider or voice path emits the same hooks.
 
 ## Requests and Discord questions
 
-**Upgrade the app to 0.0.12 or newer before the collector.** Older strict
-servers reject the optional `task.snapshot.data.input` field. The new server
-accepts older collectors but cannot separate their task waits from live waits.
-From collector 0.0.10, the SDK plugin is unchanged: `bash setup.sh update`
-and the collector `--check` are sufficient. No gateway restart is needed.
+**Upgrade the app to 0.0.13 or newer before the collector.** Earlier strict
+servers reject `task.snapshot.data.steps`. The new server accepts older
+collectors. Use the [update steps](#update-rotate-stop-or-remove) including
+`refresh-plugins` to activate detailed task observations for new workers.
 
 - **Jij bent nodig** counts confirmed requests. An assigned
   `blocked` card with `block_kind=needs_input` remains visible while the
@@ -163,6 +162,31 @@ For an actual blocking question ask the agent to use the
 [Discord `clarify` tool](https://hermesagent.com/docs/user-guide/messaging/discord#interactive-prompts-clarify).
 Check that it counts while fresh and clears on resolution. Reply in Discord,
 not via the separate portal conversation.
+
+## Task activity
+
+Click a board card, even one without an assignee, to inspect its history.
+The collector takes up to eight recent milestones from the last sixteen
+matching [Kanban events](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py)
+per card. Creation, assignment, progress, review, blocking, completion and
+failures are recorded independently of an agent's other work. Short explicit
+`heartbeat.note`, review/completion `summary` and block/change `reason` values
+are subject to the same local filters as questions. Plain heartbeats are not
+progress notes. Comments are indicated without their contents.
+
+For live worker steps the [dispatcher](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db_dispatch.py)
+sets `HERMES_KANBAN_DB`, `HERMES_KANBAN_TASK` and `HERMES_KANBAN_RUN_ID`.
+Only an opaque local digest and profile are used to match these to a board
+run. No association is guessed from a name or simultaneous activity.
+The observer recognizes fixed command prefixes locally in
+[`ToolStarted` and `ToolFinished`](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/developer-guide/plugins/sdk/hook-types.md).
+For example, `git diff …` means arguments were omitted. Unknown commands
+remain generic. `ok` describes the tool call, not the shell exit code.
+No raw command, paths, tool output, private reasoning or environment values
+are sent. A model request indicates a thinking phase, not what the agent
+thought. Explicit progress notes are the only source of narrative progress.
+The latest 16 observations per matched run are in memory (500 runs maximum);
+they reset on collector restart. Board milestones survive in Hermes.
 
 ## Live meetings
 
@@ -258,10 +282,13 @@ Discord remains separate and keeps working independently.
    clear `CHAT_BRIDGE_TOKEN` in Dockhand and recreate the container. Rotate
    each token independently. Secure backups of the private files separately.
 
-The bridge polls `POST /api/v1/chat/bridge` every three seconds when idle.
-Each instruction is claimed once; unclaimed work expires after 60 seconds
-or on portal restart. One owner instruction (up to 4,000 characters) is
-allowed at a time. A random portal transcript ID (`X-Hermes-Session-Id`)
+The bridge holds an outbound `POST /api/v1/chat/bridge` open for up to ten
+seconds while idle. Allow at least 20 seconds of proxy read time. New work
+wakes the pending request immediately. Older short-poll bridges still work.
+Each instruction (up to 4,000 characters) is claimed once. One runs at a
+time, with up to ten ordered follow-ups. Unclaimed work expires after 15
+minutes, on a failed or uncertain predecessor, or on portal restart.
+A random portal transcript ID (`X-Hermes-Session-Id`)
 and message ID (`Idempotency-Key`) accompany `POST /v1/chat/completions`.
 The agent is fixed: no arbitrary URL, profile selector or Discord transcript.
 Only final assistant text is returned (16,000 UTF-16 units maximum), not
@@ -295,6 +322,13 @@ only delivery of a result is retried, never execution of a command.
 
   ```bash
   hermes gateway restart
+  ```
+  For an **already enabled** chat bridge, when no portal turn is running:
+  ```bash
+  bash setup.sh chat &&
+  /usr/bin/python3 -B ~/.local/lib/ai-agent-space/chat_bridge.py --check &&
+  systemctl --user restart ai-agent-space-chat.service &&
+  systemctl --user is-active ai-agent-space-chat.service
   ```
 - **Rotate:** replace `COLLECTOR_TOKEN` in Dockhand, redeploy, repeat the
   hidden token prompt and `--check`, then `systemctl --user restart ai-agent-space`.

@@ -56,7 +56,7 @@ def exchange(connection, path, token, data, headers=None):
 
 
 def portal(endpoint, data):
-    conn = http.client.HTTPSConnection(endpoint.host, endpoint.port, timeout=10, context=endpoint.context)
+    conn = http.client.HTTPSConnection(endpoint.host, endpoint.port, timeout=20, context=endpoint.context)
     return exchange(conn, "/api/v1/chat/bridge", endpoint.token, data)
 
 
@@ -123,12 +123,12 @@ def main():
                 if portal(endpoint, report) != {"ok": True}:
                     raise ValueError("Unexpected acknowledgement")
                 report = None
-            job = portal(endpoint, {"poll": True})
+            job = portal(endpoint, {"poll": True, "wait": True})
             if job:
                 report = ask(job, port, key, endpoint.token)
                 deadline = time.monotonic() + 45
                 continue
-            time.sleep(3)
+            time.sleep(0.2)
         except FAILURES as error:
             logging.warning("Portal unavailable or reply invalid (%s)", type(error).__name__)
             if report is not None and time.monotonic() >= deadline:

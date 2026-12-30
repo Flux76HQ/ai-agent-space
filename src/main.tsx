@@ -1,37 +1,91 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  mdiAccountGroupOutline,
+  mdiCalendarClockOutline,
+  mdiCogOutline,
+  mdiOfficeBuildingOutline,
+  mdiPulse,
+  mdiViewColumnOutline,
+} from '@mdi/js'
+import { Mdi } from './Mdi'
+import {
   Bell,
-  Boxes,
-  Box,
   CalendarClock,
   Check,
   ChevronRight,
+  ChevronDown,
   Clock3,
   Hand,
   History,
-  List,
   MessageCircleQuestion,
   Moon,
   Radio,
   Sun,
   Unplug,
-  Users,
-  Settings,
   X,
 } from 'lucide-react'
 import type { Agent, OfficeView } from './events'
 import { Access, Account, type Session } from './Account'
 import { Chat } from './Chat'
+import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
-import { describe, hour, t, time } from './nl'
+import { describe, t } from './nl'
+import { hour, time } from './clock'
 import { Portrait } from './Portrait'
 import { scenarios, type Scenario } from './simulator'
 import './style.css'
 
 const Office = lazy(() => import('./office/Office'))
+const menu = {
+  office: mdiOfficeBuildingOutline,
+  list: mdiAccountGroupOutline,
+  board: mdiViewColumnOutline,
+  timeline: mdiPulse,
+  jobsTitle: mdiCalendarClockOutline,
+}
+const activeStates = new Set(['working', 'thinking', 'tool', 'meeting', 'handoff'])
+
+// Safari also dispatches non-standard gesture events for page zoom.
+function preventPagePinch(event: Event) {
+  if (!matchMedia('(max-width: 720px)').matches || !event.cancelable) return
+  if (event.target instanceof Element && event.target.closest('.stage canvas')) return
+  if (event.type === 'gesturestart' || (event instanceof TouchEvent && event.touches.length > 1))
+    event.preventDefault()
+}
+document.addEventListener('gesturestart', preventPagePinch, { passive: false })
+document.addEventListener('touchmove', preventPagePinch, { passive: false })
+
+function TeamToggle({
+  data,
+  expanded,
+  toggle,
+}: {
+  data: OfficeView
+  expanded: boolean
+  toggle: () => void
+}) {
+  const active = data.agents.filter((a) => activeStates.has(a.state.kind)).length
+  const waiting = data.agents.filter((a) => a.state.kind === 'waiting').length
+  const errors = data.agents.filter((a) => a.state.kind === 'error').length
+  return (
+    <h2 className="team-heading">
+      <button className="row" aria-expanded={expanded} aria-controls="team-members" onClick={toggle}>
+        <Mdi path={mdiAccountGroupOutline} />
+        <span>{t.team}</span>
+        {!expanded && (
+          <small>
+            {data.connection === 'ok' ? t.teamCounts(active, waiting, errors) : t.unavailable}
+          </small>
+        )}
+        <span className="count">{data.agents.length}</span>
+        {expanded ? <ChevronDown /> : <ChevronRight />}
+      </button>
+    </h2>
+  )
+}
 
 function Summary({ data }: { data: OfficeView }) {
   const s = data.totals
@@ -215,15 +269,34 @@ function useMedia(query: string) {
 function App({ session }: { session?: Session }) {
   const [scenario, setScenario] = useState<Scenario>('live')
   const demo = session ? !!session.demo : import.meta.env.DEV
-  const { data, now, disconnected } = useFeed(demo, scenario)
+  const { data, now, disconnected, chat } = useFeed(demo, scenario)
+  useBadge(demo ? 0 : data.needs.length, chat.unread)
   const settings = useRef<HTMLDialogElement>(null)
   const [focus, select] = useState<string>()
   const lastFocus = useRef<HTMLElement | null>(null)
   const [page, go] = useState<Page>(() => (matchMedia('(max-width: 720px)').matches ? 'list' : 'office'))
+  const [rosterOpen, setRosterOpen] = useState(() => !matchMedia('(max-width: 720px)').matches)
+  const [listOpen, setListOpen] = useState(true)
   const [failed, setFailed] = useState(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const selected = data.agents.find((a) => a.id === focus)
+  const attention = useRef<HTMLElement>(null)
+  useEffect(() => {
+    function reveal() {
+      if (location.hash !== '#requests') return
+      window.history.replaceState(null, '', location.pathname + location.search)
+      select(undefined)
+      settings.current?.close()
+      document.querySelector<HTMLDialogElement>('dialog.chat[open]')?.close()
+      attention.current?.focus()
+      attention.current?.scrollTo(0, 0)
+    }
+    reveal()
+    window.addEventListener('hashchange', reveal)
+    return () => window.removeEventListener('hashchange', reveal)
+  }, [])
   const flat = page !== 'office' || failed
+  const current = page === 'office' && failed ? 'list' : page
   function navigate(next: Page) {
     select(undefined)
     go(next)
@@ -240,55 +313,51 @@ function App({ session }: { session?: Session }) {
   return (
     <main
       className={flat ? 'flat' : ''}
+      data-platform={ios ? 'ios' : 'material'}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && selected && !settings.current?.open) close()
       }}
     >
       <header>
         <div className="brand">
-          <span className="logo">
-            <Boxes size={25} />
-          </span>
+          <img className="logo" alt="" src="/icon.svg" />
           <h1>{t.title}</h1>
           {demo && <span className="demo">{t.demo}</span>}
           {session?.beta && <span className="demo">{t.beta}</span>}
         </div>
-        <div className="toggle">
-          <button aria-pressed={!flat} disabled={failed} onClick={() => navigate('office')}>
-            <Box />
-            {t.office}
-          </button>
-          <button
-            aria-pressed={page === 'list' || (page === 'office' && failed)}
-            onClick={() => navigate('list')}
-          >
-            <List />
-            {t.list}
-          </button>
-          {pages.slice(2).map((p) => (
-            <button key={p} aria-pressed={page === p} onClick={() => navigate(p)}>
-              {t[p]}
+        <nav className="toggle" aria-label={t.navigation}>
+          {pages.map((p) => (
+            <button
+              key={p}
+              aria-label={t[p]}
+              aria-pressed={current === p}
+              disabled={p === 'office' && failed}
+              onClick={() => navigate(p)}
+            >
+              <Mdi path={menu[p]} />
+              <span>{t[p]}</span>
             </button>
           ))}
-        </div>
+        </nav>
         <div className="actions row">
           <div className="clock">
             <DayIcon size={20} />
             <span>{t.city}</span>
             <b>{time(now)}</b>
           </div>
-          {session?.chat && !demo && <Chat />}
+          {session?.chat && !demo && <Chat {...chat} />}
           {session && (
             <button
               className="icon"
               aria-label={t.account}
               onClick={() => settings.current?.showModal()}
             >
-              <Settings />
+              <Mdi path={mdiCogOutline} />
             </button>
           )}
         </div>
       </header>
+      {session && <InstallOffer banner />}
       {session && (
         <dialog className="settings" ref={settings}>
           <Account session={session} close={() => settings.current?.close()} />
@@ -301,7 +370,7 @@ function App({ session }: { session?: Session }) {
       )}
       <div className="workspace">
         <aside className="rail">
-          <section className="attention card" aria-live="polite">
+          <section className="attention card" ref={attention} tabIndex={-1} aria-live="polite">
             <h2>
               <Bell />
               {t.needs}
@@ -333,31 +402,29 @@ function App({ session }: { session?: Session }) {
             <NoticeList title={t.questions} items={data.questions} open={open} />
             <NoticeList title={t.unconfirmed} items={data.unconfirmed} open={open} />
           </section>
-          <section className="roster card">
-            <h2>
-              <Users />
-              {t.team}
-              <span className="count">{data.agents.length}</span>
-            </h2>
-            <div className="members">
-              {data.agents.map((a) => (
-                <button key={a.id} aria-pressed={a.id === focus} onClick={() => open(a.id)}>
-                  <Portrait id={a.id} />
-                  <span className="grow">
-                    <span className="line">
-                      <strong title={a.role}>{a.name}</strong>
-                      <Status state={a.state} />
+          {current !== 'list' && (
+            <section className="roster card">
+              <TeamToggle data={data} expanded={rosterOpen} toggle={() => setRosterOpen(!rosterOpen)} />
+              <div className="members" id="team-members" hidden={!rosterOpen}>
+                {data.agents.map((a) => (
+                  <button key={a.id} aria-pressed={a.id === focus} onClick={() => open(a.id)}>
+                    <Portrait id={a.id} />
+                    <span className="grow">
+                      <span className="line">
+                        <strong title={a.role}>{a.name}</strong>
+                        <Status state={a.state} />
+                      </span>
+                      <small>
+                        {a.state.kind === 'stale'
+                          ? `${t.observed} · ${time(a.observedAt)}`
+                          : (a.task ?? a.role)}
+                      </small>
                     </span>
-                    <small>
-                      {a.state.kind === 'stale'
-                        ? `${t.observed} · ${time(a.observedAt)}`
-                        : (a.task ?? a.role)}
-                    </small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {demo && (
             <label className="scenario">
               <Clock3 size={15} />
@@ -389,21 +456,24 @@ function App({ session }: { session?: Session }) {
           <section className="list">
             {failed && <p role="status">{t.no3d}</p>}
             <Summary data={data} />
-            {data.agents.map((a) => (
-              <button className="card row" key={a.id} onClick={() => open(a.id)}>
-                <Portrait id={a.id} />
-                <span className="grow">
-                  <strong>{a.name}</strong> · {a.role ?? t.role}
-                  <small>
-                    {a.state.kind === 'stale'
-                      ? `${t.observed} · ${time(a.observedAt)}`
-                      : (a.task ?? describe(a.state))}
-                  </small>
-                </span>
-                <Status state={a.state} />
-                <ChevronRight size={16} />
-              </button>
-            ))}
+            <TeamToggle data={data} expanded={listOpen} toggle={() => setListOpen(!listOpen)} />
+            <div id="team-members" hidden={!listOpen}>
+              {data.agents.map((a) => (
+                <button className="card row" key={a.id} onClick={() => open(a.id)}>
+                  <Portrait id={a.id} />
+                  <span className="grow">
+                    <strong>{a.name}</strong> · {a.role ?? t.role}
+                    <small>
+                      {a.state.kind === 'stale'
+                        ? `${t.observed} · ${time(a.observedAt)}`
+                        : (a.task ?? describe(a.state))}
+                    </small>
+                  </span>
+                  <Status state={a.state} />
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+            </div>
           </section>
         ) : (
           <Suspense fallback={<div className="loading">{t.loading}</div>}>

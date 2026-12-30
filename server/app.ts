@@ -9,7 +9,8 @@ import { eventSchema, type SpaceEvent } from '../src/events.ts'
 import { installAuth, matches } from './auth.ts'
 import type { Config } from './config.ts'
 import { openStore } from './store.ts'
-import { installChat, bridgePath } from './chat.ts'
+import { installChat, bridgePath, unreadReplies } from './chat.ts'
+import { installPush } from './push.ts'
 
 export async function buildApp(cfg: Config, file: string) {
   const app = Fastify({ bodyLimit: 512 * 1024, requestTimeout: 15000 })
@@ -57,9 +58,14 @@ export async function buildApp(cfg: Config, file: string) {
       }
     }
   })
-  const authenticated = installAuth(app, store.db, cfg)
-  installChat(app, store.db, cfg, authenticated)
-  const subscribers = new Set<(events: SpaceEvent[] | null) => void>()
+  const authenticated = installAuth(app, store.db, cfg, (req, res) => push.forget(req, res))
+  const subscribers = new Set<(events: SpaceEvent[] | number | null) => void>()
+  const push = installPush(app, store, cfg, authenticated)
+  installChat(app, store.db, cfg, authenticated, (newReply) => {
+    const unread = unreadReplies(store.db, cfg)
+    for (const notify of subscribers) notify(unread)
+    if (newReply) push.reply()
+  })
   app.addHook('preClose', async () => {
     for (const notify of subscribers) notify(null)
   })
@@ -85,7 +91,10 @@ export async function buildApp(cfg: Config, file: string) {
       return res.code(400).send({ error: 'invalid_events' })
     if (input.data.length && cfg.OFFICE_MODE !== 'live') return res.code(409).send()
     const accepted = store.append(input.data)
-    if (accepted.length) for (const notify of subscribers) notify(accepted)
+    if (accepted.length) {
+      for (const notify of subscribers) notify(accepted)
+      push.observe(accepted)
+    }
     return res.code(204).send()
   })
   app.get('/api/version', async (req, res) => {
@@ -103,9 +112,13 @@ export async function buildApp(cfg: Config, file: string) {
       'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no',
     })
-    function notify(events: SpaceEvent[] | null) {
-      if (!events || !authenticated(req) || output.writableNeedDrain) {
+    function notify(events: SpaceEvent[] | number | null) {
+      if (events === null || !authenticated(req) || output.writableNeedDrain) {
         output.end()
+        return
+      }
+      if (typeof events === 'number') {
+        output.write(`event: unread\ndata: ${events}\n\n`)
         return
       }
       output.write(
@@ -113,6 +126,7 @@ export async function buildApp(cfg: Config, file: string) {
       )
     }
     output.write(`event: snapshot\ndata: ${JSON.stringify(initial)}\n\n`)
+    if (cfg.CHAT_BRIDGE_TOKEN) notify(unreadReplies(store.db, cfg))
     subscribers.add(notify)
     const timer = setInterval(() => notify([]), 15000)
     output.on('close', () => {
@@ -120,6 +134,13 @@ export async function buildApp(cfg: Config, file: string) {
       subscribers.delete(notify)
     })
   })
-  await app.register(serve, { root: resolve('dist'), index: 'index.html', cacheControl: false })
+  await app.register(serve, {
+    root: resolve('dist'),
+    index: 'index.html',
+    cacheControl: false,
+    setHeaders(res, file) {
+      if (/[\\/]assets[\\/]sw-[\w-]+\.js$/.test(file)) res.header('Service-Worker-Allowed', '/')
+    },
+  })
   return app
 }

@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container and collector beta 0.0.12, 2026-12-30. The first deployment uses a single Node
+Container and collector beta 0.0.13, 2026-12-30. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -13,7 +13,7 @@ instanced WebGL draws (110.1/s; p95 interval 16.6 ms). These are submitted
 frames, not a measurement of physical display refresh. Chromium SwiftShader
 managed only about 3 fps on this host; use the list on software renderers.
 
-The initial JS is about 111 kB gzip. The separately imported office is about
+The initial JS is about 119 kB gzip. The separately imported office is about
 268 kB gzip and exceeds Vite's 500 kB uncompressed chunk warning threshold.
 The phone test checks that the list skips it. Bundled assets are hashed;
 application-data caching, CDN, WebP, search debounce and font preloads do
@@ -56,7 +56,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 20 | Dead letter queues | n/a | Rejections keep FIFO order and emit a journal warning rather than a second sensitive store. | |
 | 21 | Cron jobs | applies | collector/metadata.py reads scheduled metadata only. | application |
 | 22 | WebSockets | n/a | Browser transport is SSE. | |
-| 23 | Long polling | n/a | Optional owner chat uses short outbound polls, independent of observation. | |
+| 23 | Long polling | applies | server/chat.ts holds one outbound bridge poll for at most ten seconds. | application |
 | 24 | Server-Sent Events | applies | tests/office.spec.ts exercises authenticated live delivery. | application |
 | 25 | Database indexing | applies | server/store.ts indexes source, stream, sequence and event identity. | application |
 | 26 | Query optimization | partial | server/store.ts bounds event history. Gap: large-board benchmarking. | |
@@ -95,7 +95,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 59 | Logging | not-now | Assess server log policy before deployment. | |
 | 60 | Distributed tracing | n/a | One browser process. | |
 | 61 | Metrics | partial | Frame sample above. Gap: no server counters. | |
-| 62 | Alerts | partial | main.tsx shows lost connection. Gap: no host alerts. | application |
+| 62 | Alerts | partial | server/push.ts notifies opted-in devices of requests and chat replies. Gap: delivery depends on OS and browser. | application |
 | 63 | SLOs | not-now | No running service before deployment. | |
 | 64 | SLIs | not-now | Set with server monitoring. | |
 | 65 | Error budgets | not-now | Await availability objective. | |

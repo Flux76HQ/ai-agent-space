@@ -365,11 +365,11 @@ class Fixtures(unittest.TestCase):
         (second / "config.yaml").touch()
         with closing(sqlite3.connect(self.board)) as db:
             db.executescript("""
-                CREATE TABLE tasks(id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at, created_at);
-                CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id, kind, created_at, payload);
+                CREATE TABLE tasks(id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at, created_at, current_run_id);
+                CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id, kind, created_at, payload, run_id);
             """)
             db.executemany(
-                "INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,NULL)",
                 [
                     ("one", "Review report", "default", 5, "blocked", "needs_input", NOW, None, NOW),
                     ("two", "TOKEN=secret", "reviewer", 3, "todo", "dependency", NOW, None, NOW),
@@ -426,6 +426,45 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(after[-1][2]["done"], 0)
             self.assertIsNone(after[-1][2]["running"])
             self.assertEqual(self.office.snapshot(opaque("reviewer"), NOW + 155)[1], NOW + 91)
+
+    def test_task_steps_match_board_run_and_owner_without_reading_output(self):
+        with closing(sqlite3.connect(self.board)) as db:
+            db.executescript("""
+                CREATE TABLE tasks(id, title, assignee, priority, status, block_kind, started_at,
+                                   last_heartbeat_at, created_at, current_run_id);
+                CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id, kind, created_at, payload, run_id);
+            """)
+            for task in ("first", "other"):
+                db.execute("INSERT INTO tasks VALUES(?,?, 'default',1,'running',NULL,?,?,?,9)",
+                           (task, task, NOW, NOW, NOW))
+            for kind, data in [
+                ("heartbeat", {"note": "Checking search results", "output": "private"}),
+                ("heartbeat", {"note": "TOKEN=private"}),
+                ("commented", {"body": "private"}),
+            ]:
+                db.execute("INSERT INTO task_events(task_id,kind,created_at,payload,run_id) VALUES('first',?,?,?,9)",
+                           (kind, NOW - 1, json.dumps(data)))
+            db.commit()
+            before = self.office.scan(NOW)
+            self.assertNotIn("private", str(before))
+            for wrong in (f"{self.board}\nfirst\n8", "other-board\nfirst\n9"):
+                self.assertEqual(len(self.observe("thinking", work=opaque(wrong))), 1)
+            link = opaque(f"{self.board}\nfirst\n9")
+            self.observe("thinking", work=link)
+            output = self.observe("returned", NOW + 1, work=link, tool="terminal", command="git diff …",
+                                  outcome="ok", ms=123, result="private")
+            self.assertEqual(output[-1][2]["id"], opaque("first"))
+            steps = output[-1][2]["steps"]
+            self.assertEqual(steps[0]["command"], "git diff …")
+            self.assertEqual(steps[0]["ms"], 123)
+            self.assertEqual(steps[1]["kind"], "thinking")
+            self.assertEqual(steps[-1]["note"], "Checking search results")
+            self.assertNotIn("private", str(output))
+            db.execute("UPDATE tasks SET current_run_id=10 WHERE id='first'")
+            db.commit()
+            after = self.office.scan(NOW + 15)
+            self.assertNotIn("git diff", str(after))
+            self.assertEqual(len(self.observe("thinking", NOW + 16, work=link)), 1)
 
     def test_outbox_survives_restart_and_preserves_retries_and_sequence(self):
         outbox = self.outbox()
@@ -542,6 +581,20 @@ class Fixtures(unittest.TestCase):
             self.assertNotIn(b"private", body)
             self.assertEqual(json.loads(body)["profile"], self.agent)
             self.assertEqual(json.loads(body)["tool"], "terminal")
+            event.args = {"command": "git diff -- private/path TOKEN=private"}
+            with patch.dict(os.environ, {
+                "HERMES_KANBAN_DB": str(self.board),
+                "HERMES_KANBAN_TASK": "private-card",
+                "HERMES_KANBAN_RUN_ID": "7",
+            }):
+                emit(ctx, event)
+                payload = sock.recv(2048)
+                self.assertNotIn(b"private", payload)
+                self.assertEqual(json.loads(payload)["command"], "git diff …")
+                self.assertEqual(json.loads(payload)["work"], opaque(f"{self.board}\nprivate-card\n7"))
+                event.args = {"command": "unknown --secret private"}
+                emit(ctx, event)
+                self.assertNotIn("command", json.loads(sock.recv(2048)))
             reply = events["post_llm_call"]
             event.platform = "discord"
             event.assistant_response = "Private question?   \n"

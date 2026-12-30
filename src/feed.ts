@@ -9,6 +9,7 @@ export function useFeed(demo: boolean, scenario: Scenario) {
     demo ? simulator(now, scenario)(now) : { agents: new Map() },
   )
   const [disconnected, mark] = useState(false)
+  const [chat, setChat] = useState({ unread: 0, revision: 0 })
   useEffect(() => {
     if (demo) {
       const run = simulator(Date.now(), scenario)
@@ -31,6 +32,9 @@ export function useFeed(demo: boolean, scenario: Scenario) {
     }
     events.addEventListener('snapshot', update)
     events.addEventListener('update', update)
+    events.addEventListener('unread', (event) =>
+      setChat((old) => ({ unread: Number(event.data), revision: old.revision + 1 })),
+    )
     events.onerror = () => {
       mark(true)
       if (events.readyState === EventSource.CLOSED) location.reload()
@@ -44,5 +48,5 @@ export function useFeed(demo: boolean, scenario: Scenario) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [demo, scenario])
-  return { data: view(store, now), now, disconnected }
+  return { data: view(store, now), now, disconnected, chat }
 }

@@ -103,12 +103,12 @@ test('supports outages and a changing roster without WebGL', async ({ page }) =>
   await page.goto('/')
   await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
   await page.getByLabel('Simulatie').selectOption('busy')
-  await expect(page.locator('.list button')).toHaveCount(12)
+  await expect(page.locator('.list #team-members button')).toHaveCount(12)
   await expect(page.locator('.request').first()).toContainText('Mila')
   await page.getByLabel('Simulatie').selectOption('outage')
   await expect(page.getByRole('alert')).toContainText('Verbinding met collector verloren')
   await expect(page.getByText('Offline', { exact: true })).toHaveCount(0)
-  await expect(page.locator('.list button')).toHaveCount(7)
+  await expect(page.locator('.list #team-members button')).toHaveCount(7)
 })
 
 test('phone starts in the lightweight roster without downloading the office', async ({ page }) => {
@@ -117,6 +117,16 @@ test('phone starts in the lightweight roster without downloading the office', as
   page.on('request', (r) => downloads.push(r.url()))
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Lijst' })).toHaveAttribute('aria-pressed', 'true')
+  const nav = page.getByRole('navigation', { name: 'Hoofdnavigatie' })
+  await expect(nav.locator('button svg.mdi')).toHaveCount(5)
+  await expect(nav.locator('button span:visible')).toHaveCount(0)
+  expect((await nav.boundingBox())!.y).toBeGreaterThan(750)
+  const team = page.locator('.team-heading button')
+  await team.click()
+  await expect(team).toHaveAttribute('aria-expanded', 'false')
+  await expect(team).toContainText('3 actief · 1 wacht · 1 fout')
+  await expect(page.locator('#team-members')).not.toBeVisible()
+  await team.click()
   await page.getByRole('button', { name: /Finn/ }).click()
   await expect(page.getByText('Op bezoek:', { exact: false })).toBeVisible()
   const panel = page.getByRole('complementary', { name: 'Finn' })
@@ -132,14 +142,77 @@ test('phone starts in the lightweight roster without downloading the office', as
   expect(downloads.every((url) => new URL(url).origin === cfg.PUBLIC_ORIGIN)).toBe(true)
 })
 
+test('installs the root worker with local icons and shows no private data offline', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByText('DEMO')).toBeVisible()
+  const install = page.getByRole('button', { name: 'App installeren' })
+  await expect(install).toBeVisible()
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => {
+        document.documentElement.dataset.install = 'requested'
+      },
+      userChoice: Promise.resolve({ outcome: 'dismissed' }),
+    })
+    window.dispatchEvent(event)
+  })
+  await install.click()
+  await expect(page.locator('html')).toHaveAttribute('data-install', 'requested')
+  await expect(install).toBeHidden()
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+    .toContain('/assets/sw-')
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!
+    return (await fetch(link.href)).json()
+  })
+  expect(manifest).toMatchObject({ start_url: '/', scope: '/', display: 'standalone' })
+  expect(manifest.icons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sizes: '192x192' }),
+      expect.objectContaining({ sizes: '512x512', purpose: 'maskable' }),
+    ]),
+  )
+  for (const icon of manifest.icons) {
+    const size = await page.evaluate(async (src: string) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return `${image.naturalWidth}x${image.naturalHeight}`
+    }, icon.src)
+    expect(size).toBe(icon.sizes)
+  }
+  await context.setOffline(true)
+  try {
+    await page.reload()
+    await expect(page.getByText(/Geen verbinding/)).toBeVisible()
+    await expect(page.getByText(/Mila/)).not.toBeVisible()
+  } finally {
+    await context.setOffline(false)
+  }
+})
+
 test('filters the activity timeline and opens a read-only task from the board', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Takenbord' }).click()
   await page.getByRole('button', { name: /Inlogflow testen/ }).click()
-  await expect(page.getByRole('complementary', { name: 'Noor' })).toContainText(
-    'database niet bereikbaar',
-  )
+  const task = page.getByRole('dialog', { name: 'Taakdetails' })
+  await expect(task).toContainText('database niet bereikbaar')
+  await expect(task).toContainText('npm test')
+  await expect(task).toContainText('Fout · 3100 ms')
+  await task.getByRole('button', { name: 'Sluiten' }).click()
+  await page.getByRole('button', { name: /Zoekfunctie bouwen/ }).click()
+  await expect(task).toContainText('git diff …')
+  await expect(task).toContainText('Denkt na')
+  await expect(task).toContainText('ook zonder filters')
+  await expect(task).not.toContainText('database niet bereikbaar')
+  await task.getByRole('button', { name: /Bekijk agent/ }).click()
+  await expect(page.getByRole('complementary', { name: 'Finn' })).toBeVisible()
   await page.getByRole('button', { name: 'Sluiten' }).click()
   await page.getByRole('button', { name: 'Activiteit' }).click()
   await page.getByLabel('Alle statussen').selectOption('error')
@@ -165,6 +238,20 @@ test('shows a blocked task question without replacing the current task on mobile
 test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      setAppBadge: {
+        value: async (count: number) => {
+          document.documentElement.dataset.badge = String(count)
+        },
+      },
+      clearAppBadge: {
+        value: async () => {
+          document.documentElement.dataset.badge = '0'
+        },
+      },
+    })
+  })
   await page.setViewportSize({ width: 390, height: 844 })
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('WebAuthn.enable')
@@ -223,6 +310,7 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   expect(sent.status()).toBe(204)
   await expect(page.locator('.list').getByText('<b>New</b>')).toBeVisible()
   await expect(page.locator('.request')).toContainText('Goedkeuring nodig')
+  await expect(page.locator('html')).toHaveAttribute('data-badge', '1')
   const meeting = await page.request.post('/api/v1/events', {
     headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
     data: [
@@ -252,9 +340,10 @@ test('live: passkey setup, logout and login, authenticated event stream and text
     ],
   })
   expect(meeting.status()).toBe(204)
-  await expect(page.locator('.list button')).toContainText('In overleg')
-  await expect(page.locator('.list button')).toContainText('Groepsgesprek')
+  await expect(page.locator('.list #team-members button')).toContainText('In overleg')
+  await expect(page.locator('.list #team-members button')).toContainText('Groepsgesprek')
   await expect(page.locator('.request')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-badge', '0')
   await expect(page.locator('.attention h2 .count')).toHaveText('0')
   await expect(page.getByRole('heading', { name: /Mogelijke vragen/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Niet meer bevestigd/ })).toBeVisible()
@@ -272,11 +361,20 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
   await chat.getByRole('textbox').fill('Is de review klaar?')
   await chat.getByRole('button', { name: 'Versturen' }).click()
-  await expect(chat.getByText('Wacht op ophalen…')).toBeVisible()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
   const job = await (await relay({ poll: true })).json()
   expect(job.text).toBe('Is de review klaar?')
+  await chat.getByRole('textbox').fill('En de documentatie?')
+  await chat.getByRole('textbox').press('Enter')
+  await expect(chat.getByText('En de documentatie?')).toBeVisible()
+  expect(await (await relay({ poll: true })).json()).toEqual({})
+  await page.keyboard.press('Escape')
   expect((await relay({ id: job.id, status: 'answered', text: '<b>Nog niet</b>' })).ok()).toBe(true)
+  expect((await (await relay({ poll: true })).json()).text).toBe('En de documentatie?')
+  await expect(page.locator('html')).toHaveAttribute('data-badge', '1')
+  await page.getByRole('button', { name: /Chat met Henk · 1 ongelezen/ }).click()
   await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-badge', '0')
   await page.keyboard.press('Escape')
   await expect(chat).not.toBeVisible()
   await page.reload()
