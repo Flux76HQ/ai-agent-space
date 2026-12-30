@@ -112,20 +112,44 @@ export async function buildApp(cfg: Config, file: string) {
       'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no',
     })
+    // A single snapshot can fill Node's write buffer even on a fast connection.
+    // Keep subsequent frames in order until drain, bounded per subscriber.
+    let pending = ''
+    let pendingBytes = 0
+    let blockedAt = 0
+    function write(frame: string) {
+      if (output.writableEnded || output.destroyed) return
+      if (!output.writableNeedDrain) {
+        if (!output.write(frame)) blockedAt = Date.now()
+        return
+      }
+      pendingBytes += Buffer.byteLength(frame)
+      if (pendingBytes > 1024 * 1024 || Date.now() - blockedAt >= 30_000) {
+        output.destroy()
+        return
+      }
+      pending += frame
+    }
+    output.on('drain', () => {
+      if (!pending) return
+      if (!authenticated(req)) return output.end()
+      const frames = pending
+      pending = ''
+      pendingBytes = 0
+      write(frames)
+    })
     function notify(events: SpaceEvent[] | number | null) {
-      if (events === null || !authenticated(req) || output.writableNeedDrain) {
+      if (events === null || !authenticated(req)) {
         output.end()
         return
       }
       if (typeof events === 'number') {
-        output.write(`event: unread\ndata: ${events}\n\n`)
+        write(`event: unread\ndata: ${events}\n\n`)
         return
       }
-      output.write(
-        events.length ? `event: update\ndata: ${JSON.stringify(events)}\n\n` : ': heartbeat\n\n',
-      )
+      write(events.length ? `event: update\ndata: ${JSON.stringify(events)}\n\n` : ': heartbeat\n\n')
     }
-    output.write(`event: snapshot\ndata: ${JSON.stringify(initial)}\n\n`)
+    write(`event: snapshot\ndata: ${JSON.stringify(initial)}\n\n`)
     if (cfg.CHAT_BRIDGE_TOKEN) notify(unreadReplies(store.db, cfg))
     subscribers.add(notify)
     const timer = setInterval(() => notify([]), 15000)
