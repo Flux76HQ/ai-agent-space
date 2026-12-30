@@ -15,6 +15,7 @@ import * as oidc from 'openid-client'
 import { Secret, TOTP } from 'otpauth'
 import { z } from 'zod'
 import type { Config } from './config.ts'
+import { buildId } from './release.ts'
 
 const random = () => randomBytes(32).toString('base64url')
 const digest = (s: string) => createHash('sha256').update(s).digest()
@@ -158,6 +159,7 @@ export function installAuth(
     const canSetup = !user && g?.type === 'setup'
     const signedIn = authenticated(req)
     return {
+      build: buildId,
       stage: signedIn ? 'owner' : canSetup ? 'enroll' : user ? 'login' : 'setup',
       oidc: !!cfg.OIDC_ISSUER && (canSetup || (signedIn && !user?.oidc) || linked(user)),
       password: !!user?.local?.enabled,

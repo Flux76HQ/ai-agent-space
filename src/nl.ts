@@ -32,6 +32,9 @@ export function localizeCaption(key: string, value: unknown) {
 
 export const t = {
   title: 'AI Agent Space',
+  updateAvailable: 'Er is een nieuwe versie beschikbaar.',
+  refreshApp: 'Nu verversen',
+  cameraStorage: 'De camerastand is alleen beschikbaar zolang de app open is.',
   install: 'App installeren',
   installNotice: 'Open je kantoor als app',
   installLater: 'Installatie een week uitstellen',
@@ -224,7 +227,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Zoom zonder vaste grenzen in en uit op het kantoor. Menu’s en panelen blijven op hun plek.',
+    'Het kantoor opent met ingeklapte panelen en onthoudt je camerastand. Bij een nieuwe versie kun je bovenaan verversen.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',

@@ -22,6 +22,7 @@ import { Board, Monitor } from './Screens'
 import { City, Floor, Prints } from './Interior'
 import { Model } from './kit'
 import { Figure } from './Figure'
+import type { CameraView } from './camera'
 import { lamps, rear, studio, windows } from './studio'
 import {
   back,
@@ -36,6 +37,7 @@ import {
 } from './layout'
 
 interface Props {
+  overview: RefObject<CameraView | undefined>
   data: OfficeView
   desks: Look[]
   visitor: Uniform
@@ -76,6 +78,7 @@ function Room(props: CameraProps) {
   const {
     data: { agents, totals },
     selected,
+    overview,
     controls,
     labels,
     onSelect,
@@ -136,6 +139,9 @@ function Room(props: CameraProps) {
     sideGroup = useRef<Group>(null)
   const focus = agents.findIndex((a) => a.id === selected?.id)
   const target = useRef(new Vector3())
+  const destination = useRef(new Vector3())
+  const targetZoom = useRef(1)
+  const manual = useRef(false)
   const fly = useRef(false)
   const project = useRef(true)
   useLayoutEffect(() => {
@@ -153,15 +159,27 @@ function Room(props: CameraProps) {
   useEffect(() => {
     const c = controls.current
     if (!c || !(camera instanceof OrthographicCamera)) return
-    const { x, z } = seat(focus)
-    const offset = focus >= 0 && size.width > 600 ? 176 / (zoom * factor) : 0
-    if (focus < 0) target.current.set(0, 1.35, (end + back) / 2)
-    else target.current.set(x + offset * Math.cos(yaw), 1.1, z - offset * Math.sin(yaw))
+    manual.current = false
+    const saved = focus < 0 ? overview.current : undefined
+    if (saved) {
+      target.current.fromArray(saved.target)
+      destination.current.fromArray(saved.position)
+      targetZoom.current = zoom * saved.scale
+    } else {
+      if (focus < 0) target.current.set(0, 1.35, (end + back) / 2)
+      else {
+        const { x, z } = seat(focus)
+        const offset = size.width > 600 ? 176 / (zoom * factor) : 0
+        target.current.set(x + offset * Math.cos(yaw), 1.1, z - offset * Math.sin(yaw))
+      }
+      destination.current.copy(direction).multiplyScalar(40).add(target.current)
+      targetZoom.current = zoom * factor
+    }
     const jump = reduced || camera.zoom === 1
     if (jump) {
       c.target.copy(target.current)
-      camera.position.copy(direction).multiplyScalar(40).add(c.target)
-      camera.zoom = zoom * factor
+      camera.position.copy(destination.current)
+      camera.zoom = targetZoom.current
       camera.updateProjectionMatrix()
       c.update()
     }
@@ -173,6 +191,7 @@ function Room(props: CameraProps) {
     reset,
     camera,
     controls,
+    overview,
     zoom,
     factor,
     end,
@@ -193,11 +212,17 @@ function Room(props: CameraProps) {
     if (fly.current) {
       const f = 1 - Math.exp(-9 * delta)
       orbit.target.lerp(target.current, f)
-      const pos = v.copy(direction).multiplyScalar(40).add(target.current)
-      camera.position.lerp(pos, f)
-      camera.zoom = MathUtils.lerp(camera.zoom, zoom * factor, f)
-      if (camera.position.distanceTo(pos) < 0.01 && Math.abs(camera.zoom - zoom * factor) < 0.05)
+      camera.position.lerp(destination.current, f)
+      camera.zoom = MathUtils.lerp(camera.zoom, targetZoom.current, f)
+      if (
+        camera.position.distanceTo(destination.current) < 0.01 &&
+        Math.abs(camera.zoom - targetZoom.current) < 0.05
+      ) {
+        orbit.target.copy(target.current)
+        camera.position.copy(destination.current)
+        camera.zoom = targetZoom.current
         fly.current = false
+      }
       camera.updateProjectionMatrix()
       orbit.update()
     }
@@ -246,8 +271,16 @@ function Room(props: CameraProps) {
         maxPolarAngle={1.26}
         onChange={() => {
           project.current = true
+          if (manual.current && focus < 0 && controls.current) {
+            overview.current = {
+              position: camera.position.toArray(),
+              target: controls.current.target.toArray(),
+              scale: camera.zoom / zoom,
+            }
+          }
         }}
         onStart={() => {
+          manual.current = focus < 0
           fly.current = false
         }}
       />
@@ -612,6 +645,7 @@ export default function Office(props: Props) {
           title={t.reset}
           aria-label={t.reset}
           onClick={() => {
+            props.overview.current = undefined
             if (selected) onClose()
             setReset((r) => r + 1)
           }}

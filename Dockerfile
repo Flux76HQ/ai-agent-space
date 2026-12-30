@@ -8,11 +8,12 @@ COPY scripts/hooks.mjs scripts/hooks.mjs
 FROM base AS build
 RUN --mount=type=cache,id=ai-agent-space-npm,target=/root/.npm,sharing=locked \
     npm ci --no-audit --no-fund
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html tsconfig.json vite.config.ts VERSION ./
 COPY src src
 COPY public public
 COPY server server
-RUN npm run build
+ARG GIT_COMMIT
+RUN SPACE_COMMIT="$GIT_COMMIT" npm run build
 
 FROM base AS production
 ARG TARGETARCH

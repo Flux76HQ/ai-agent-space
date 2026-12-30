@@ -13,11 +13,11 @@ import { openStore } from './store.ts'
 import { installChat, bridgePath, unreadReplies } from './chat.ts'
 import { installPush } from './push.ts'
 import { installWiki } from './wiki.ts'
+import { commit, version } from './release.ts'
 
 export async function buildApp(cfg: Config, file: string) {
   const app = Fastify({ bodyLimit: 512 * 1024, requestTimeout: 15000 })
   const store = openStore(file)
-  const version = readFileSync('VERSION', 'utf8').trim()
   await app.register(cookies)
   app.addHook('onRoute', (route) => {
     if (route.url.startsWith('/auth/') && route.method === 'POST')
@@ -106,9 +106,7 @@ export async function buildApp(cfg: Config, file: string) {
     return {
       version,
       channel: cfg.AI_AGENT_SPACE_TAG.includes('beta') ? 'beta' : 'stable',
-      commit: /^[a-f0-9]{40}$/.test(process.env.SPACE_COMMIT ?? '')
-        ? process.env.SPACE_COMMIT
-        : null,
+      commit,
       components: {
         'Node.js': process.versions.node,
         SQLite: process.versions.sqlite,
