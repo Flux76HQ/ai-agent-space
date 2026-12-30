@@ -15,10 +15,10 @@ const cfg = config({
 })
 let app: Awaited<ReturnType<typeof buildApp>>
 test.beforeEach(async ({ page }, info) => {
-  const live = info.title.startsWith('live:')
+  const live = info.title.startsWith('live:') || info.title.startsWith('wiki:')
   app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
   await app.listen({ host: '127.0.0.1', port: 4198 })
-  if (live) return
+  if (info.title.startsWith('live:')) return
   const post = async (path: string, data: object) => {
     const res = await page.request.post('/auth/' + path, {
       headers: { origin: cfg.PUBLIC_ORIGIN },
@@ -38,6 +38,63 @@ test.afterEach(async () => {
 // Software WebGL can spend several seconds compiling the first frame after each mount.
 const projected = (label: Locator) =>
   expect(label).toHaveAttribute('style', /translate\(/, { timeout: 45000 })
+
+test('wiki: follows Markdown links and sends a scoped request only after confirmation', async ({
+  page,
+}) => {
+  const revision = 'a'.repeat(40)
+  const index = [
+    { path: 'home.md', title: 'Home' },
+    { path: 'a/overzicht.md', title: 'Back-ups' },
+  ]
+  await page.route('**/api/v1/wiki?*', async (route) => {
+    const path = new URL(route.request().url()).searchParams.get('path')
+    const entry = index.find((e) => e.path === path)
+    if (!entry) return route.fulfill({ status: 404 })
+    await route.fulfill({
+      json: {
+        revision,
+        index,
+        title: entry.title,
+        description: 'Test',
+        body:
+          path === 'home.md'
+            ? '| Link |\n|---|\n| [Open](a/overzicht.md#herstel) |'
+            : '> Let op\n{.is-warning}\n\n## Herstel\n\n[Start](../home.md)\n\n## Opslag\n\n<script>alert(1)</script>',
+      },
+    })
+  })
+  await page.goto('/#wiki/home.md')
+  await page.locator('table').getByRole('link', { name: 'Open' }).click()
+  await expect(page.locator('#wiki-herstel')).toBeVisible()
+  await expect(page.locator('.wiki-body blockquote')).toHaveText('Let op')
+  await expect(page.locator('.wiki-body script')).toHaveCount(0)
+  await page.goBack()
+  await expect(page.locator('.wiki-body table')).toBeVisible()
+  await page.getByRole('searchbox').fill('Back-ups')
+  await page.locator('.wiki-nav a').click()
+  await page.getByText('Op deze pagina').click()
+  await page.locator('.wiki-toc a').first().click()
+  await page.getByText('Vraag Henk om een wijziging').click()
+  await page.getByLabel('Wat moet er veranderen?').fill('Beschrijf herstel.')
+  const relay = () =>
+    page.request.post('/api/v1/chat/bridge', {
+      data: { poll: true },
+      headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+    })
+  await relay()
+  await page.getByText('Controleren in chat').click()
+  const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
+  const draft = await chat.getByRole('textbox').inputValue()
+  expect(draft).toContain('agent-wiki/a/overzicht.md')
+  expect(draft).toContain(revision)
+  expect(draft).toContain('Sectie: Herstel')
+  expect(draft).toContain('Beschrijf herstel.')
+  expect((await (await relay()).json()).text).toBeUndefined()
+  await chat.getByRole('button', { name: 'Versturen' }).click()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
+  expect((await (await relay()).json()).text).toBe(draft)
+})
 
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {
   test.setTimeout(120000)
@@ -259,7 +316,7 @@ test('phone starts in the lightweight roster without downloading the office', as
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Lijst' })).toHaveAttribute('aria-pressed', 'true')
   const nav = page.getByRole('navigation', { name: 'Hoofdnavigatie' })
-  await expect(nav.locator('button svg.mdi')).toHaveCount(5)
+  await expect(nav.locator('button svg.mdi')).toHaveCount(6)
   await expect(nav.locator('button span:visible')).toHaveCount(0)
   expect((await nav.boundingBox())!.y).toBeGreaterThan(750)
   const team = page.locator('.team-heading button')

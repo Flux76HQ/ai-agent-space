@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Send, X } from 'lucide-react'
 import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
 import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
@@ -48,7 +48,17 @@ function encode(file: File) {
   })
 }
 
-export function Chat({ unread, revision }: { unread: number; revision: number }) {
+export type ChatHandle = { prepare: (text: string) => boolean }
+
+export function Chat({
+  unread,
+  revision,
+  ref,
+}: {
+  unread: number
+  revision: number
+  ref?: Ref<ChatHandle>
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -68,6 +78,16 @@ export function Chat({ unread, revision }: { unread: number; revision: number })
   const queued = history?.messages.filter((m) => m.status === 'queued').length ?? 0
   const full = queued >= 10
   const older = before.length > 0
+  useImperativeHandle(ref, () => ({
+    prepare(text) {
+      if (draft || uploads.length || sending || uncertain) return false
+      setBefore([])
+      write(text)
+      show(true)
+      dialog.current?.showModal()
+      return true
+    },
+  }))
   const canSend =
     !!history?.online &&
     (!uploads.length || history.fileSupport) &&

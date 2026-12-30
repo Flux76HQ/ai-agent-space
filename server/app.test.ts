@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TOTP } from 'otpauth'
+import { strToU8, zipSync } from 'fflate'
 import { sendNotification, generateVAPIDKeys } from 'web-push'
 import { parse } from 'yaml'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -61,6 +62,51 @@ afterEach(async () => {
   vi.mocked(sendNotification).mockClear()
   vi.unstubAllGlobals()
   for (const a of pending.splice(0)) await a.close()
+})
+
+it('restricts wiki reads to the owner and caches only the current wiki revision', async () => {
+  const { app, post, jar } = await create({ ...cfg, WIKI_GITHUB_TOKEN: secret() })
+  const url = '/api/v1/wiki'
+  const read = (path: string) => app.inject({ url: url + path, cookies: jar })
+  let sha = 'a'.repeat(40)
+  let downloads = 0
+  const github = vi.fn(async (uri: string) => {
+    if (uri.endsWith('/commits/main')) return Response.json({ sha })
+    if (!uri.endsWith('/zipball/' + sha)) return new Response(null, { status: 404 })
+    downloads++
+    return new Response(
+      Buffer.from(
+        zipSync({
+          'repo/agent-wiki/home.md': strToU8(`---\ntitle: "Home"\ndescription: Start\n---\n${sha}`),
+          'repo/agent-wiki/a/overzicht.md': strToU8('# A'),
+          'repo/agent-wiki/test.png': strToU8('image'),
+          'repo/other.md': strToU8('outside'),
+        }),
+      ),
+    )
+  })
+  vi.stubGlobal('fetch', github)
+  expect((await read('')).statusCode).toBe(401)
+  expect(github).not.toHaveBeenCalled()
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  expect((await read('')).json()).toEqual({
+    revision: sha,
+    title: 'Home',
+    description: 'Start',
+    body: sha,
+    index: [
+      { path: 'home.md', title: 'Home' },
+      { path: 'a/overzicht.md', title: 'overzicht' },
+    ],
+  })
+  expect((await read('?path=../other.md')).statusCode).toBe(404)
+  expect((await read('?path=test.png&revision=' + sha)).body).toBe('image')
+  expect(downloads).toBe(1)
+  sha = 'b'.repeat(40)
+  expect((await read('')).json().body).toBe(sha)
+  expect(downloads).toBe(2)
 })
 
 it('keeps the live stream open for unread counts and updates after a large snapshot', async () => {

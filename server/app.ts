@@ -12,6 +12,7 @@ import type { Config } from './config.ts'
 import { openStore } from './store.ts'
 import { installChat, bridgePath, unreadReplies } from './chat.ts'
 import { installPush } from './push.ts'
+import { installWiki } from './wiki.ts'
 
 export async function buildApp(cfg: Config, file: string) {
   const app = Fastify({ bodyLimit: 512 * 1024, requestTimeout: 15000 })
@@ -62,6 +63,7 @@ export async function buildApp(cfg: Config, file: string) {
   const authenticated = installAuth(app, store.db, cfg, (req, res) => push.forget(req, res))
   const subscribers = new Set<(events: SpaceEvent[] | number | null) => void>()
   const push = installPush(app, store, cfg, authenticated)
+  installWiki(app, cfg.WIKI_GITHUB_TOKEN, authenticated)
   installChat(app, store.db, cfg, authenticated, (newReply) => {
     const unread = unreadReplies(store.db, cfg)
     for (const notify of subscribers) notify(unread)

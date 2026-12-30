@@ -5,7 +5,7 @@ import { describe, t } from './nl'
 import { time } from './clock'
 import { Status } from './Status'
 
-export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle'] as const
+export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle', 'wiki'] as const
 export type Page = (typeof pages)[number]
 
 const stamp = new Intl.DateTimeFormat('nl-NL', {
