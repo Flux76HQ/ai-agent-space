@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { unzipSync } from 'fflate'
 import { parse } from 'yaml'
+import { z } from 'zod'
 
 const repo = 'https://api.github.com/repos/Flux76HQ/wiki-for-agents'
 const images = new Map([
@@ -49,7 +50,26 @@ function snapshot(revision: string, zip: Uint8Array) {
     else assets.set(path, bytes)
   }
   const index = Array.from(pages, ([path, page]) => ({ path, title: page.title }))
-  return { revision, pages, assets, index }
+  const documents = index.map(({ path, title }) => {
+    const page = pages.get(path)!
+    const text = `${page.description} ${page.body}`.replace(/\s+/g, ' ').trim()
+    return { path, title, text, lower: text.toLowerCase(), label: `${title} ${path}`.toLowerCase() }
+  })
+  function search(query: string) {
+    const terms = query.toLowerCase().split(/\s+/)
+    const results = []
+    for (const { path, title, label, text, lower } of documents) {
+      const content = terms.filter((term) => !label.includes(term))
+      if (!content.every((term) => lower.includes(term))) continue
+      const position = lower.indexOf(content[0] ?? terms[0])
+      const start = Math.max(0, position - 45)
+      const end = Math.max(start + 150, position + (content[0] ?? terms[0]).length)
+      const snippet = (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '')
+      results.push({ path, title, snippet, rank: content.length })
+    }
+    return results.sort((a, b) => a.rank - b.rank)
+  }
+  return { revision, pages, assets, index, search }
 }
 
 export function installWiki(
@@ -76,6 +96,14 @@ export function installWiki(
     cached = snapshot(sha, new Uint8Array(await archive.arrayBuffer()))
     return cached
   }
+  const searchInput = z.object({ query: z.string().trim().min(1).max(160) })
+  app.post('/api/v1/wiki/search', async (req, res) => {
+    if (!owner(req)) return res.code(401).send()
+    const input = searchInput.safeParse(req.body)
+    if (!input.success) return res.code(400).send()
+    if (!cached) return res.code(503).send({ error: 'wiki_not_loaded' })
+    return cached.search(input.data.query)
+  })
   app.get<{ Querystring: { path?: string; revision?: string } }>(
     '/api/v1/wiki',
     async (req, res) => {

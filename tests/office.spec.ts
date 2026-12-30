@@ -71,8 +71,19 @@ test('wiki: follows Markdown links and sends a scoped request only after confirm
   await expect(page.locator('.wiki-body script')).toHaveCount(0)
   await page.goBack()
   await expect(page.locator('.wiki-body table')).toBeVisible()
-  await page.getByRole('searchbox').fill('Back-ups')
+  await page.route('**/api/v1/wiki/search', async (route) => {
+    const { query } = route.request().postDataJSON()
+    await route.fulfill({
+      json: query === 'herstel' ? [{ ...index[1], snippet: 'Herstel vanuit de opslag' }] : [],
+    })
+  })
+  await page.getByRole('searchbox').fill('onbekend')
+  await expect(page.getByText('Geen pagina’s gevonden.')).toBeVisible()
+  await page.getByRole('searchbox').fill('Herstel')
+  await expect(page.locator('.wiki-nav')).toContainText('Herstel vanuit de opslag')
   await page.locator('.wiki-nav a').click()
+  await page.getByRole('searchbox').clear()
+  await expect(page.locator('.wiki-nav details')).toBeVisible()
   await page.getByText('Op deze pagina').click()
   await page.locator('.wiki-toc a').first().click()
   await page.getByText('Vraag Henk om een wijziging').click()

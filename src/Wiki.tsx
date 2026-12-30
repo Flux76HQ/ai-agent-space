@@ -3,6 +3,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
 import { t } from './nl'
+import { request } from './request'
 import './wiki.css'
 
 type Entry = { path: string; title: string }
@@ -88,16 +89,44 @@ function Tree({
   )
 }
 
-const Navigation = memo(function Navigation({ index, path }: { index: Entry[]; path: string }) {
+type Match = Entry & { snippet: string }
+
+const Navigation = memo(function Navigation({
+  index,
+  path,
+  revision,
+}: {
+  index: Entry[]
+  path: string
+  revision: string
+}) {
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
-  const matches = query
-    ? index.filter((e) => `${e.title} ${e.path}`.toLowerCase().includes(query))
-    : index
+  const [matches, setMatches] = useState<Match[]>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    setMatches(undefined)
+    fail(false)
+    if (!query) return
+    let active = true
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await request<Match[]>('/api/v1/wiki/search', { query })
+        if (active) setMatches(results)
+      } catch {
+        if (active) fail(true)
+      }
+    }, 220)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [query, revision])
   return (
     <nav className="wiki-nav card" aria-label={t.wiki}>
       <input
         type="search"
+        maxLength={160}
         aria-label={t.wikiSearch}
         placeholder={t.wikiSearch}
         value={search}
@@ -105,13 +134,25 @@ const Navigation = memo(function Navigation({ index, path }: { index: Entry[]; p
       />
       {!query ? (
         <Tree entries={index} current={path} />
+      ) : failed ? (
+        <p role="alert">{t.wikiSearchFailed}</p>
+      ) : !matches ? (
+        <p role="status">{t.wikiSearching}</p>
       ) : matches.length ? (
-        matches.map((entry) => (
-          <a key={entry.path} href={link(entry.path)}>
-            {entry.title}
-            <small>{entry.path}</small>
-          </a>
-        ))
+        <>
+          <p role="status">{t.wikiMatches(matches.length)}</p>
+          {matches.map((entry) => (
+            <a
+              key={entry.path}
+              href={link(entry.path)}
+              aria-current={path === entry.path ? 'page' : undefined}
+            >
+              <strong>{entry.title}</strong>
+              <small>{entry.path}</small>
+              {entry.snippet}
+            </a>
+          ))}
+        </>
       ) : (
         <p>{t.wikiEmpty}</p>
       )}
@@ -312,7 +353,9 @@ export default function Wiki({ hash, ask }: { hash: string; ask?: Ask }) {
   }, [path, refresh])
   return (
     <section className="wiki">
-      {loaded && <Navigation index={loaded.page.index} path={path} />}
+      {loaded && (
+        <Navigation index={loaded.page.index} path={path} revision={loaded.page.revision} />
+      )}
       <article className="card">
         <button className="wiki-refresh" disabled={loading} onClick={() => reload(refresh + 1)}>
           {t.wikiRefresh}
