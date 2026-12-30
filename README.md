@@ -108,7 +108,10 @@ release notes, privacy information and component credits.
 Drag with one finger to rotate the office. Pinch around the midpoint of two
 fingers or use the wheel or trackpad over the office. Only the 3D camera zooms,
 without preset limits; navigation, dialogs and panels stay at their original
-size and position. **Hele kantoor** restores the initial framing.
+size and position. The overview's orientation, target and relative zoom survive
+navigation and temporary agent close-ups. Only the camera coordinates and zoom
+are saved in session storage for reloads in the same tab. **Hele kantoor**
+clears the manual view and restores the initial framing.
 
 ### Wiki
 
@@ -190,10 +193,20 @@ Dismissal snoozes the banner for seven days. Chrome and Edge can supply a
 native install prompt; the browser decides when it is available. On iPhone,
 open in Safari, choose Share, Add to Home Screen, then open the installed app.
 On Android use Chrome's Add to Home screen / Install; on Windows use the
-install icon in Edge or Chrome. Mobile navigation uses five icon-only tabs
+install icon in Edge or Chrome. Mobile navigation uses six icon-only tabs
 with accessible names and safe-area spacing. Pinch controls the office
-camera, not page scale. Collapse **Team** to see active, waiting and failed
-agent counts. Under **Takenbord**, open any task for its own dated steps.
+camera, not page scale. **Team** and **Jij bent nodig** start collapsed
+with counts visible. Expand the latter to see requests; a request notification
+opens it directly. Under **Takenbord**, open any task for its own dated steps.
+
+Open tabs and installed apps compare the loaded build with the existing
+uncached session check every 30 seconds while visible, on return and on
+reconnection. A changed version or CI commit shows **Nu verversen** at the
+top instead of reloading automatically. A container restart still ends
+in-memory sessions, so the banner can also appear above login. The first
+deployment introducing this feature needs a manual refresh in older clients.
+Build and run with the same `VERSION` and `SPACE_COMMIT` (the Dockerfile
+uses the `GIT_COMMIT` build argument for both stages).
 
 In live mode choose **Account → Meldingen inschakelen** separately on each
 device. Notification permission is requested only from that action. The
@@ -257,8 +270,9 @@ To update, switch to the reviewed revision, repeat `npm ci` and restart.
 Select a name, desk, character or request to focus it. Use Tab and Enter to reach the
 same operations without a mouse. Escape closes the inspector. Drag to orbit, scroll to
 zoom, or use the camera buttons. With a desk label or camera button focused, use
-arrow keys to orbit and tilt, and +/− to zoom. Reset returns to the whole room. The list starts on
-phones and replaces the canvas without WebGL 2. Reduced motion skips camera flights
+arrow keys to orbit and tilt, and +/− to zoom. Reset returns to the whole room.
+The office opens on desktop and phones. **Lijst** remains available and
+replaces the canvas without WebGL 2. Reduced motion skips camera flights
 and character animation. The clock and lighting use Amsterdam time (day: 07:00–19:00).
 
 Each agent's opaque ID determines its robot's finish, headgear, eyes and badge.

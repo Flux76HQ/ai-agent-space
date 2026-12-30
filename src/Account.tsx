@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { RefreshCw, X } from 'lucide-react'
 import {
   mdiFingerprint,
   mdiKeyOutline,
@@ -21,6 +21,7 @@ import { t } from './nl'
 import { About } from './About'
 
 export interface Session {
+  build: string
   stage: 'setup' | 'enroll' | 'login' | 'owner'
   oidc: boolean
   passkey: boolean
@@ -32,26 +33,51 @@ export interface Session {
   chat?: boolean
   beta?: boolean
 }
+export function UpdateNotice() {
+  return (
+    <div className="update-notice row" role="status">
+      <RefreshCw size={18} aria-hidden="true" />
+      <strong>{t.updateAvailable}</strong>
+      <button onClick={() => location.reload()}>{t.refreshApp}</button>
+    </div>
+  )
+}
+
+export function hasUpdate(session: Session) {
+  return !!session.build && session.build !== import.meta.env.VITE_SPACE_BUILD
+}
+
 export function Access({ children }: { children: (session: Session) => ReactNode }) {
   const [status, set] = useState<Session>()
   const [failed, fail] = useState(false)
   useEffect(() => {
+    let generation = 0
     const check = () => {
-      if (document.visibilityState === 'visible')
+      if (document.visibilityState === 'visible') {
+        const current = ++generation
         void request<Session>('/auth/status')
           .then((value) => {
+            if (current !== generation) return
             set(value)
             fail(false)
           })
-          .catch(() => fail(true))
+          .catch(() => {
+            if (current === generation) fail(true)
+          })
+      }
     }
     check()
     window.addEventListener('pageshow', check)
+    window.addEventListener('online', check)
+    window.addEventListener('space-stream-closed', check)
     document.addEventListener('visibilitychange', check)
     const timer = setInterval(check, 30000)
     return () => {
+      generation++
       clearInterval(timer)
       window.removeEventListener('pageshow', check)
+      window.removeEventListener('online', check)
+      window.removeEventListener('space-stream-closed', check)
       document.removeEventListener('visibilitychange', check)
     }
   }, [])
@@ -67,9 +93,12 @@ export function Access({ children }: { children: (session: Session) => ReactNode
   return status.stage === 'owner' ? (
     children(status)
   ) : (
-    <div className="gate">
-      <Account session={status} />
-    </div>
+    <>
+      {hasUpdate(status) && <UpdateNotice />}
+      <div className="gate">
+        <Account session={status} />
+      </div>
+    </>
   )
 }
 

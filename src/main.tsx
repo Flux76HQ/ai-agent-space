@@ -27,7 +27,8 @@ import {
   X,
 } from 'lucide-react'
 import type { Agent, OfficeView } from './events'
-import { Access, Account, type Session } from './Account'
+import { Access, Account, hasUpdate, UpdateNotice, type Session } from './Account'
+import { useOfficeCamera } from './office/camera'
 import { Chat, type ChatHandle } from './Chat'
 import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
@@ -350,9 +351,8 @@ function App({ session }: { session?: Session }) {
   const chatRef = useRef<ChatHandle>(null)
   const prepare = useCallback((text: string) => chatRef.current?.prepare(text) ?? false, [])
   const [hash, setHash] = useState(location.hash)
-  const [dashboard, go] = useState<Page>(() =>
-    matchMedia('(max-width: 720px)').matches ? 'list' : 'office',
-  )
+  const [dashboard, go] = useState<Page>('office')
+  const overview = useOfficeCamera()
   const page = hash.startsWith('#wiki/') ? 'wiki' : dashboard
   useEffect(() => {
     function route() {
@@ -362,21 +362,25 @@ function App({ session }: { session?: Session }) {
     window.addEventListener('hashchange', route)
     return () => window.removeEventListener('hashchange', route)
   }, [])
-  const [rosterOpen, setRosterOpen] = useState(() => !matchMedia('(max-width: 720px)').matches)
+  const [rosterOpen, setRosterOpen] = useState(false)
+  const [requestsOpen, setRequestsOpen] = useState(false)
   const [listOpen, setListOpen] = useState(true)
   const [failed, setFailed] = useState(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const selected = data.agents.find((a) => a.id === focus)
-  const attention = useRef<HTMLElement>(null)
+  const attention = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     function reveal() {
       if (location.hash !== '#requests') return
       window.history.replaceState(null, '', location.pathname + location.search)
       select(undefined)
+      setRequestsOpen(true)
       settings.current?.close()
       document.querySelector<HTMLDialogElement>('dialog.chat[open]')?.close()
-      attention.current?.focus()
-      attention.current?.scrollTo(0, 0)
+      requestAnimationFrame(() => {
+        attention.current?.focus()
+        attention.current?.closest('.attention')?.scrollTo(0, 0)
+      })
     }
     reveal()
     window.addEventListener('hashchange', reveal)
@@ -453,7 +457,7 @@ function App({ session }: { session?: Session }) {
           )}
         </div>
       </header>
-      {session && <InstallOffer banner />}
+      {session && (hasUpdate(session) ? <UpdateNotice /> : <InstallOffer banner />)}
       {session && (
         <dialog
           className={`settings ${section !== 'account' ? 'studio-settings' : ''}`}
@@ -491,39 +495,54 @@ function App({ session }: { session?: Session }) {
       )}
       <div className="workspace">
         <aside className="rail" style={page === 'wiki' ? { display: 'none' } : undefined}>
-          <section className="attention card" ref={attention} tabIndex={-1} aria-live="polite">
+          <section className="attention card">
             <h2>
-              <Bell />
-              {t.needs}
-              <span className="count">{data.connection === 'ok' ? data.needs.length : '—'}</span>
+              <button
+                className="row"
+                ref={attention}
+                aria-expanded={requestsOpen}
+                aria-controls="active-requests"
+                onClick={() => setRequestsOpen((value) => !value)}
+              >
+                <Bell />
+                {t.needs}
+                <span className="count" aria-live="polite">
+                  {data.connection === 'ok' ? data.needs.length : '—'}
+                </span>
+                {requestsOpen ? <ChevronDown /> : <ChevronRight />}
+              </button>
             </h2>
-            {data.connection !== 'ok' ? (
+            {data.connection !== 'ok' && (
               <p role="alert">
                 <Unplug />
                 {t.connection[data.connection]}
               </p>
-            ) : data.needs.length ? (
-              data.needs.map(({ key, agent: a, since, request, title }) => (
-                <button key={key} className="request" onClick={() => open(a.id)}>
-                  <div className="row">
-                    <Hand size={16} />
-                    <strong>{a.name}</strong>
-                    <small>
-                      {t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}
-                    </small>
-                  </div>
-                  <div>{request ?? t.noQuestion}</div>
-                  {title && <small>{title}</small>}
-                </button>
-              ))
-            ) : (
-              <p>
-                <Check />
-                {t.clear}
-              </p>
             )}
-            <NoticeList title={t.questions} items={data.questions} open={open} />
-            <NoticeList title={t.unconfirmed} items={data.unconfirmed} open={open} />
+            <div id="active-requests" hidden={!requestsOpen}>
+              {data.connection === 'ok' &&
+                (data.needs.length ? (
+                  data.needs.map(({ key, agent: a, since, request, title }) => (
+                    <button key={key} className="request" onClick={() => open(a.id)}>
+                      <div className="row">
+                        <Hand size={16} />
+                        <strong>{a.name}</strong>
+                        <small>
+                          {t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}
+                        </small>
+                      </div>
+                      <div>{request ?? t.noQuestion}</div>
+                      {title && <small>{title}</small>}
+                    </button>
+                  ))
+                ) : (
+                  <p>
+                    <Check />
+                    {t.clear}
+                  </p>
+                ))}
+              <NoticeList title={t.questions} items={data.questions} open={open} />
+              <NoticeList title={t.unconfirmed} items={data.unconfirmed} open={open} />
+            </div>
           </section>
           {current !== 'list' && (
             <section className="roster card">
@@ -612,6 +631,7 @@ function App({ session }: { session?: Session }) {
               <Summary data={data} />
             </div>
             <Office
+              overview={overview}
               data={{ ...data, agents: team.ids.map((id) => byId.get(id)!) }}
               desks={team.desks}
               visitor={roleStyle(wardrobe, 'visitor')}

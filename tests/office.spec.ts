@@ -98,6 +98,8 @@ test('wiki: follows Markdown links and sends a scoped request only after confirm
 
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {
   test.setTimeout(120000)
+  // Keep Henk at his desk while comparing projections, even on slow software WebGL.
+  await page.clock.setFixedTime(new Date())
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -108,6 +110,13 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await expect(canvas).toBeVisible()
   const henk = page.getByRole('button', { name: /Bekijk Henk/ })
   await expect(henk).toBeVisible()
+  const team = page.getByRole('button', { name: /^Team/ })
+  const requests = page.getByRole('button', { name: /^Jij bent nodig/ })
+  await expect(team).toHaveAttribute('aria-expanded', 'false')
+  await expect(requests).toHaveAttribute('aria-expanded', 'false')
+  await expect(requests).toContainText('1')
+  await expect(page.locator('.request')).toBeHidden()
+  await team.press('Enter')
   const portraits = page.locator('.members .portrait')
   await expect(portraits).toHaveCount(7)
   const designs = await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))
@@ -119,6 +128,10 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   const rotated = await henk.boundingBox()
   await page.keyboard.press('ArrowUp')
   await expect.poll(async () => (await henk.boundingBox())?.y).not.toEqual(rotated?.y)
+  await page.keyboard.press('+')
+  await expect.poll(async () => (await henk.boundingBox())?.x).not.toEqual(rotated?.x)
+  const overview = await henk.boundingBox()
+  await requests.press('Enter')
   await page.getByRole('button', { name: /Mag de release/ }).press('Enter')
   const panel = page.getByRole('complementary', { name: 'Mila' })
   expect(await panel.locator('.portrait').innerHTML()).toBe(designs[1])
@@ -129,6 +142,9 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await expect(henk).toBeVisible()
+  await expect.poll(() => henk.boundingBox()).toEqual(overview)
+  await requests.press('Enter')
+  await expect(page.locator('.request')).toBeHidden()
   await page.getByLabel('Simulatie').selectOption('social')
   await expect(page.locator('.members').getByText('In overleg')).toHaveCount(4)
   await expect(page.locator('.members').getByText('Pauze')).toHaveCount(3)
@@ -142,12 +158,20 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
 
 test('returns from the board after the old canvas releases WebGL', async ({ page }) => {
   test.setTimeout(120000)
+  await page.clock.setFixedTime(new Date())
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const office = page.getByRole('button', { name: 'Kantoor', exact: true })
   const canvas = page.locator('.stage canvas')
   const desk = page.getByRole('button', { name: /Bekijk Henk/ })
   await projected(desk)
+  const initial = await desk.boundingBox()
+  await page.getByRole('button', { name: 'Draai links' }).click()
+  await expect.poll(async () => (await desk.boundingBox())?.x).not.toEqual(initial?.x)
+  const rotated = await desk.boundingBox()
+  await page.getByRole('button', { name: 'Inzoomen' }).click()
+  await expect.poll(async () => (await desk.boundingBox())?.x).not.toEqual(rotated?.x)
+  const adjusted = await desk.boundingBox()
   const original = await canvas.evaluateHandle((element) => element)
   await page.getByRole('button', { name: 'Takenbord' }).click()
   await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
@@ -157,12 +181,19 @@ test('returns from the board after the old canvas releases WebGL', async ({ page
   await expect(office).toBeEnabled()
   await office.click()
   await projected(desk)
+  await expect.poll(() => desk.boundingBox()).toEqual(adjusted)
+  await page.reload()
+  await projected(desk)
+  await expect.poll(() => desk.boundingBox()).toEqual(adjusted)
+  await page.getByRole('button', { name: 'Hele kantoor' }).click()
+  await expect.poll(() => desk.boundingBox()).toEqual(initial)
   await canvas.dispatchEvent('webglcontextlost')
   await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
 })
 
 test('desktop zoom goes beyond 4x without scaling the menu or overlays', async ({ page }) => {
   test.setTimeout(120000)
+  await page.clock.setFixedTime(new Date())
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const desk = page.getByRole('button', { name: /Bekijk Henk/ })
@@ -229,6 +260,7 @@ test('desktop zoom goes beyond 4x without scaling the menu or overlays', async (
   await expect.poll(scale).toBeCloseTo(1.85, 1)
   expect(await nav.boundingBox()).toEqual(menu)
   expect(await page.locator('.camera').boundingBox()).toEqual(controls)
+  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
   await page.getByRole('button', { name: /Mag de release/ }).click()
   const panel = page.locator('.details')
   const bounds = await panel.boundingBox()
@@ -247,9 +279,15 @@ test.describe('phone office', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   test('pinches past both zoom limits while keeping the phone controls fixed', async ({ page }) => {
     test.setTimeout(120000)
+    await page.clock.setFixedTime(new Date())
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
-    await page.getByRole('button', { name: 'Kantoor', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Kantoor', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.locator('.team-heading button')).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('#active-requests')).toBeHidden()
     const desk = page.locator('.tag').first()
     await projected(desk)
     const stage = (await page.locator('.stage').boundingBox())!
@@ -302,19 +340,25 @@ test('supports outages and a changing roster without WebGL', async ({ page }) =>
   await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
   await page.getByLabel('Simulatie').selectOption('busy')
   await expect(page.locator('.list #team-members button')).toHaveCount(12)
+  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
   await expect(page.locator('.request').first()).toContainText('Mila')
+  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
   await page.getByLabel('Simulatie').selectOption('outage')
   await expect(page.getByRole('alert')).toContainText('Verbinding met collector verloren')
   await expect(page.getByText('Offline', { exact: true })).toHaveCount(0)
   await expect(page.locator('.list #team-members button')).toHaveCount(7)
 })
 
-test('phone starts in the lightweight roster without downloading the office', async ({ page }) => {
+test('phone can switch from the office to the lightweight roster', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const downloads: string[] = []
   page.on('request', (r) => downloads.push(r.url()))
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Lijst' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Kantoor', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: 'Lijst', exact: true }).click()
   const nav = page.getByRole('navigation', { name: 'Hoofdnavigatie' })
   await expect(nav.locator('button svg.mdi')).toHaveCount(6)
   await expect(nav.locator('button span:visible')).toHaveCount(0)
@@ -336,8 +380,39 @@ test('phone starts in the lightweight roster without downloading the office', as
   expect(await close.boundingBox()).toEqual(initial)
   await close.click()
   await expect(panel).toBeHidden()
-  expect(downloads.some((url) => url.includes('/Office-'))).toBe(false)
   expect(downloads.every((url) => new URL(url).origin === cfg.PUBLIC_ORIGIN)).toBe(true)
+})
+
+test('offers an explicit refresh for a changed deployment, even after login expires', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() =>
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+  )
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.getByText('DEMO')).toBeVisible()
+  const refresh = page.getByRole('button', { name: 'Nu verversen' })
+  await expect(refresh).toHaveCount(0)
+  const status = await (await page.request.get('/auth/status')).json()
+  expect(status.build).toMatch(/^[0-9a-f]{64}$/)
+  const updated = { ...status, build: '1'.repeat(64) }
+  await page.route('**/auth/status', (route) => route.fulfill({ json: updated }))
+  await page.getByRole('button', { name: 'Takenbord' }).click()
+  await page.clock.fastForward(31000)
+  await expect(refresh).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
+  await expect(refresh).toBeInViewport()
+  updated.stage = 'login'
+  await page.evaluate(() => window.dispatchEvent(new Event('space-stream-closed')))
+  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+  await expect(page.locator('.workspace')).toHaveCount(0)
+  await expect(refresh).toBeVisible()
+  await page.unroute('**/auth/status')
+  await Promise.all([page.waitForEvent('load'), refresh.click()])
+  await expect(page.getByText('DEMO')).toBeVisible()
+  await expect(refresh).toHaveCount(0)
 })
 
 test('installs the root worker with local icons and shows no private data offline', async ({
@@ -427,6 +502,14 @@ test('shows a blocked task question without replacing the current task on mobile
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByLabel('Simulatie').selectOption('attention')
+  await expect(page.locator('#active-requests')).toBeHidden()
+  await page.evaluate(() => {
+    location.hash = 'requests'
+  })
+  await expect(page.getByRole('button', { name: /^Jij bent nodig/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
   const question = page.getByRole('button', { name: /review zelf plaatsen/ })
   await expect(question).toContainText('Documentatie controleren')
   await question.click()
@@ -545,6 +628,7 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await expect(page.getByRole('button', { name: 'Wachtwoord met MFA' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Passkey' }).click()
   await expect(page.getByText('Nog geen agenten ontvangen')).toBeVisible()
+  await page.getByRole('button', { name: 'Lijst', exact: true }).click()
   const envelope = {
     version: 1,
     mode: 'live',
@@ -578,6 +662,8 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   })
   expect(sent.status()).toBe(204)
   await expect(page.locator('.list').getByText('<b>New</b>')).toBeVisible()
+  await expect(page.locator('.request')).toBeHidden()
+  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
   await expect(page.locator('.request')).toContainText('Goedkeuring nodig')
   await expect(page.locator('html')).toHaveAttribute('data-badge', '1')
   const meeting = await page.request.post('/api/v1/events', {
@@ -647,6 +733,10 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await expect(page.locator('html')).toHaveAttribute('data-badge', '0')
   await page.keyboard.press('Escape')
   await expect(chat).not.toBeVisible()
+  // Keep software WebGL compilation out of the simulated bridge's 15-second online window.
+  await page.addInitScript(() =>
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+  )
   await page.reload()
   await page.getByRole('button', { name: 'Chat met Henk' }).click()
   await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
