@@ -227,7 +227,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Het kantoor opent met ingeklapte panelen en onthoudt je camerastand. Bij een nieuwe versie kun je bovenaan verversen.',
+    'Op grote schermen loopt het kantoor over de volle breedte door achter de menu’s. Ook onder het menu kun je zoomen en draaien.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',

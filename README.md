@@ -105,8 +105,11 @@ demo/live mode. They do not change agent permissions or Hermes profiles.
 **Over deze app** shows the version, channel, CI build revision when available,
 release notes, privacy information and component credits.
 
-Drag with one finger to rotate the office. Pinch around the midpoint of two
-fingers or use the wheel or trackpad over the office. Only the 3D camera zooms,
+On desktop the office spans the full workspace behind **Jij bent nodig**
+and **Team**. The panels stay clickable and the space below them remains
+available for camera gestures. Drag with one finger to rotate the office.
+Pinch around the midpoint of two fingers or use the wheel or trackpad over
+the office. Only the 3D camera zooms,
 without preset limits; navigation, dialogs and panels stay at their original
 size and position. The overview's orientation, target and relative zoom survive
 navigation and temporary agent close-ups. Only the camera coordinates and zoom

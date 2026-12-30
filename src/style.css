@@ -808,7 +808,7 @@ main dialog {
 }
 .stage {
   position: absolute;
-  inset: 0 0 0 calc(var(--rail) + var(--space));
+  inset: 0;
   touch-action: none;
   overflow: clip;
 }
@@ -972,6 +972,14 @@ main dialog {
 }
 .flat .scenario {
   margin-top: 0;
+}
+@media (min-width: 721px) {
+  main:not(.flat) .scenario {
+    padding: 6px 8px;
+    border-radius: 12px;
+    background: var(--cp-panel-strong);
+    color: var(--cp-text);
+  }
 }
 @media (max-height: 820px) {
   .rail {

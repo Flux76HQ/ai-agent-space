@@ -236,6 +236,21 @@ test('desktop zoom goes beyond 4x without scaling the menu or overlays', async (
   const nav = page.getByRole('navigation')
   const menu = await nav.boundingBox()
   const controls = await page.locator('.camera').boundingBox()
+  const canvas = page.locator('.stage canvas')
+  const workspace = await page.locator('.workspace').boundingBox()
+  await expect.poll(() => canvas.boundingBox()).toEqual(workspace)
+  const requests = page.getByRole('button', { name: /^Jij bent nodig/ })
+  const panelPosition = await requests.boundingBox()
+  const behindPanel = () =>
+    requests.evaluate((button) => {
+      const rect = button.getBoundingClientRect()
+      const layers = document.elementsFromPoint(rect.left + 10, rect.top + rect.height / 2)
+      return (
+        layers.includes(button) &&
+        layers.slice(layers.indexOf(button) + 1).some((el) => el instanceof HTMLCanvasElement)
+      )
+    })
+  expect(await behindPanel()).toBe(true)
   const labels = page.locator('.tag:visible')
   const points = () =>
     labels.evaluateAll((nodes) =>
@@ -282,6 +297,8 @@ test('desktop zoom goes beyond 4x without scaling the menu or overlays', async (
   await expect.poll(scale).toBeGreaterThan(5)
   await page.getByRole('button', { name: 'Inzoomen' }).click()
   await expect.poll(scale).toBeGreaterThan(7)
+  expect(await requests.boundingBox()).toEqual(panelPosition)
+  expect(await behindPanel()).toBe(true)
   await desk.evaluate((label) => {
     for (const [type, scale] of [
       ['gesturestart', 1],
@@ -293,9 +310,14 @@ test('desktop zoom goes beyond 4x without scaling the menu or overlays', async (
     }
   })
   await expect.poll(scale).toBeCloseTo(1.85, 1)
+  const rail = (await page.locator('.rail').boundingBox())!
+  await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2)
+  await page.mouse.wheel(0, -100)
+  await expect.poll(scale).toBeGreaterThan(1.92)
   expect(await nav.boundingBox()).toEqual(menu)
   expect(await page.locator('.camera').boundingBox()).toEqual(controls)
-  await page.getByRole('button', { name: /^Jij bent nodig/ }).click()
+  await requests.click()
+  expect(await canvas.boundingBox()).toEqual(workspace)
   await page.getByRole('button', { name: /Mag de release/ }).click()
   const panel = page.locator('.details')
   const bounds = await panel.boundingBox()
