@@ -772,11 +772,15 @@ button.notice-link:hover {
   margin-top: 4px;
   color: var(--cp-text);
 }
+main,
+main dialog {
+  touch-action: pan-x pan-y;
+}
 .stage {
   position: absolute;
   inset: 0 0 0 calc(var(--rail) + var(--space));
   touch-action: none;
-  overflow: hidden;
+  overflow: clip;
 }
 .stage canvas {
   cursor: grab;
@@ -816,7 +820,7 @@ button.notice-link:hover {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  overflow: hidden;
+  overflow: clip;
 }
 .tag {
   position: absolute;
@@ -995,9 +999,7 @@ button.notice-link:hover {
 @media (max-width: 720px) {
   html,
   body,
-  main,
   .gate,
-  dialog,
   .workspace,
   .rail,
   .list,

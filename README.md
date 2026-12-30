@@ -105,8 +105,10 @@ demo/live mode. They do not change agent permissions or Hermes profiles.
 **Over deze app** shows the version, channel, CI build revision when available,
 release notes, privacy information and component credits.
 
-Drag with one finger to rotate the office; pinch with two fingers to zoom
-around their midpoint. The camera buttons and keyboard remain available.
+Drag with one finger to rotate the office. Pinch around the midpoint of two
+fingers or use the wheel or trackpad over the office. Only the 3D camera zooms,
+without preset limits; navigation, dialogs and panels stay at their original
+size and position. **Hele kantoor** restores the initial framing.
 
 ### Optional chat with Henk
 
