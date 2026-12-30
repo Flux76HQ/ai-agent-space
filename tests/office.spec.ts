@@ -15,7 +15,9 @@ const cfg = config({
 })
 let app: Awaited<ReturnType<typeof buildApp>>
 test.beforeEach(async ({ page }, info) => {
-  const live = ['live:', 'wiki:', 'planning:'].some((prefix) => info.title.startsWith(prefix))
+  const live = ['live:', 'wiki:', 'planning:', 'chat:'].some((prefix) =>
+    info.title.startsWith(prefix),
+  )
   app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
   await app.listen({ host: '127.0.0.1', port: 4198 })
   if (info.title.startsWith('live:')) return
@@ -54,7 +56,9 @@ test('groups the list by role and combines board role and agent filters with tot
   await expect(developers.locator('.agent-usage').first()).toContainText('9.846')
   await expect(developers.locator('.agent-usage').first()).toContainText('Sessie vanaf')
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
   await expect(developers.locator('.agent-usage').first()).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByLabel('Groeperen op').selectOption('')
@@ -192,6 +196,76 @@ test('planning: reviews edits and deletion in chat without mutating observed job
   await page.reload()
   await page.getByRole('button', { name: 'Planning', exact: true }).click()
   await expect(jobs).toHaveCount(1)
+})
+
+test('chat: prepares a safe follow-up without resending text, files or an existing draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const relay = async (data: object = { poll: true, files: true }) => {
+    const response = await page.request.post('/api/v1/chat/bridge', {
+      headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+      data,
+    })
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+  await relay()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Chat met Henk' }).click()
+  const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
+  const box = chat.getByRole('textbox')
+  const send = chat.getByRole('button', { name: 'Versturen' })
+  const retry = chat.getByRole('button', { name: 'Vraag veilig antwoord opnieuw' })
+  const files = chat.locator('input[type=file]')
+  const fixture = {
+    name: 'voorbeeld.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Voorbeeld'),
+  }
+  await expect(chat.getByRole('button', { name: 'Bijlagen toevoegen' })).toBeEnabled()
+  await box.fill('Beoordeel het wijzigingsvoorstel.')
+  await files.setInputFiles(fixture)
+  await send.click()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
+  const original = await relay()
+  await relay({ id: original.id, status: 'withheld' })
+  await expect(retry).toBeVisible()
+  await box.fill('Mijn concept uit Planning')
+  await expect(retry).toBeDisabled()
+  await expect(box).toHaveValue('Mijn concept uit Planning')
+  await box.clear()
+  await files.setInputFiles(fixture)
+  await expect(retry).toBeDisabled()
+  await chat.getByRole('button', { name: 'Verwijder bijlage voorbeeld.txt' }).click()
+  await retry.click()
+  await expect(box).toBeFocused()
+  const draft = await box.inputValue()
+  expect(draft).toContain('veilige samenvatting')
+  expect(draft).toContain('Voer de oorspronkelijke opdracht niet opnieuw uit')
+  expect(draft).not.toContain(original.text)
+  await expect(retry).toBeDisabled()
+  expect(await relay()).toEqual({})
+  await send.click()
+  await expect(chat.getByText('In de wachtrij')).toBeVisible()
+  const followUp = await relay()
+  expect(followUp).toEqual({ thread: original.thread, id: expect.any(String), text: draft })
+  expect(followUp.id).not.toBe(original.id)
+  await relay({
+    id: followUp.id,
+    status: 'partial',
+    text: 'Klaar.\n@space:redacted\nZie agent-wiki/home.md.',
+  })
+  await expect(chat.getByText(/Klaar\.\s+\[AFGESCHERMD\]/)).toBeVisible()
+  await expect(chat.getByRole('link', { name: 'agent-wiki/home.md' })).toHaveAttribute(
+    'href',
+    '#wiki/home.md',
+  )
+  await expect(retry).toHaveCount(2)
+  await retry.first().click()
+  await expect(box).not.toHaveValue(/je vorige antwoord/)
+  await expect(box).toHaveValue(/op mijn bericht van/)
+  expect(await relay()).toEqual({})
 })
 
 test('wiki: follows Markdown links and sends a scoped request only after confirmation', async ({

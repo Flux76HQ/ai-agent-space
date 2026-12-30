@@ -293,11 +293,33 @@ and message ID (`Idempotency-Key`) accompany `POST /v1/chat/completions`.
 The agent is fixed: no arbitrary URL, profile selector or Discord transcript.
 Only final assistant text (16,000 UTF-16 units maximum) and explicit attachments are returned, not
 reasoning, tool traces or response bodies. Sensitive-looking replies are
-withheld; arbitrary secrets in free text cannot be reliably detected. Never
+masked or withheld; arbitrary secrets in free text cannot be reliably detected. Never
 paste secrets. The portal encrypts the chat and retains exchanges for seven
 days; Hermes has its own history policy. An interrupted bridge may leave
 the outcome unknown after 11 minutes. Check with Henk before resubmitting:
 only delivery of a result is retried, never execution of a command.
+
+### Protected replies (0.0.23)
+
+Deploy the 0.0.23 portal first. With an existing bridge, use the
+[chat-only update commands below](#chat-attachments) from the 0.0.23 package
+after draining the queue. There is no need to reinstall the 0.0.22 monitoring
+collector, refresh plugins, restart Hermes or change credentials. If still on
+an older collector, the [0.0.22 monitoring changes](#list-board-and-planning-update-0022)
+are independent of this chat update.
+
+Before transmission, the bridge can remove complete single-line assignments
+from a text-only reply, leaving a standalone `@space:redacted` line in a
+`partial` report. The portal displays it as `[AFGESCHERMD]`. No original
+value is sent for that line. Ambiguous boundaries, repeated values in visible
+text, service keys, PEM blocks, sensitive answers with attachments or truncated
+output, and answers without useful text stay `withheld` (status only).
+Existing attachment checks still apply; files are not rewritten.
+
+The retry control prepares a new draft, not a replay. It references the
+original message time and requests a summary without tools or attachments.
+Only an explicit send queues it in the same conversation. This is a request,
+not a technical tool restriction. The bridge never retries model execution.
 
 ### Chat attachments
 

@@ -421,6 +421,38 @@ class Fixtures(unittest.TestCase):
                 self.assertEqual(outcome["status"], status)
                 self.assertEqual("text" in outcome, status == "partial")
 
+    def test_chat_filters_complete_assignments_before_reporting_and_keeps_safe_lines(self):
+        job = {"id": str(uuid4()), "thread": str(uuid4()), "text": "Status?"}
+        with patch("chat_bridge.exchange") as exchange:
+            def answer(content, reason="stop"):
+                exchange.return_value = {"choices": [{"finish_reason": reason, "message": {
+                    "role": "assistant", "content": content,
+                }}]}
+                return ask(job, 8642, "local-key", "bridge-token")
+
+            text = ("Klaar.\r\nAPI_KEY=fixture-one\r\nAuthorization: Bearer fixture-two\r\n"
+                    "Wachtwoord: 'fixture-three'\nLees agent-wiki/home.md.")
+            self.assertEqual(answer(text), {
+                "id": job["id"], "status": "partial",
+                "text": "Klaar.\n@space:redacted\n@space:redacted\n@space:redacted\nLees agent-wiki/home.md.",
+            })
+            self.assertEqual(answer(text, "length"), {"id": job["id"], "status": "withheld"})
+            for unsafe in (
+                "Klaar.\nAPI_KEY=local-key", "Klaar.\nTOKEN=bridge-token",
+                "Klaar.\nAPI_KEY=fixture-one\nHerhaling: fixture-one",
+                "Klaar.\nWachtwoord:\nfixture-two", "Klaar.\nAuthorization: Bearer\nfixture-three",
+                "Klaar.\nAPI_KEY=first\n  continued", "Klaar.\nsecret: |\n  continued",
+                "Klaar.\n-----BEGIN PRIVATE KEY-----\nbody\n-----END PRIVATE KEY-----",
+                "Klaar.\n```sh\nexport EXAMPLE=fixture\n```",
+                "Klaar.\nTOKEN=fixture\npassword: 'unclosed\nmore",
+                "Klaar.\nAPI_KEY=fixture\nhttps://user:example@example.org",
+                "TOKEN=one\nTOKEN=two", "Klaar.\nAPI_KEY=fixture\n" + "a" * 16000,
+            ):
+                with self.subTest(example=unsafe[:28]):
+                    self.assertEqual(answer(unsafe), {"id": job["id"], "status": "withheld"})
+            plain = "Geen wijzigingen. Zie https://example.org/readme en agent-wiki/home.md."
+            self.assertEqual(answer(plain), {"id": job["id"], "status": "answered", "text": plain})
+
     def test_chat_prepares_images_and_private_documents_without_using_user_paths(self):
         image = (ROOT.parent / "public/icon-192.png").read_bytes()
         with tempfile.TemporaryDirectory() as folder:
@@ -450,6 +482,16 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(result["text"], "")
             self.assertEqual(result["files"][0]["data"], marker)
             self.assertEqual(base64.b64decode(result["files"][1]["data"]), b"Report")
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                def mixed(*_):
+                    (root / "out" / "report.txt").write_text("Report")
+                    return {"choices": [{"finish_reason": "stop", "message": {
+                        "role": "assistant", "content": "Report ready.\nAPI_KEY=example",
+                    }}]}
+                exchange.side_effect = mixed
+                self.assertEqual(ask(job, 8642, "local-key", "remote-key", root),
+                                 {"id": job["id"], "status": "withheld"})
             with tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 def link(*_):

@@ -26,10 +26,47 @@ INLINE_IMAGE = re.compile(r"!\[image\]\(data:image/(png|jpeg|gif|webp);base64,([
 FAILURES = (OSError, http.client.HTTPException, ValueError, RecursionError)
 SENSITIVE = re.compile(
     r"(?i)\b(?:bearer|authorization|api[ _-]?key|password|wachtwoord|access[ _-]?token|"
-    r"cookie|private[ _-]?key|secret)\s*[:= ]|-----BEGIN|(?:gh[pousr]_|github_pat_|glpat-|"
+    r"cookie|private[ _-]?key|secret)\s*[:= ]|"
+    r"""(?<![\w-])(?:[\w-]*(?:token|password|passwd|secret|api[_-]?key)|wachtwoord|authorization|cookie)["']?\s*[:=]|"""
+    r"-----BEGIN|(?:gh[pousr]_|github_pat_|glpat-|"
     r"sk-[a-z0-9_-]{12}|xox[baprs]-|AKIA|ASIA)|(?-i:\b[A-Z][A-Z0-9_]*\s*=)|"
     r"\b[a-f0-9]{48,}\b|://[^/\s]+:[^/\s]+@"
 )
+REDACTED = "@space:redacted"
+# Only mask self-contained assignments. A loose match is evidence to block,
+# not enough information to decide where a potentially multi-line value ends.
+ASSIGNMENT = re.compile(
+    r"(?:export[ \t]+)?[\w.-]+[ \t]*[:=][ \t]*(?:(?:Bearer|Basic)[ \t]+)?"
+    r"""(?P<quote>['"]?)(?P<value>[\w./+@%=:~-]+)(?P=quote)[ \t]*""", re.IGNORECASE,
+)
+
+
+def safe_reply(reply, key, bridge_token):
+    if key in reply or bridge_token in reply or "-----BEGIN" in reply.upper():
+        return None
+    if not SENSITIVE.search(reply):
+        return reply
+    if len(reply) > 16000 or "```" in reply or "~~~" in reply or REDACTED in reply:
+        return None
+    lines = reply.splitlines()
+    values = set()
+    for i, line in enumerate(lines):
+        if not SENSITIVE.search(line):
+            continue
+        match = ASSIGNMENT.fullmatch(line.strip())
+        if (not match or match["value"].lower() in {"bearer", "basic"} or "://" in line
+                or not any(c.isalnum() for c in match["value"])
+                or (i + 1 < len(lines) and lines[i + 1].startswith((" ", "\t")))):
+            return None
+        values.add(match["value"])
+        lines[i] = REDACTED
+    visible = "\n".join(line for line in lines if line != REDACTED)
+    masked = "\n".join(lines)
+    if (not values or not any(c.isalpha() for c in visible) or SENSITIVE.search(masked)
+            or len(masked.encode("utf-16-le")) > 32000
+            or any(value in visible for value in values) or key in masked or bridge_token in masked):
+        return None
+    return masked
 
 
 def private_key(filename):
@@ -119,7 +156,8 @@ def collect_files(root, reply, key, bridge_token):
         ext = extension(name)
         if not data or len(data) > remaining or len(files) >= 8:
             raise ValueError("Invalid delivery size")
-        if (key.encode() in data or bridge_token.encode() in data or SENSITIVE.search(name)
+        if (key in name or bridge_token in name or SENSITIVE.search(name)
+                or key.encode() in data or bridge_token.encode() in data
                 or (ext in TEXT and SENSITIVE.search(data.decode("utf-8")))):
             raise ValueError("Sensitive attachment")
         remaining -= len(data)
@@ -188,10 +226,11 @@ def ask(job, port, key, bridge_token, root=None):
                 return {"id": ident, "status": "withheld"}
         if not reply.strip() and not files:
             return result
-        if SENSITIVE.search(reply) or key in reply or bridge_token in reply:
+        filtered = safe_reply(reply, key, bridge_token)
+        if filtered is None or (filtered != reply and (files or reason == "length")):
             return {"id": ident, "status": "withheld"}
         # The portal limits strings in UTF-16 code units, not Python code points.
-        short = reply.encode("utf-16-le")[:32000].decode("utf-16-le", errors="ignore")
+        short = filtered.encode("utf-16-le")[:32000].decode("utf-16-le", errors="ignore")
         status = "partial" if reason == "length" or short != reply else "answered"
         return {"id": ident, "status": status, "text": short, **({"files": files} if files else {})}
     except (*FAILURES, KeyError, IndexError, TypeError) as error:
