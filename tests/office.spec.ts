@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { TOTP } from 'otpauth'
 import { buildApp } from '../server/app'
@@ -35,7 +35,12 @@ test.afterEach(async () => {
   await app?.close()
 })
 
+// Software WebGL can spend several seconds compiling the first frame after each mount.
+const projected = (label: Locator) =>
+  expect(label).toHaveAttribute('style', /translate\(/, { timeout: 45000 })
+
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {
+  test.setTimeout(120000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -50,7 +55,7 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await expect(portraits).toHaveCount(7)
   const designs = await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))
   expect(new Set(designs).size).toBe(designs.length)
-  await expect.poll(() => henk.evaluate((e) => e.style.transform)).toContain('translate')
+  await projected(henk)
   const initial = await henk.boundingBox()
   await page.getByRole('button', { name: 'Draai rechts' }).click()
   await expect.poll(async () => (await henk.boundingBox())?.x).not.toEqual(initial?.x)
@@ -70,19 +75,46 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await page.getByLabel('Simulatie').selectOption('social')
   await expect(page.locator('.members').getByText('In overleg')).toHaveCount(4)
   await expect(page.locator('.members').getByText('Pauze')).toHaveCount(3)
-  expect(await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))).toEqual(designs)
+  expect(await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))).toEqual(
+    designs,
+  )
   await henk.click()
   await expect(page.getByRole('complementary', { name: 'Henk' })).toBeVisible()
   expect(errors).toEqual([])
 })
 
 test('returns from the board after the old canvas releases WebGL', async ({ page }) => {
+  test.setTimeout(120000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const office = page.getByRole('button', { name: 'Kantoor', exact: true })
   const canvas = page.locator('.stage canvas')
   const desk = page.getByRole('button', { name: /Bekijk Henk/ })
-  await expect.poll(() => desk.evaluate((e) => e.style.transform)).toContain('translate')
+  await projected(desk)
+  const labels = page.locator('.tag:visible')
+  const points = () =>
+    labels.evaluateAll((nodes) =>
+      nodes.slice(0, 2).map((node) => {
+        const rect = node.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }),
+    )
+  const [a, b] = await points()
+  const cdp = await page.context().newCDPSession(page)
+  const fingers = (dx: number) => [
+    { id: 1, x: a.x + dx, y: a.y },
+    { id: 2, x: a.x, y: a.y },
+  ]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(90) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(135) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect
+    .poll(async () => {
+      const [start, end] = await points()
+      return Math.hypot(end.x - start.x - 1.5 * (b.x - a.x), end.y - start.y - 1.5 * (b.y - a.y))
+    })
+    .toBeLessThan(4)
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
   const original = await canvas.evaluateHandle((element) => element)
   await page.getByRole('button', { name: 'Takenbord' }).click()
   await expect(page.getByRole('heading', { name: 'Takenbord' })).toBeVisible()
@@ -91,7 +123,7 @@ test('returns from the board after the old canvas releases WebGL', async ({ page
   await original.dispose()
   await expect(office).toBeEnabled()
   await office.click()
-  await expect.poll(() => desk.evaluate((e) => e.style.transform)).toContain('translate')
+  await projected(desk)
   await canvas.dispatchEvent('webglcontextlost')
   await expect(page.getByText(/3D is niet beschikbaar/)).toBeVisible()
 })
@@ -196,7 +228,9 @@ test('installs the root worker with local icons and shows no private data offlin
   }
 })
 
-test('filters the activity timeline and opens a read-only task from the board', async ({ page }) => {
+test('filters the activity timeline and opens a read-only task from the board', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Takenbord' }).click()
@@ -221,7 +255,9 @@ test('filters the activity timeline and opens a read-only task from the board', 
   await expect(page.locator('.views')).toContainText('Mislukt')
 })
 
-test('shows a blocked task question without replacing the current task on mobile', async ({ page }) => {
+test('shows a blocked task question without replacing the current task on mobile', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.getByLabel('Simulatie').selectOption('attention')
@@ -233,6 +269,63 @@ test('shows a blocked task question without replacing the current task on mobile
   await expect(details).toContainText('Terminal')
   await expect(details).toContainText('Openstaande taakvragen')
   await expect(details).toContainText('review zelf plaatsen')
+})
+
+test('edits a role, pins a desk and reopens the saved design and About page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() =>
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+  )
+  await page.goto('/')
+  const open = async (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const portrait = page.locator('.list button').filter({ hasText: 'Finn' }).locator('.portrait')
+  const initial = await portrait.innerHTML()
+  await open('Account')
+  await open('Rollen & uiterlijk')
+  await page.locator('.studio-options button').filter({ hasText: 'Coder' }).click()
+  await page.getByRole('combobox', { name: 'Outfit', exact: true }).selectOption('security')
+  await open('Opslaan')
+  await expect(page.getByText('Opgeslagen')).toBeVisible()
+  await open('Terug')
+  await open('Kantoorindeling')
+  await page.locator('.studio-options button').filter({ hasText: 'Finn' }).click()
+  await page.getByRole('combobox', { name: 'Vaste werkplek' }).selectOption('0')
+  await open('Opslaan')
+  await expect(page.getByText('Opgeslagen')).toBeVisible()
+  await page.reload()
+  await expect.poll(() => portrait.innerHTML()).not.toEqual(initial)
+  await open('Account')
+  await open('Kantoorindeling')
+  await expect(page.locator('.seat-plan button').first()).toContainText('Finn')
+  await page.locator('.studio-options button').filter({ hasText: 'Mila' }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'Vaste werkplek' }).locator('option[value="0"]'),
+  ).toBeDisabled()
+  await open('Terug')
+  await open('Rollen & uiterlijk')
+  await page.getByLabel('Nieuwe rol').fill('Ontwerper')
+  await open('Toevoegen')
+  await open('Per agent')
+  await page.locator('.studio-options button').filter({ hasText: 'Finn' }).click()
+  await page.getByRole('combobox', { name: 'Rol toewijzen' }).selectOption({ label: 'Ontwerper' })
+  await page.getByLabel('Eigen outfit voor deze agent').check()
+  await page.getByRole('combobox', { name: 'Outfit', exact: true }).selectOption('writer')
+  await open('Opslaan')
+  await expect(page.getByText('Opgeslagen')).toBeVisible()
+  await page.reload()
+  await expect(
+    page.locator('.list #team-members button').filter({ hasText: 'Finn' }),
+  ).toContainText('Ontwerper')
+  await open('Account')
+  await open('Rollen & uiterlijk')
+  await open('Per agent')
+  await page.locator('.studio-options button').filter({ hasText: 'Finn' }).click()
+  await expect(page.getByRole('combobox', { name: 'Outfit', exact: true })).toHaveValue('writer')
+  await open('Terug')
+  await open('Over deze app')
+  await expect(page.locator('.about-brand')).toContainText(/Versie \d+\.\d+\.\d+/)
+  await page.getByText('Componenten en licenties').click()
+  await expect(page.getByText('Three.js', { exact: true })).toBeVisible()
 })
 
 test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
@@ -286,7 +379,12 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await expect(page.getByRole('button', { name: 'Wachtwoord met MFA' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Passkey' }).click()
   await expect(page.getByText('Nog geen agenten ontvangen')).toBeVisible()
-  const envelope = { version: 1, mode: 'live', sourceId: 'office', observedAt: new Date().toISOString() }
+  const envelope = {
+    version: 1,
+    mode: 'live',
+    sourceId: 'office',
+    observedAt: new Date().toISOString(),
+  }
   const sent = await page.request.post('/api/v1/events', {
     headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
     data: [
@@ -299,7 +397,12 @@ test('live: passkey setup, logout and login, authenticated event stream and text
         agentId: 'dynamic',
         data: {
           name: '<b>New</b>',
-          state: { kind: 'waiting', request: '@space:approval', urgency: 2, since: envelope.observedAt },
+          state: {
+            kind: 'waiting',
+            request: '@space:approval',
+            urgency: 2,
+            since: envelope.observedAt,
+          },
           sessions: [],
           jobs: [],
           visitors: [],
@@ -370,7 +473,8 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   expect(await (await relay({ poll: true })).json()).toEqual({})
   await page.keyboard.press('Escape')
   expect((await relay({ id: job.id, status: 'answered', text: '<b>Nog niet</b>' })).ok()).toBe(true)
-  expect((await (await relay({ poll: true })).json()).text).toBe('En de documentatie?')
+  const followUp = await (await relay({ poll: true })).json()
+  expect(followUp.text).toBe('En de documentatie?')
   await expect(page.locator('html')).toHaveAttribute('data-badge', '1')
   await page.getByRole('button', { name: /Chat met Henk · 1 ongelezen/ }).click()
   await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
@@ -380,4 +484,58 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await page.reload()
   await page.getByRole('button', { name: 'Chat met Henk' }).click()
   await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
+  await relay({ id: followUp.id, status: 'answered', text: 'Volgt.' })
+  await expect(chat.getByText('Volgt.')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-badge', '0')
+  await relay({ poll: true, files: true })
+  await page.reload()
+  await page.getByRole('button', { name: 'Chat met Henk' }).click()
+  await expect(chat.getByRole('button', { name: 'Bijlagen toevoegen' })).toBeEnabled()
+  const drop = await page.evaluateHandle(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['Voorbeeldtekst'], 'voorbeeld.md', { type: 'text/markdown' }))
+    return dt
+  })
+  await chat.locator('.chat-log').dispatchEvent('dragover', { dataTransfer: drop })
+  await expect(chat.getByText('Laat je bijlagen hier los')).toBeVisible()
+  await chat.locator('.chat-log').dispatchEvent('drop', { dataTransfer: drop })
+  await expect(chat.getByRole('button', { name: /Verwijder bijlage voorbeeld.md/ })).toBeVisible()
+  await chat.locator('input[type=file]').setInputFiles('public/icon-192.png')
+  await chat.getByRole('textbox').evaluate(async (input) => {
+    const dt = new DataTransfer()
+    dt.items.add(
+      new File([await (await fetch('/icon-192.png')).blob()], 'screenshot.png', {
+        type: 'image/png',
+      }),
+    )
+    input.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }),
+    )
+  })
+  await expect(chat.getByRole('button', { name: 'Verwijder bijlage screenshot.png' })).toBeVisible()
+  await chat.getByRole('button', { name: 'Verwijder bijlage icon-192.png' }).click()
+  const chatUrl = '**/api/v1/chat'
+  await page.route(chatUrl, (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 413 }) : route.continue(),
+  )
+  await chat.getByRole('button', { name: 'Versturen' }).click()
+  await expect(chat.getByRole('alert')).toContainText('uploadlimiet')
+  await page.unroute(chatUrl)
+  await chat.getByRole('button', { name: 'Versturen' }).click()
+  await expect(chat.locator('.chat-file')).toHaveCount(2)
+  await expect
+    .poll(() =>
+      chat.locator('.chat-file img').evaluate((img) => (img as HTMLImageElement).naturalWidth),
+    )
+    .toBe(192)
+  const fileJob = await (await relay({ poll: true, files: true })).json()
+  expect(fileJob.files.map((file: { name: string }) => file.name)).toEqual([
+    'voorbeeld.md',
+    'screenshot.png',
+  ])
+  await relay({ id: fileJob.id, status: 'answered', text: '', files: [fileJob.files[0]] })
+  await expect(chat.locator('.chat-file')).toHaveCount(3)
+  const download = page.waitForEvent('download')
+  await chat.locator('.chat-file').last().click()
+  expect((await download).suggestedFilename()).toBe('voorbeeld.md')
 })

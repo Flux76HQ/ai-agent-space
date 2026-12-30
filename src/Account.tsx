@@ -7,6 +7,8 @@ import {
   mdiLockOutline,
   mdiLogout,
   mdiInformationOutline,
+  mdiHanger,
+  mdiFloorPlan,
 } from '@mdi/js'
 import { Mdi } from './Mdi'
 import { AppOptions, clearDevice } from './Pwa'
@@ -16,6 +18,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser'
 import { t } from './nl'
+import { About } from './About'
 
 export interface Session {
   stage: 'setup' | 'enroll' | 'login' | 'owner'
@@ -70,17 +73,34 @@ export function Access({ children }: { children: (session: Session) => ReactNode
   )
 }
 
-export function Account({ session, close }: { session: Session; close?: () => void }) {
+export function Account({
+  session,
+  close,
+  customize,
+}: {
+  session: Session
+  close?: () => void
+  customize?: (page: 'appearance' | 'seating') => void
+}) {
   const [step, set] = useState<'method' | 'password' | 'code' | 'about'>('method')
   const [error, fail] = useState(false),
     [busy, lock] = useState(false)
   const [qr, image] = useState(''),
-    [secret, show] = useState(''),
-    [version, report] = useState('')
+    [secret, show] = useState('')
   const login = session.stage === 'login',
     settings = session.stage === 'owner',
     setup = session.stage === 'setup'
   const title = setup ? t.setup : login ? t.signIn : settings ? t.account : t.choose
+  if (settings && step === 'about')
+    return (
+      <About
+        back={() => set('method')}
+        close={() => {
+          set('method')
+          close?.()
+        }}
+      />
+    )
   const reload = () => location.reload()
   async function run(action: () => Promise<void>) {
     if (busy) return
@@ -139,7 +159,7 @@ export function Account({ session, close }: { session: Session; close?: () => vo
           </button>
         )}
       </div>
-      <h2>{step === 'about' ? t.about : title}</h2>
+      <h2>{title}</h2>
       {error && <p role="alert">{t.denied}</p>}
       <fieldset disabled={busy}>
         {setup || step === 'password' || step === 'code' ? (
@@ -205,15 +225,20 @@ export function Account({ session, close }: { session: Session; close?: () => vo
               </button>
             )}
           </form>
-        ) : step === 'about' ? (
-          <>
-            <p>
-              {t.title} · {version}
-            </p>
-            <button onClick={() => set('method')}>{t.back}</button>
-          </>
         ) : (
           <>
+            {settings && customize && (
+              <>
+                <button onClick={() => customize('appearance')}>
+                  <Mdi path={mdiHanger} />
+                  {t.appearance}
+                </button>
+                <button onClick={() => customize('seating')}>
+                  <Mdi path={mdiFloorPlan} />
+                  {t.seating}
+                </button>
+              </>
+            )}
             {settings && !session.recent ? (
               <p>{t.recent}</p>
             ) : (
@@ -278,14 +303,7 @@ export function Account({ session, close }: { session: Session; close?: () => vo
                   <Mdi path={mdiLogout} />
                   {t.signOut}
                 </button>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      report((await request<{ version: string }>('/api/version')).version)
-                      set('about')
-                    })
-                  }
-                >
+                <button onClick={() => set('about')}>
                   <Mdi path={mdiInformationOutline} />
                   {t.about}
                 </button>

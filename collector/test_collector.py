@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import runpy
@@ -20,7 +21,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import yaml
-from chat_bridge import ask
+from chat_bridge import ask, prepare_turn
 from delivery import Endpoint, Outbox, delay, deliver
 from metadata import block_request, iso, opaque, summary
 
@@ -358,6 +359,45 @@ class Fixtures(unittest.TestCase):
                 outcome = ask(job, 8642, key, token)
                 self.assertEqual(outcome["status"], status)
                 self.assertEqual("text" in outcome, status == "partial")
+
+    def test_chat_prepares_images_and_private_documents_without_using_user_paths(self):
+        image = (ROOT.parent / "public/icon-192.png").read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            content = prepare_turn(root, "Review", [
+                {"name": "voorbeeld.png", "data": base64.b64encode(image).decode()},
+                {"name": "notes.md", "data": "YWJj"},
+            ])
+            self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+            self.assertEqual((root / "in" / "1.png").read_bytes(), image)
+            self.assertEqual((root / "in" / "2.md").read_bytes(), b"abc")
+            self.assertFalse((root / "in" / "notes.md").exists())
+        self.assertFalse(root.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Linux file descriptor checks")
+    def test_chat_returns_only_explicit_per_turn_files_and_inline_images(self):
+        job = {"id": str(uuid4()), "thread": str(uuid4()), "text": "Please share a report"}
+        marker = base64.b64encode((ROOT.parent / "public/icon-192.png").read_bytes()).decode()
+        with patch("chat_bridge.exchange") as exchange:
+            def turn(*_):
+                (self.path / "out" / "report.txt").write_text("Report")
+                return {"choices": [{"finish_reason": "stop", "message": {
+                    "role": "assistant", "content": f"![image](data:image/png;base64,{marker})",
+                }}]}
+            exchange.side_effect = turn
+            result = ask(job, 8642, "local-key", "remote-key", self.path)
+            self.assertEqual(result["text"], "")
+            self.assertEqual(result["files"][0]["data"], marker)
+            self.assertEqual(base64.b64decode(result["files"][1]["data"]), b"Report")
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                def link(*_):
+                    (root / "out" / "secret.txt").symlink_to(self.path / "out" / "report.txt")
+                    return {"choices": [{"finish_reason": "stop", "message": {
+                        "role": "assistant", "content": "Ready",
+                    }}]}
+                exchange.side_effect = link
+                self.assertEqual(ask(job, 8642, "local-key", "remote-key", root)["status"], "withheld")
 
     def test_kanban_routes_only_human_waits_and_counts_distinct_terminal_failures(self):
         second = self.home / "profiles/reviewer"

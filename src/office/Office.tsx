@@ -15,6 +15,7 @@ import { Group, MathUtils, OrthographicCamera, PCFShadowMap, PMREMGenerator, Vec
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
+import { look, type Look, type Uniform } from '../people'
 import { describe, t } from '../nl'
 import { Status } from '../Status'
 import { Board, Monitor } from './Screens'
@@ -36,6 +37,8 @@ import {
 
 interface Props {
   data: OfficeView
+  desks: Look[]
+  visitor: Uniform
   selected?: Agent
   onSelect: (id: string) => void
   onClose: () => void
@@ -118,7 +121,14 @@ function Room(props: CameraProps) {
   })
   const end = room.end,
     night = hour < 7 || hour >= 19
-  const floor = useMemo(() => studio(n, room), [n, room])
+  const floor = useMemo(() => studio(props.desks, room), [props.desks, room])
+  const guestLooks = useMemo(
+    () =>
+      new Map(
+        agents.flatMap((a) => a.visitors.map((v) => [v.id, look(v.id, props.visitor)] as const)),
+      ),
+    [props.visitor, JSON.stringify(agents.flatMap((a) => a.visitors.map((v) => v.id)))],
+  )
   const wall = useMemo(rear, [])
   const bulbs = useMemo(() => lamps(room, night), [room, night])
   const side = useMemo(() => windows(end), [end])
@@ -176,7 +186,7 @@ function Room(props: CameraProps) {
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
     invalidate()
-  }, [gl, room, night, invalidate])
+  }, [gl, room, night, invalidate, floor])
   useFrame((_, delta) => {
     const orbit = controls.current
     if (!orbit || !(camera instanceof OrthographicCamera)) return
@@ -305,24 +315,26 @@ function Room(props: CameraProps) {
               : target >= 0
                 ? deskPlace(room, target, true)
                 : home
-        const props = {
+        const figureProps = {
           index: i,
           reduced,
           home,
           onClick: () => onSelect(id),
         }
         return (
-          <Fragment key={id}>
-            <Monitor agent={agent} index={i} onClick={props.onClick} />
-            {state.kind !== 'offline' && <Figure id={id} state={state} place={place} {...props} />}
+          <Fragment key={`${id}:${i}`}>
+            <Monitor agent={agent} index={i} onClick={figureProps.onClick} />
+            {state.kind !== 'offline' && (
+              <Figure appearance={props.desks[i]} state={state} place={place} {...figureProps} />
+            )}
             {agent.visitors.map((visitor) => (
               <Figure
                 key={visitor.id}
-                id={visitor.id}
+                appearance={guestLooks.get(visitor.id)!}
                 state={{ kind: 'working' }}
                 place={home}
                 visitor
-                {...props}
+                {...figureProps}
               />
             ))}
           </Fragment>
@@ -340,6 +352,70 @@ export default function Office(props: Props) {
   const labels = useRef<HTMLDivElement>(null),
     controls = useRef<Controls>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const stage = useRef<HTMLElement>(null)
+  const pinching = useRef(false)
+  useEffect(() => {
+    const element = stage.current!
+    let startDistance = 0,
+      startZoom = 0
+    let damping = false
+    const midpoint = new Vector3()
+    const anchor = new Vector3()
+    function pinch(event: TouchEvent) {
+      const c = controls.current
+      if (!c || !(c.object instanceof OrthographicCamera)) return
+      if (!event.touches.length) {
+        if (startDistance) {
+          c.enabled = true
+          c.enableDamping = damping
+          startDistance = 0
+        }
+        return
+      }
+      if (event.touches.length === 1) {
+        if (event.type === 'touchstart') pinching.current = false
+        return
+      }
+      if (event.cancelable) event.preventDefault()
+      const [a, b] = Array.from(event.touches)
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+      if (distance < 1) return
+      const rect = canvas.current!.getBoundingClientRect()
+      const camera = c.object
+      midpoint.set(
+        (a.clientX + b.clientX - 2 * rect.left) / rect.width - 1,
+        1 - (a.clientY + b.clientY - 2 * rect.top) / rect.height,
+        0,
+      )
+      if (!startDistance) {
+        // Capture both fingers at stage level: a second finger can land on a DOM name tag.
+        pinching.current = true
+        c.enabled = false
+        damping = c.enableDamping
+        c.enableDamping = false
+        c.dispatchEvent({ type: 'start', target: c })
+        c.update()
+        startDistance = distance
+        startZoom = camera.zoom
+        anchor.copy(midpoint).unproject(camera)
+        return
+      }
+      camera.zoom = MathUtils.clamp((startZoom * distance) / startDistance, c.minZoom, c.maxZoom)
+      camera.updateProjectionMatrix()
+      midpoint.unproject(camera).sub(anchor)
+      camera.position.sub(midpoint)
+      c.target.sub(midpoint)
+      camera.updateMatrixWorld()
+      c.update()
+      c.dispatchEvent({ type: 'change', target: c })
+    }
+    const events = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const
+    for (const name of events)
+      element.addEventListener(name, pinch, { capture: true, passive: false })
+    return () => {
+      for (const name of events) element.removeEventListener(name, pinch, true)
+    }
+  }, [])
   const [supported] = useState(() => {
     const probe = document.createElement('canvas').getContext('webgl2')
     probe?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -375,6 +451,16 @@ export default function Office(props: Props) {
   }
   return (
     <section
+      ref={stage}
+      onPointerDownCapture={(event) => {
+        if (event.pointerType !== 'touch') pinching.current = false
+      }}
+      onClickCapture={(event) => {
+        if (pinching.current && event.detail) {
+          event.stopPropagation()
+          pinching.current = false
+        }
+      }}
       className="stage"
       aria-label={t.office}
       onKeyDown={(event) => {

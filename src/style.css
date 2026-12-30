@@ -140,6 +140,21 @@
   padding: 12px 4px;
   overflow-wrap: anywhere;
 }
+.drop-target {
+  position: absolute;
+  inset: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  pointer-events: none;
+  background: var(--cp-panel-strong);
+  color: var(--cp-accent);
+  border: 2px dashed var(--cp-accent);
+  border-radius: 14px;
+  font-weight: 650;
+}
 .bubble {
   width: fit-content;
   max-width: 92%;
@@ -155,6 +170,30 @@
 .bubble p {
   margin-top: 4px;
   white-space: pre-wrap;
+}
+.chat-file {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--cp-link);
+  overflow-wrap: anywhere;
+}
+.chat-file img {
+  display: block;
+  max-width: 100%;
+  max-height: 168px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+}
+.file-tray {
+  overflow: auto;
+  max-height: 12dvh;
+}
+.file-tray button {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .chat-state,
 .chat form p {

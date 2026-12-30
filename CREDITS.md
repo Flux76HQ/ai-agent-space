@@ -4,7 +4,11 @@ All models, furniture, plants, characters, portraits, wall art and display textu
 were created for AI Agent Space. `src/office` builds the robot shells, articulated
 joints, curved visors, oak floor, prints and skyline from procedural geometry
 and local canvas drawings. `src/Portrait.tsx` draws the matching SVG portraits. No model
-packs, downloaded textures, screenshot assets, brand marks or web fonts are used.
+packs, downloaded textures, screenshot assets or web fonts are used.
+
+- Role outfits, accessories and department furniture are original procedural
+  designs. The About screen uses the publisher's Flux76 wordmarks, bundled
+  locally as `public/flux76-light.png` and `public/flux76-dark.png`.
 
 - [Three.js](https://github.com/mrdoob/three.js) — MIT, including RoundedBoxGeometry,
   BufferGeometryUtils and the procedural RoomEnvironment for reflections.

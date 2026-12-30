@@ -1,13 +1,14 @@
-import { graphite, look } from './people'
+import { graphite, type Look } from './people'
 
-export function Portrait({ id }: { id: string }) {
-  const { paint, light, shell, crown, eyes, side, badge } = look(id)
+export function Portrait({ appearance }: { appearance: Look }) {
+  const { paint, light, shell, crown, eyes, side, glasses, accent, grade, outfit } = appearance
   return (
     <svg className="portrait" viewBox="0 0 48 48" aria-hidden="true" strokeLinecap="round">
       <circle cx="24" cy="25" r="22" fill={paint} opacity=".22" />
       <path d="M9 41 Q11 32 24 32 Q37 32 39 41 Q24 53 9 41" fill={paint} />
       <path d="M16 37 L21 46 H27 L32 37" fill={shell} />
-      <circle cx="24" cy="41" r={badge === 1 ? 3 : 2.4} fill={paint} />
+      <circle cx="24" cy="41" r={grade === 'lead' || grade === 'senior' ? 3 : 2.4} fill={accent} />
+      {outfit === 'lead' && <path d="M21 37 H27 L25 45 H23Z" fill={accent} />}
       {crown === 'audio' && (
         <path d="M7 24 Q5 5 24 5 T41 24" stroke={paint} strokeWidth="3" fill="none" />
       )}
@@ -43,6 +44,19 @@ export function Portrait({ id }: { id: string }) {
       <rect x="9.6" y="14" width="28.8" height="20" rx="9" fill={graphite} />
       <path d="M13 21 Q14 16 21 16" stroke={shell} opacity=".25" fill="none" />
       {crown === 'peak' && <path d="M6 15 Q9 5 25 6 Q38 6 42 15 L31 17 H15Z" fill={paint} />}
+      {crown === 'beret' && (
+        <g transform="rotate(7 24 10)">
+          <ellipse cx="24" cy="9" rx="18" ry="6" fill={paint} />
+          <circle cx="21" cy="3" r="2" fill={paint} />
+          <path d="M41 18L42 4" stroke="#ffc343" strokeWidth="2.5" />
+        </g>
+      )}
+      {crown === 'radio' && (
+        <>
+          <path d="M9 15H39M40 19L43 5" stroke={accent} strokeWidth="2" />
+          <path d="M39 24L36 29H33" stroke={graphite} strokeWidth="2.5" />
+        </>
+      )}
       {[18, 30].map((x) => (
         <g key={x}>
           <ellipse
@@ -56,6 +70,21 @@ export function Portrait({ id }: { id: string }) {
           <ellipse cx={x < 24 ? 14.5 : 33.5} cy="27" rx="1.9" ry="1" fill="#ff9c85" />
         </g>
       ))}
+      {glasses !== 'none' && (
+        <g fill="none" stroke={outfit === 'writer' ? paint : '#d6a24b'} strokeWidth="1.4">
+          {[18, 30].map((x) => (
+            <rect
+              key={x}
+              x={x - 5.3}
+              y="17.9"
+              width="10.6"
+              height="10.2"
+              rx={glasses === 'round' ? 5 : 1.5}
+            />
+          ))}
+          <path d="M23 22H25" />
+        </g>
+      )}
       <path d="M21 28 Q24 31 27 28" stroke={light} strokeWidth="1.6" fill="none" />
     </svg>
   )

@@ -291,13 +291,44 @@ minutes, on a failed or uncertain predecessor, or on portal restart.
 A random portal transcript ID (`X-Hermes-Session-Id`)
 and message ID (`Idempotency-Key`) accompany `POST /v1/chat/completions`.
 The agent is fixed: no arbitrary URL, profile selector or Discord transcript.
-Only final assistant text is returned (16,000 UTF-16 units maximum), not
+Only final assistant text (16,000 UTF-16 units maximum) and explicit attachments are returned, not
 reasoning, tool traces or response bodies. Sensitive-looking replies are
 withheld; arbitrary secrets in free text cannot be reliably detected. Never
 paste secrets. The portal encrypts the chat and retains exchanges for seven
 days; Hermes has its own history policy. An interrupted bridge may leave
 the outcome unknown after 11 minutes. Check with Henk before resubmitting:
 only delivery of a result is retried, never execution of a command.
+
+### Chat attachments
+
+Start with the **0.0.15 portal** and [proxy upload limits](../README.md#optional-chat-with-henk).
+When upgrading from the 0.0.13 bridge, wait for an empty queue, then run
+only the following from the new `collector` directory as the Hermes user:
+
+```bash
+bash setup.sh chat &&
+/usr/bin/python3 -B ~/.local/lib/ai-agent-space/chat_bridge.py --check &&
+systemctl --user restart ai-agent-space-chat.service &&
+systemctl --user is-active ai-agent-space-chat.service
+```
+
+This replaces both the script and its user unit, not the monitoring plugin.
+No new keys or gateway restart are needed for an already configured bridge.
+The bridge advertises `files: true` when polling; until then use text only.
+To roll back, drain the queue and repeat these commands from the previous
+package before reverting the portal.
+
+The unit creates a private `ai-agent-space-chat` runtime directory (0700).
+Each turn gets separate `in` and `out` directories; incoming files use numbered
+names. Images fitting the local request budget are also sent inline. Larger
+images and documents require the agent's existing file tools and access to
+these paths on the same VM. For a reply, ask Henk to place the intended files
+in the turn's output directory. The bridge also recognises inline image replies.
+It never follows paths in response text. Links, non-regular files and files
+owned by another user are rejected. Temporary files are removed after the turn.
+The service does not isolate processes running as the same Unix user.
+Text filtering cannot reliably detect secrets in files, including screenshots
+or compressed documents. Hermes, its tools and providers may retain copies.
 
 ## Update, rotate, stop or remove
 

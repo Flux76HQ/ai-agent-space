@@ -28,8 +28,10 @@ COPY --from=production /app/node_modules node_modules
 COPY package.json .
 COPY --from=build /app/dist dist
 COPY server server
-COPY src/events.ts src/events.ts
+COPY src/events.ts src/files.ts src/people.ts ./src/
 COPY VERSION .
+ARG GIT_COMMIT
+ENV SPACE_COMMIT=$GIT_COMMIT
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
