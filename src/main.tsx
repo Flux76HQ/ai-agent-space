@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   mdiAccountGroupOutline,
+  mdiBookOpenPageVariantOutline,
   mdiCalendarClockOutline,
   mdiCogOutline,
   mdiOfficeBuildingOutline,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { Agent, OfficeView } from './events'
 import { Access, Account, type Session } from './Account'
-import { Chat } from './Chat'
+import { Chat, type ChatHandle } from './Chat'
 import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
@@ -52,12 +53,14 @@ import './style.css'
 import './studio-settings.css'
 
 const Office = lazy(() => import('./office/Office'))
+const Wiki = lazy(() => import('./Wiki'))
 const menu = {
   office: mdiOfficeBuildingOutline,
   list: mdiAccountGroupOutline,
   board: mdiViewColumnOutline,
   timeline: mdiPulse,
   jobsTitle: mdiCalendarClockOutline,
+  wiki: mdiBookOpenPageVariantOutline,
 }
 const activeStates = new Set(['working', 'thinking', 'tool', 'meeting', 'handoff'])
 
@@ -344,9 +347,21 @@ function App({ session }: { session?: Session }) {
   const settings = useRef<HTMLDialogElement>(null)
   const [focus, select] = useState<string>()
   const lastFocus = useRef<HTMLElement | null>(null)
-  const [page, go] = useState<Page>(() =>
+  const chatRef = useRef<ChatHandle>(null)
+  const prepare = useCallback((text: string) => chatRef.current?.prepare(text) ?? false, [])
+  const [hash, setHash] = useState(location.hash)
+  const [dashboard, go] = useState<Page>(() =>
     matchMedia('(max-width: 720px)').matches ? 'list' : 'office',
   )
+  const page = hash.startsWith('#wiki/') ? 'wiki' : dashboard
+  useEffect(() => {
+    function route() {
+      setHash(location.hash)
+      select(undefined)
+    }
+    window.addEventListener('hashchange', route)
+    return () => window.removeEventListener('hashchange', route)
+  }, [])
   const [rosterOpen, setRosterOpen] = useState(() => !matchMedia('(max-width: 720px)').matches)
   const [listOpen, setListOpen] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -371,6 +386,11 @@ function App({ session }: { session?: Session }) {
   const current = page === 'office' && failed ? 'list' : page
   function navigate(next: Page) {
     select(undefined)
+    if (next === 'wiki') {
+      location.hash = 'wiki/home.md'
+      return
+    }
+    if (page === 'wiki') location.hash = ''
     go(next)
   }
   function open(id: string) {
@@ -417,7 +437,7 @@ function App({ session }: { session?: Session }) {
             <span>{t.city}</span>
             <b>{time(now)}</b>
           </div>
-          {session?.chat && !demo && <Chat {...chat} />}
+          {session?.chat && !demo && <Chat ref={chatRef} {...chat} />}
           {session && (
             <button
               className="icon"
@@ -470,7 +490,7 @@ function App({ session }: { session?: Session }) {
         </p>
       )}
       <div className="workspace">
-        <aside className="rail">
+        <aside className="rail" style={page === 'wiki' ? { display: 'none' } : undefined}>
           <section className="attention card" ref={attention} tabIndex={-1} aria-live="polite">
             <h2>
               <Bell />
@@ -555,7 +575,11 @@ function App({ session }: { session?: Session }) {
             </label>
           )}
         </aside>
-        {page !== 'office' && page !== 'list' ? (
+        {page === 'wiki' ? (
+          <Suspense fallback={<p role="status">{t.wikiLoading}</p>}>
+            <Wiki hash={hash} ask={session?.chat && !demo ? prepare : undefined} />
+          </Suspense>
+        ) : page !== 'office' && page !== 'list' ? (
           <Views key={page} page={page} data={data} open={open} />
         ) : !data.agents.length ? (
           <p className="loading">{t.empty}</p>

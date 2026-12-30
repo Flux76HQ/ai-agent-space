@@ -110,6 +110,24 @@ fingers or use the wheel or trackpad over the office. Only the 3D camera zooms,
 without preset limits; navigation, dialogs and panels stay at their original
 size and position. **Hele kantoor** restores the initial framing.
 
+### Wiki
+
+Set `WIKI_GITHUB_TOKEN` in the server environment (and update the Compose stack)
+to a fine-grained token limited to **Contents: read-only** on
+`Flux76HQ/wiki-for-agents`. Leave it empty to disable access. Only the signed-in
+owner can read `/api/v1/wiki`. The server checks `main` when opening or refreshing
+a page and caches a revision in memory. It downloads one ZIP per revision, keeps
+Markdown and images under `agent-wiki/` only (64 MiB combined), and writes nothing
+to disk. Allow outbound HTTPS to api.github.com and codeload.github.com.
+
+Open **Wiki** or `/#wiki/home.md`, search by title or path, and use **Vernieuwen**
+after a merge. Reading does not require chat. With live owner chat enabled,
+**Vraag Henk om een wijziging** prepares a draft with the document, revision,
+optional section and request. Review it in chat before sending. Henk is asked to
+check the current document, involve `writer` and return a PR link for Helmer.
+That handoff requires the agents to be configured separately; the portal cannot
+create or merge wiki changes.
+
 ### Optional chat with Henk
 
 The default deployment remains read-only. To enable **Chat met Henk** alongside

@@ -31,6 +31,7 @@ export function config(env: NodeJS.ProcessEnv) {
     APP_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     SETUP_KEY: z.string().min(32).or(z.literal('')).default(''),
     COLLECTOR_TOKEN: z.string().min(32),
+    WIKI_GITHUB_TOKEN: z.string().trim().default(''),
     CHAT_BRIDGE_TOKEN: z
       .string()
       .regex(/^(?:[a-f0-9]{64})?$/)
