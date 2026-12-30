@@ -41,7 +41,7 @@ const beat: SpaceEvent = {
   data: { observing: true },
 }
 const pending: Awaited<ReturnType<typeof buildApp>>[] = []
-async function create(settings = cfg) {
+async function create(settings = cfg, pwa = false) {
   const app = await buildApp(settings, ':memory:')
   pending.push(app)
   const jar: Record<string, string> = {}
@@ -49,7 +49,7 @@ async function create(settings = cfg) {
     const result = await app.inject({
       method: 'POST',
       url: `/auth/${route}`,
-      headers: { origin },
+      headers: { origin, ...(pwa ? { 'x-space-mode': 'standalone' } : {}) },
       cookies: { ...jar },
       payload,
     })
@@ -62,6 +62,42 @@ afterEach(async () => {
   vi.mocked(sendNotification).mockClear()
   vi.unstubAllGlobals()
   for (const a of pending.splice(0)) await a.close()
+})
+
+it.each([false, true])('renews only standalone owner sessions on open (PWA: %s)', async (pwa) => {
+  const { app, post, jar } = await create(cfg, pwa)
+  const day = 86400_000
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    await post('setup', { key: cfg.SETUP_KEY })
+    expect((await post('open')).cookies).toHaveLength(0)
+    const entry = await post('password', { username: 'owner', password: secret() })
+    const login = await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+    const name = pwa ? 'space_pwa' : 'space'
+    expect(login.cookies.find((c) => c.name === name)).toMatchObject({
+      maxAge: (pwa ? 14 * day : day / 3) / 1000,
+      httpOnly: true,
+      secure: true,
+    })
+    const status = (standalone: boolean) =>
+      app.inject({
+        url: '/auth/status',
+        cookies: { ...jar },
+        headers: standalone ? { 'x-space-mode': 'standalone' } : {},
+      })
+    expect((await status(!pwa)).json().stage).toBe('login')
+    now.mockReturnValue(start + (pwa ? 13 * day : day / 4))
+    const open = await post('open')
+    expect(open.json()).toMatchObject({ stage: 'owner', recent: false })
+    expect(open.cookies.map((c) => c.maxAge)).toEqual(pwa ? [1209600] : [])
+    now.mockReturnValue(start + 15 * day)
+    expect((await status(pwa)).json().stage).toBe(pwa ? 'owner' : 'login')
+    now.mockReturnValue(start + 27 * day)
+    expect((await post('open')).json().stage).toBe('login')
+  } finally {
+    now.mockRestore()
+  }
 })
 
 it('restricts wiki reads to the owner and caches only the current wiki revision', async () => {

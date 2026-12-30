@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ingest, view, type Space } from './events'
 import { simulator, type Scenario } from './simulator'
 import { localizeCaption } from './nl'
+import { sessionUrl } from './request'
 
 export function useFeed(demo: boolean, scenario: Scenario) {
   const [now, setTime] = useState(Date.now)
@@ -23,7 +24,7 @@ export function useFeed(demo: boolean, scenario: Scenario) {
       const timer = setInterval(refresh, 5000)
       return () => clearInterval(timer)
     }
-    const events = new EventSource('/api/v1/live')
+    const events = new EventSource(sessionUrl('/api/v1/live'))
     const update = (e: MessageEvent<string>) => {
       const batch: unknown = JSON.parse(e.data, localizeCaption)
       if (!Array.isArray(batch)) throw Error('Invalid event batch')

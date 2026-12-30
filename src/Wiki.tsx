@@ -3,7 +3,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
 import { t } from './nl'
-import { request } from './request'
+import { request, sessionHeaders, sessionUrl } from './request'
 import './wiki.css'
 
 type Entry = { path: string; title: string }
@@ -36,7 +36,7 @@ function target(value: string, path: string, revision: string, image: boolean) {
   if (!url.pathname.startsWith('/agent-wiki/')) return undefined
   const file = decode(url.pathname.slice('/agent-wiki/'.length))
   if (image && /\.(png|jpe?g|gif|webp|svg)$/i.test(file))
-    return `/api/v1/wiki?path=${encodeURIComponent(file)}&revision=${revision}`
+    return sessionUrl(`/api/v1/wiki?path=${encodeURIComponent(file)}&revision=${revision}`)
   if (!image && /\.md$/i.test(file)) return link(file) + url.hash
   return undefined
 }
@@ -328,6 +328,7 @@ export default function Wiki({ hash, ask }: { hash: string; ask?: Ask }) {
     async function read() {
       try {
         const response = await fetch('/api/v1/wiki?path=' + encodeURIComponent(path), {
+          headers: sessionHeaders(),
           signal: controller.signal,
         })
         if (!response.ok) {

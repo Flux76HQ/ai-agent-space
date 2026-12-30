@@ -77,8 +77,13 @@ stops working. The server never calls Hermes.
 ### Access policy
 
 One owner, no registration, invitations, agent management controls or email matching.
-All three methods share an eight-hour opaque in-memory session. Restarts require
-sign-in. Enrollment and credential changes require a five-minute setup grant
+All three methods use an eight-hour browser session. The installed standalone
+PWA signs in separately and gets 14 days from sign-in or the last time it was
+opened or brought to the foreground. Polling does not renew it. Standalone mode
+is reported by the client, not proof of installation. Both sessions are opaque
+and in memory: a server restart requires sign-in again. Logout ends the current
+mode's session. Renewal does not count as fresh authentication.
+Enrollment and credential changes require a five-minute setup grant
 or recent authentication. Password sign-in always requires a second factor.
 The server uses Argon2, encrypted TOTP and one-time confirmation; no recovery
 codes. The owner can disable password login only with a registered passkey or

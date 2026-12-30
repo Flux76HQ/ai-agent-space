@@ -12,7 +12,7 @@ import {
 } from '@mdi/js'
 import { Mdi } from './Mdi'
 import { AppOptions, clearDevice } from './Pwa'
-import { request } from './request'
+import { installedMode, request } from './request'
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -52,10 +52,14 @@ export function Access({ children }: { children: (session: Session) => ReactNode
   const [failed, fail] = useState(false)
   useEffect(() => {
     let generation = 0
-    const check = () => {
+    const check = (opening = false) => {
       if (document.visibilityState === 'visible') {
         const current = ++generation
-        void request<Session>('/auth/status')
+        const result =
+          opening && installedMode()
+            ? request<Session>('/auth/open', {})
+            : request<Session>('/auth/status')
+        void result
           .then((value) => {
             if (current !== generation) return
             set(value)
@@ -66,19 +70,24 @@ export function Access({ children }: { children: (session: Session) => ReactNode
           })
       }
     }
-    check()
-    window.addEventListener('pageshow', check)
-    window.addEventListener('online', check)
-    window.addEventListener('space-stream-closed', check)
-    document.addEventListener('visibilitychange', check)
-    const timer = setInterval(check, 30000)
+    const open = () => check(true)
+    const refresh = () => check()
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) open()
+    }
+    open()
+    window.addEventListener('pageshow', restore)
+    window.addEventListener('online', refresh)
+    window.addEventListener('space-stream-closed', refresh)
+    document.addEventListener('visibilitychange', open)
+    const timer = setInterval(refresh, 30000)
     return () => {
       generation++
       clearInterval(timer)
-      window.removeEventListener('pageshow', check)
-      window.removeEventListener('online', check)
-      window.removeEventListener('space-stream-closed', check)
-      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('pageshow', restore)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('space-stream-closed', refresh)
+      document.removeEventListener('visibilitychange', open)
     }
   }, [])
   if (failed)

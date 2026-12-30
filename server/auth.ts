@@ -22,6 +22,12 @@ const digest = (s: string) => createHash('sha256').update(s).digest()
 export const matches = (a: string, b: string) => timingSafeEqual(digest(a), digest(b))
 const fiveMinutes = 300_000
 const sessionLength = 8 * 3600_000
+const pwaLength = 14 * 86400_000
+const pwaMode = (req: FastifyRequest) =>
+  req.headers['x-space-mode'] === 'standalone' ||
+  (req.routeOptions.url?.startsWith('/api/') === true &&
+    (req.query as Record<string, unknown>).pwa === '1')
+const sessionCookie = (pwa: boolean) => (pwa ? 'space_pwa' : 'space')
 const username = z.string().trim().min(1).max(80)
 const login = z.strictObject({ username, password: z.string().min(12).max(256) })
 const key = z.strictObject({ key: z.string().max(256) })
@@ -35,8 +41,11 @@ interface Grant {
   type: 'setup' | 'owner'
   id: string
   created: number
+  expires: number
+  pwa: boolean
 }
 interface Flow {
+  pwa: boolean
   expires: number
   grant?: Grant
   factor?: Local
@@ -91,22 +100,25 @@ export function installAuth(
   const valid = (g?: Grant) =>
     !!g &&
     grants.get(g.id) === g &&
-    Date.now() - g.created < (g.type === 'owner' ? sessionLength : fiveMinutes)
-  function grant(req: FastifyRequest) {
-    const g = grants.get(req.cookies.space ?? '')
-    return valid(g) ? g : undefined
+    Date.now() < g.expires
+  function grant(req: FastifyRequest, pwa = pwaMode(req)) {
+    const g = grants.get(req.cookies[sessionCookie(pwa)] ?? '')
+    return g?.pwa === pwa && valid(g) ? g : undefined
   }
-  function issue(req: FastifyRequest, res: FastifyReply, type: Grant['type']) {
-    grants.delete(req.cookies.space ?? '')
+  function issue(req: FastifyRequest, res: FastifyReply, type: Grant['type'], pwa = pwaMode(req)) {
+    const name = sessionCookie(pwa)
+    grants.delete(req.cookies[name] ?? '')
     const id = random()
-    grants.set(id, { id, type, created: Date.now() })
-    res.setCookie('space', id, { ...cookie, maxAge: type === 'owner' ? sessionLength / 1000 : 300 })
+    const created = Date.now()
+    const ttl = type === 'setup' ? fiveMinutes : pwa ? pwaLength : sessionLength
+    grants.set(id, { id, type, created, pwa, expires: created + ttl })
+    res.setCookie(name, id, { ...cookie, maxAge: ttl / 1000 })
     return { ok: true }
   }
   function begin(req: FastifyRequest, res: FastifyReply, fields: Partial<Flow>) {
     const id = random()
     flows.delete(req.cookies.flow ?? '')
-    flows.set(id, { ...fields, expires: Date.now() + fiveMinutes })
+    flows.set(id, { ...fields, pwa: pwaMode(req), expires: Date.now() + fiveMinutes })
     res.setCookie('flow', id, { ...cookie, maxAge: 300 })
   }
   function consume(req: FastifyRequest, res: FastifyReply) {
@@ -114,7 +126,7 @@ export function installAuth(
     const f = flows.get(id)
     flows.delete(id)
     res.clearCookie('flow', cookie)
-    if (!f || f.expires < Date.now() || (f.grant && grant(req) !== f.grant)) return
+    if (!f || f.expires < Date.now() || (f.grant && grant(req, f.pwa) !== f.grant)) return
     return f
   }
   function canEnroll(g: Grant | undefined) {
@@ -131,7 +143,7 @@ export function installAuth(
       db.prepare('INSERT INTO owner VALUES(1,?)').run(JSON.stringify(method))
       grants.clear()
       flows.clear()
-      return issue(req, res, 'owner')
+      return issue(req, res, 'owner', g.pwa)
     }
     const current = read()!
     if (Object.keys(method).some((k) => Object.hasOwn(current, k))) return denied(res)
@@ -153,7 +165,7 @@ export function installAuth(
   app.addHook('onClose', async () => {
     clearInterval(cleanup)
   })
-  app.get('/auth/status', async (req) => {
+  function status(req: FastifyRequest) {
     const g = grant(req),
       user = read()
     const canSetup = !user && g?.type === 'setup'
@@ -175,6 +187,15 @@ export function installAuth(
           }
         : {}),
     }
+  }
+  app.get('/auth/status', async (req) => status(req))
+  app.post('/auth/open', async (req, res) => {
+    const g = grant(req)
+    if (g?.pwa && g.type === 'owner') {
+      g.expires = Date.now() + pwaLength
+      res.setCookie(sessionCookie(true), g.id, { ...cookie, maxAge: pwaLength / 1000 })
+    }
+    return status(req)
   })
   app.post('/auth/setup', async (req, res) => {
     const input = key.safeParse(req.body)
@@ -184,9 +205,10 @@ export function installAuth(
   })
   app.post('/auth/logout', async (req, res) => {
     forgetDevice(req, res)
-    grants.delete(req.cookies.space ?? '')
+    const name = sessionCookie(pwaMode(req))
+    grants.delete(req.cookies[name] ?? '')
     flows.delete(req.cookies.flow ?? '')
-    res.clearCookie('space', cookie).clearCookie('flow', cookie)
+    res.clearCookie(name, cookie).clearCookie('flow', cookie)
     return { ok: true }
   })
   app.post('/auth/password', async (req, res) => {
@@ -233,7 +255,7 @@ export function installAuth(
     local.last = counter
     if (f.grant) return enroll(req, res, f.grant, { local })
     save({ ...owner, local })
-    return issue(req, res, 'owner')
+    return issue(req, res, 'owner', f.pwa)
   })
   app.post('/auth/password-enabled', async (req, res) => {
     const g = grant(req),
@@ -301,7 +323,7 @@ export function installAuth(
       return denied(res)
     owner.passkey.counter = result.authenticationInfo.newCounter
     save(owner)
-    return issue(req, res, 'owner')
+    return issue(req, res, 'owner', f.pwa)
   })
   app.post('/auth/oidc', async (req, res) => {
     const g = grant(req),
@@ -357,7 +379,7 @@ export function installAuth(
     } else {
       const owner = read()
       if (!linked(owner) || owner?.oidc?.subject !== claims.sub) return denied(res)
-      issue(req, res, 'owner')
+      issue(req, res, 'owner', f.pwa)
     }
     return res.redirect('/')
   })
