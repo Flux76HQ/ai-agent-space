@@ -177,7 +177,7 @@ class Office:
                 rows, counts, archived = board(self.kanban, now)
                 current = {}
                 running = 0
-                for card, seen, block, signal, blocked_at in rows:
+                for card, seen, signal in rows:
                     key = card["id"]
                     owner = card.get("assignee")
                     previous = self.cards.get(key)
@@ -197,17 +197,15 @@ class Office:
                             running = None
                         elif running is not None:
                             running += 1
-                    if card["status"] == "blocked" and block == "needs_input":
-                        if not isinstance(blocked_at, (int, float)) or not 0 < blocked_at <= now:
-                            blocked_at = previous[4] if previous and previous[4] else now
-                    else:
-                        blocked_at = None
-                    current[key] = (card, at, block, signal, blocked_at)
+                    if "input" in card and "since" not in card["input"]:
+                        prior = previous[0].get("input", {}) if previous else {}
+                        card["input"]["since"] = prior.get("since", iso(now))
+                    current[key] = (card, at, signal)
                     events.append(("task.snapshot", at, card, None))
                 for key in self.cards.keys() & set(archived):
-                    events.append(
-                        ("task.snapshot", now, {**self.cards[key][0], "status": "archived"}, None)
-                    )
+                    archived_card = {**self.cards[key][0], "status": "archived"}
+                    archived_card.pop("input", None)
+                    events.append(("task.snapshot", now, archived_card, None))
                 self.cards = current
                 self.totals = {**counts, "running": running}
             else:
@@ -258,19 +256,7 @@ class Office:
         if state["kind"] != "waiting" and move and 0 <= now - move[3] < 15 and move[0] >= at:
             at, state = move[0], {"kind": "handoff", "target": move[1]}
             info["task"] = move[2]
-        # The current blocked row is fresh evidence. Its original event is
-        # only the start of the wait and may predate the collector itself.
-        pending = [row for row in assigned if row[4] is not None and 0 <= now - row[1] <= 60]
-        if pending and state["kind"] != "waiting":
-            card, at, _, _, since = min(pending, key=lambda row: (-row[0]["priority"], row[4]))
-            state = {
-                "kind": "waiting",
-                "request": card["title"],
-                "since": iso(since),
-                "urgency": max(0, card["priority"]),
-            }
-            info["task"] = card["title"]
-        for card, seen, _, signal, _ in assigned:
+        for card, seen, signal in assigned:
             if (
                 card["status"] == "blocked"
                 and signal
@@ -298,7 +284,10 @@ class Office:
 
     def day(self, now):
         states = [self.snapshot(key, now)[2]["state"]["kind"] for key in self.people]
-        waiting = states.count("waiting")
+        waiting = states.count("waiting") + sum(
+            1 for card, at, _ in self.cards.values()
+            if "input" in card and card["assignee"] in self.people and 0 <= now - at <= 60
+        )
         if not waiting and all(s == "unknown" for s in states):
             waiting = None
         return (

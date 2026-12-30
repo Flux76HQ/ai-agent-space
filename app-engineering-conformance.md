@@ -1,6 +1,6 @@
 # AI Agent Space — engineering conformance
 
-Container beta 0.0.11, compatible with collector 0.0.10, 2026-12-30. The first deployment uses a single Node
+Container and collector beta 0.0.12, 2026-12-30. The first deployment uses a single Node
 process with an operator-managed proxy and persistent local SQLite database.
 One isolated VM initiates verified HTTPS requests through the reverse proxy.
 
@@ -13,7 +13,7 @@ instanced WebGL draws (110.1/s; p95 interval 16.6 ms). These are submitted
 frames, not a measurement of physical display refresh. Chromium SwiftShader
 managed only about 3 fps on this host; use the list on software renderers.
 
-The initial JS is about 109 kB gzip. The separately imported office is about
+The initial JS is about 111 kB gzip. The separately imported office is about
 268 kB gzip and exceeds Vite's 500 kB uncompressed chunk warning threshold.
 The phone test checks that the list skips it. Bundled assets are hashed;
 application-data caching, CDN, WebP, search debounce and font preloads do
@@ -56,7 +56,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 20 | Dead letter queues | n/a | Rejections keep FIFO order and emit a journal warning rather than a second sensitive store. | |
 | 21 | Cron jobs | applies | collector/metadata.py reads scheduled metadata only. | application |
 | 22 | WebSockets | n/a | Browser transport is SSE. | |
-| 23 | Long polling | n/a | No command channel. | |
+| 23 | Long polling | n/a | Optional owner chat uses short outbound polls, independent of observation. | |
 | 24 | Server-Sent Events | applies | tests/office.spec.ts exercises authenticated live delivery. | application |
 | 25 | Database indexing | applies | server/store.ts indexes source, stream, sequence and event identity. | application |
 | 26 | Query optimization | partial | server/store.ts bounds event history. Gap: large-board benchmarking. | |
@@ -105,7 +105,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 69 | OAuth | partial | Signed OIDC fixtures in server/app.test.ts. Gap: live Authentik. | application |
 | 70 | JWT rotation | partial | openid-client resolves issuer signing keys. Gap: operator rollover drill. | |
 | 71 | TLS | partial | server/config.ts requires HTTPS except loopback. Gap: proxy policy. | |
-| 72 | Encryption at rest | partial | server/auth.ts encrypts TOTP. Gap: host disk encryption. | |
+| 72 | Encryption at rest | partial | server/auth.ts encrypts TOTP; server/chat.ts encrypts chat with a separate derived key. Gap: host disk encryption. | |
 | 73 | Encryption in transit | partial | README defines HTTPS. Gap: deployment network verification. | |
 | 74 | WAF | not-now | Review proxy policy before deployment. | |
 | 75 | DDoS protection | not-now | Review exposure with proxy. | |
@@ -114,7 +114,7 @@ it cannot certify the operator's storage, proxy, backups or identity provider.
 | 78 | SQL injection | applies | server/store.ts binds values in prepared queries. | |
 | 79 | XSS | applies | server/app.ts sends CSP; Playwright verifies text-only display. | application |
 | 80 | SSRF | applies | server/config.ts limits issuer configuration to the operator. | |
-| 81 | Database migrations | not-now | Initial schema only; revisit at first schema change. | |
+| 81 | Database migrations | applies | server/chat.ts adds an independent table and indexes idempotently at startup. | application |
 | 82 | Schema versioning | applies | events.ts requires version 1. | application |
 | 83 | Disaster recovery | partial | README includes owner recovery. Gap: host restore drill. | |
 | 84 | Backups | partial | README covers offline backup. Gap: host backup schedule. | |

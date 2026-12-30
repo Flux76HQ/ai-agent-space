@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -119,6 +119,69 @@ it('preserves state on disk across replacement, rejects replay, bounds transitio
     after.db.close()
   } finally {
     rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+it('isolates owner chat, claims each instruction once and removes expired history', async () => {
+  const token = secret()
+  const { app, post, jar } = await create({ ...cfg, CHAT_BRIDGE_TOKEN: token })
+  const url = '/api/v1/chat'
+  const bridge = (payload: object, key = token) =>
+    app.inject({
+      method: 'POST',
+      url: url + '/bridge',
+      payload,
+      headers: { authorization: `Bearer ${key}` },
+    })
+  const send = (payload: object, from = origin) =>
+    app.inject({
+      method: 'POST',
+      url,
+      payload,
+      headers: { origin: from },
+      cookies: { ...jar },
+    })
+  const history = () => app.inject({ url, cookies: { ...jar } })
+  const job = { id: randomUUID(), text: 'Hoe gaat het?' }
+  expect((await send(job)).statusCode).toBe(401)
+  expect((await bridge({ poll: true }, cfg.COLLECTOR_TOKEN)).statusCode).toBe(401)
+  expect((await app.inject({ url, headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401)
+  await post('setup', { key: cfg.SETUP_KEY })
+  expect((await history()).statusCode).toBe(401)
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  expect((await send(job, 'https://other.invalid')).statusCode).toBe(403)
+  expect((await bridge({ check: true })).json()).toEqual({ ok: true })
+  expect((await send(job)).statusCode).toBe(503)
+  await bridge({ poll: true })
+  expect((await send({ ...job, profile: 'other' })).statusCode).toBe(400)
+  expect((await send(job)).statusCode).toBe(202)
+  expect((await send(job)).statusCode).toBe(200)
+  expect((await send({ ...job, id: randomUUID() })).statusCode).toBe(409)
+  const claimed = (await bridge({ poll: true })).json()
+  expect(claimed).toEqual({ ...job, thread: expect.any(String) })
+  expect((await bridge({ poll: true })).json()).toEqual({})
+  expect(
+    (await bridge({ id: job.id, status: 'answered', text: 'Goed', reasoning: 'private' })).statusCode,
+  ).toBe(400)
+  const answer = { id: job.id, status: 'answered', text: 'Goed' }
+  expect((await bridge(answer)).statusCode).toBe(200)
+  expect((await bridge(answer)).statusCode).toBe(200)
+  const at = (await history()).json().messages[0].at
+  expect((await history()).json().messages[0]).toMatchObject({ ...job, reply: 'Goed' })
+  await send({ ...job, id: randomUUID() })
+  expect((await bridge({ poll: true })).json().thread).toBe(claimed.thread)
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    clock.mockReturnValue(at + 700000)
+    expect((await history()).json().messages[1].status).toBe('unknown')
+    clock.mockReturnValue(at + 8 * 86400_000)
+    expect((await history()).statusCode).toBe(401)
+    await bridge({ poll: true })
+    clock.mockRestore()
+    expect((await history()).json().messages).toEqual([])
+  } finally {
+    clock.mockRestore()
   }
 })
 

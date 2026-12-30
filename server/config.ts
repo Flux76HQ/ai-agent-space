@@ -31,6 +31,10 @@ export function config(env: NodeJS.ProcessEnv) {
     APP_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     SETUP_KEY: z.string().min(32).or(z.literal('')).default(''),
     COLLECTOR_TOKEN: z.string().min(32),
+    CHAT_BRIDGE_TOKEN: z
+      .string()
+      .regex(/^(?:[a-f0-9]{64})?$/)
+      .default(''),
     SOURCE_ID: z
       .string()
       .regex(/^[\w.-]{1,96}$/)
@@ -51,6 +55,13 @@ export function config(env: NodeJS.ProcessEnv) {
   origin(cfg.PUBLIC_ORIGIN)
   if (new Set([cfg.APP_KEY, cfg.SETUP_KEY, cfg.COLLECTOR_TOKEN]).size !== 3)
     throw Error('Use distinct APP_KEY, SETUP_KEY and COLLECTOR_TOKEN')
+  if (
+    cfg.CHAT_BRIDGE_TOKEN &&
+    [cfg.APP_KEY, cfg.SETUP_KEY, cfg.COLLECTOR_TOKEN, cfg.OIDC_CLIENT_SECRET].includes(
+      cfg.CHAT_BRIDGE_TOKEN,
+    )
+  )
+    throw Error('Generate a separate CHAT_BRIDGE_TOKEN with openssl rand -hex 32')
   if (cfg.OIDC_ISSUER || cfg.OIDC_CLIENT_ID || cfg.OIDC_CLIENT_SECRET) {
     if (!cfg.OIDC_ISSUER || !cfg.OIDC_CLIENT_ID || !cfg.OIDC_CLIENT_SECRET)
       throw Error('Provide all three OIDC settings or none')

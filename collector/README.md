@@ -4,7 +4,8 @@ Install on **the Ubuntu VM running Hermes**, as its unprivileged service user.
 The small SDK plugin sends local nonblocking datagrams, not HTTP. A separate
 systemd user service reads metadata locally, filters it, maintains a private
 queue and initiates HTTPS to the application. Neither part starts, approves,
-changes or messages agents. No Hermes API server or legacy dashboard is needed.
+changes or messages agents. No Hermes API server or legacy dashboard is needed
+for monitoring. The [optional owner chat](#optional-owner-chat) runs separately.
 
 ```mermaid
 flowchart LR
@@ -126,16 +127,25 @@ Do not assume that every client, provider or voice path emits the same hooks.
 
 ## Requests and Discord questions
 
-**Upgrade the app to 0.0.10 or newer before the collector.** Earlier servers
-reject the optional `notices` field with HTTP 400. The new server accepts
-older collectors, but they cannot send possible questions. Follow the
-[update steps](#update-rotate-stop-or-remove) including `refresh-plugins`.
+**Upgrade the app to 0.0.12 or newer before the collector.** Older strict
+servers reject the optional `task.snapshot.data.input` field. The new server
+accepts older collectors but cannot separate their task waits from live waits.
+From collector 0.0.10, the SDK plugin is unchanged: `bash setup.sh update`
+and the collector `--check` are sufficient. No gateway restart is needed.
 
-- **Jij bent nodig** counts agents with confirmed requests. An assigned
+- **Jij bent nodig** counts confirmed requests. An assigned
   `blocked` card with `block_kind=needs_input` remains visible while the
   collector can verify it on the board. The most recent block timestamp
   determines its age, or the first observation if no event time is available.
   Ordinary dependencies, reviews and generic blocks do not imply a human wait.
+  The [latest blocked event](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/hermes_cli/kanban_db.py)
+  supplies `payload.reason` only for `kind=needs_input`. The collector skips
+  payloads above 4 KiB and omits missing, malformed, sensitive, multi-line,
+  duplicate-title or oversized reasons. It sends at most 140 UTF-16 units
+  of printable text, never the whole event, task body or comment thread.
+  Keep reasons short and free of private details. The portal cannot infer
+  that a card was superseded: its source status must change. A board request
+  never overrides a meeting or current work. Only a live input prompt does.
 - **Niet meer bevestigd** shows a previously reported blocking prompt after
   60 seconds without a resolution. It no longer counts or raises a hand.
   A matching `input.resolved` clears it, including timeouts and withdrawals.
@@ -152,7 +162,7 @@ mark. Check for a separate hint, then start another turn in the same session.
 For an actual blocking question ask the agent to use the
 [Discord `clarify` tool](https://hermesagent.com/docs/user-guide/messaging/discord#interactive-prompts-clarify).
 Check that it counts while fresh and clears on resolution. Reply in Discord,
-never in the read-only office.
+not via the separate portal conversation.
 
 ## Live meetings
 
@@ -191,6 +201,76 @@ Sources for v1.1.1: [Groups and group chats](https://hermesagent.com/docs/user-g
 [SDK](https://hermesagent.com/docs/developer-guide/plugins/sdk/hooks#gateway-room-member_activity),
 [task schema](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/gateway/hosted_room_driver.py)
 and [membership checks](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/gateway/hosted_rooms.py).
+
+## Optional owner chat
+
+This is an independent service, **off by default**, not a write mode for
+the collector. It connects only to the configured portal via verified outbound
+HTTPS and the default agent's [Hermes 1.1.1 API](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/features/api-server.md)
+on loopback. It never opens an inbound port. The portal is trusted to issue
+real instructions to this agent. Review its API permissions and unattended
+approval policy first. Do **not** enable automatic approval for this integration.
+The bridge neither requests approval overrides nor resolves approval prompts.
+Discord remains separate and keeps working independently.
+
+1. In Dockhand deploy the 0.0.12+ server and updated Compose definition with
+   `OFFICE_MODE=live` and `CHAT_BRIDGE_TOKEN` set to a fourth independent
+   `openssl rand -hex 32` value. Do not replace the collector token or app key.
+2. Check that the default profile really is Henk. If his local API server is
+   already enabled, reuse its API key and port. Otherwise edit `~/.hermes/.env`
+   privately: set `API_SERVER_ENABLED=true`, `API_SERVER_HOST=127.0.0.1`,
+   `API_SERVER_PORT=8642`, and `API_SERVER_KEY` to a **different** random
+   value. Do not expose this key to Dockhand or the browser. No CORS or LAN
+   listener is required. Only when the API configuration changed, wait for
+   an idle gateway and run `hermes gateway restart` followed by
+   `hermes gateway status`. Do not interrupt active jobs. For a custom port,
+   add a `[chat]` section with `port = 8642` (replace the number) to the
+   existing `~/.config/ai-agent-space/config.ini`.
+3. After updating the collector, in the release's `collector/` directory run
+   these commands as the Hermes user. The two hidden prompts request the
+   **portal bridge token first**, then the **local API key**. The check
+   queries `GET /v1/models` and checks portal authorization without taking
+   any queued instruction.
+
+   ```bash
+   bash setup.sh chat &&
+   (
+     set -eu
+     umask 077
+     cd ~/.config/ai-agent-space
+     read -rsp 'CHAT_BRIDGE_TOKEN: ' portal; echo
+     read -rsp 'API_SERVER_KEY: ' api; echo
+     printf '%s\n' "$portal" > chat-token
+     printf '%s\n' "$api" > chat-api-key
+     chmod 600 chat-token chat-api-key
+   ) &&
+   /usr/bin/python3 -B ~/.local/lib/ai-agent-space/chat_bridge.py --check &&
+   systemctl --user enable --now ai-agent-space-chat.service &&
+   systemctl --user is-active ai-agent-space-chat.service
+   ```
+
+4. Reopen the portal. Select **Chat met Henk** and send a harmless question,
+   followed by a related one to verify continuity. If the service is offline,
+   check `journalctl --user -u ai-agent-space-chat.service -n 20 --no-pager`.
+   After updating keys or the bridge, repeat `bash setup.sh chat` and the
+   check above, then `systemctl --user restart ai-agent-space-chat.service`
+   when idle. To disable, `systemctl --user disable --now ai-agent-space-chat.service`,
+   clear `CHAT_BRIDGE_TOKEN` in Dockhand and recreate the container. Rotate
+   each token independently. Secure backups of the private files separately.
+
+The bridge polls `POST /api/v1/chat/bridge` every three seconds when idle.
+Each instruction is claimed once; unclaimed work expires after 60 seconds
+or on portal restart. One owner instruction (up to 4,000 characters) is
+allowed at a time. A random portal transcript ID (`X-Hermes-Session-Id`)
+and message ID (`Idempotency-Key`) accompany `POST /v1/chat/completions`.
+The agent is fixed: no arbitrary URL, profile selector or Discord transcript.
+Only final assistant text is returned (16,000 UTF-16 units maximum), not
+reasoning, tool traces or response bodies. Sensitive-looking replies are
+withheld; arbitrary secrets in free text cannot be reliably detected. Never
+paste secrets. The portal encrypts the chat and retains exchanges for seven
+days; Hermes has its own history policy. An interrupted bridge may leave
+the outcome unknown after 11 minutes. Check with Henk before resubmitting:
+only delivery of a result is retried, never execution of a command.
 
 ## Update, rotate, stop or remove
 

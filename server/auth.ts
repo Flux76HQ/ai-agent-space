@@ -45,14 +45,14 @@ interface Flow {
   state?: string
   verifier?: string
 }
-function encrypt(secret: string, key: Buffer) {
+export function encrypt(secret: string, key: Buffer) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   return Buffer.concat([iv, cipher.update(secret), cipher.final(), cipher.getAuthTag()]).toString(
     'base64',
   )
 }
-function decrypt(value: string, key: Buffer) {
+export function decrypt(value: string, key: Buffer) {
   const data = Buffer.from(value, 'base64')
   const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12))
   cipher.setAuthTag(data.subarray(-16))
@@ -163,6 +163,7 @@ export function installAuth(app: FastifyInstance, db: DatabaseSync, cfg: Config)
             linked: linked(user),
             recent: canEnroll(g),
             demo: cfg.OFFICE_MODE === 'demo',
+            chat: cfg.OFFICE_MODE === 'live' && !!cfg.CHAT_BRIDGE_TOKEN,
             beta: cfg.AI_AGENT_SPACE_TAG.includes('beta'),
           }
         : {}),

@@ -10,6 +10,7 @@ lib="$HOME/.local/lib/ai-agent-space"
 etc="$HOME/.config/ai-agent-space"
 state="$HOME/.local/state/ai-agent-space"
 unit="$HOME/.config/systemd/user/ai-agent-space.service"
+chat_unit="$HOME/.config/systemd/user/ai-agent-space-chat.service"
 
 case "${1:-}" in
   install|update)
@@ -28,6 +29,13 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
       systemctl --user try-restart ai-agent-space.service
     fi
     echo "Configuration: $etc/config.ini. See collector/README.md for the token, plugin and activation."
+    ;;
+  chat)
+    [[ -f "$lib/delivery.py" && -f "$etc/config.ini" ]] || { echo "Install the collector first." >&2; exit 1; }
+    install -m 600 chat_bridge.py "$lib/"
+    install -D -m 600 ai-agent-space-chat.service "$chat_unit"
+    systemctl --user daemon-reload
+    echo "Chat bridge installed. Configure both keys and run --check before enabling it."
     ;;
   refresh-plugins)
     root="${2:-$HOME/.hermes}"
@@ -62,6 +70,12 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
     echo "Plugin files installed. Enable explicitly for $profile and reload Hermes when safe."
     ;;
   remove)
+    if [[ -f "$chat_unit" ]]; then
+      systemctl --user disable --now ai-agent-space-chat.service
+      rm -- "$chat_unit"
+      rm -f -- "$lib/chat_bridge.py"
+      systemctl --user daemon-reload
+    fi
     if [[ -f "$unit" ]]; then
       systemctl --user disable --now ai-agent-space.service
       rm -- "$unit"
@@ -71,7 +85,7 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
     echo "Service removed. Remove each plugin separately. Config, token and spool retained."
     ;;
   *)
-    echo "Usage: bash setup.sh install|update|remove|plugin PROFILE [HERMES_ROOT]|refresh-plugins [HERMES_ROOT]" >&2
+    echo "Usage: bash setup.sh install|update|chat|remove|plugin PROFILE [HERMES_ROOT]|refresh-plugins [HERMES_ROOT]" >&2
     exit 2
     ;;
 esac

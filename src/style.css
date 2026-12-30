@@ -78,6 +78,72 @@
 .settings::backdrop {
   background: color-mix(in srgb, var(--cp-text) 32%, transparent);
 }
+.chat-open {
+  padding: 8px 10px;
+  gap: 6px;
+  color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+  font-weight: 650;
+}
+.chat[open] {
+  width: min(540px, 96vw);
+  height: min(700px, 90dvh);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.chat-log {
+  border-block: 1px solid var(--cp-border);
+  overflow: auto;
+  flex: 1;
+  padding: 12px 4px;
+  overflow-wrap: anywhere;
+}
+.bubble {
+  width: fit-content;
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--cp-surface-soft);
+  margin-bottom: 12px;
+}
+.bubble.mine {
+  margin-left: auto;
+  background: var(--cp-accent-soft);
+}
+.bubble p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.chat-state, .chat form p {
+  color: var(--cp-text-muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.chat textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-strong);
+  border-radius: 10px;
+  padding: 12px;
+  resize: none;
+}
+.chat textarea:focus-visible {
+  outline: 2px solid var(--cp-accent);
+  outline-offset: 2px;
+}
+.chat button:not(.icon) {
+  color: var(--cp-accent);
+  padding: 10px 12px;
+}
+.chat form button[type='submit'] {
+  margin: 6px 0 0 auto;
+  color: var(--cp-accent-fg);
+  background: var(--cp-accent);
+}
 .views {
   flex: 1;
   min-height: 0;
@@ -397,6 +463,14 @@ button.notice-link:hover {
   width: calc(100% - 24px);
   margin: 0 12px;
   display: block;
+  overflow-wrap: anywhere;
+}
+.request > small {
+  display: block;
+  margin-top: 4px;
+}
+.details .notice + .notice {
+  margin-top: 8px;
 }
 .request + .request {
   margin-top: 6px;
@@ -768,6 +842,12 @@ button.notice-link:hover {
   }
 }
 @media (max-width: 720px) {
+  .chat-open span {
+    display: none;
+  }
+  .actions.row {
+    gap: 4px;
+  }
   main {
     --rail: 100%;
     --space: 12px;

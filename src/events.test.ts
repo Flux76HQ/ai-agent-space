@@ -98,6 +98,55 @@ describe('office state', () => {
     expect(view(simulator(late, 'live')(late), late + 5000).totals).toBeUndefined()
   })
 
+  it('keeps multiple open task decisions separate from the same agent’s work and expires only old evidence', () => {
+    const run = simulator(now, 'attention')
+    const base = run(now)
+    const current = view(base, now)
+    expect(current.needs[0].agent.state).toEqual({ kind: 'tool', tool: 'terminal' })
+    expect(current.needs[0].agent.task).toBe('Zoekfunctie bouwen')
+    expect(current.needs[0].request).toMatch(/review zelf/)
+    expect(current.totals?.waiting).toBe(2)
+    const event = {
+      version: 1,
+      mode: 'demo',
+      sourceId: 'studio',
+      sequence: 500,
+      eventId: 'new',
+      observedAt: new Date(now).toISOString(),
+      type: 'task.snapshot',
+      data: {
+        id: 'second',
+        title: 'Document',
+        priority: 4,
+        assignee: 'p2',
+        status: 'blocked',
+        input: { since: new Date(now - 600000).toISOString() },
+      },
+    }
+    const next = ingest(base, event)
+    expect(view(next, now).needs.map((n) => n.key)).toEqual(['task:second', 'task:review', 'agent:p1'])
+    expect(eventSchema.safeParse({ ...event, data: { ...event.data, status: 'ready' } }).success).toBe(
+      false,
+    )
+    const { input, ...card } = event.data
+    const ended = ingest(next, { ...event, sequence: 501, data: { ...card, status: 'archived' } })
+    expect(view(ended, now).needs).toHaveLength(2)
+    const stale = ingest(ended, {
+      ...event,
+      sequence: 502,
+      type: 'heartbeat',
+      observedAt: new Date(now + 61000).toISOString(),
+      data: { observing: true },
+    })
+    expect(view(stale, now + 61000).needs).toHaveLength(0)
+    const fresh = ingest(stale, {
+      ...event,
+      sequence: 503,
+      observedAt: new Date(now + 61000).toISOString(),
+    })
+    expect(view(fresh, now + 61000).needs[0].agent.state.kind).toBe('stale')
+  })
+
   it('keeps possible questions and expired prompts separate from confirmed requests', () => {
     const store = simulator(now, 'live')(now)
     const since = new Date(now).toISOString()

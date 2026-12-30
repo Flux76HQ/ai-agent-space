@@ -17,10 +17,12 @@ from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
 
 import yaml
+from chat_bridge import ask
 from delivery import Endpoint, Outbox, delay, deliver
-from metadata import iso, opaque, summary
+from metadata import block_request, iso, opaque, summary
 
 from office import Office
 
@@ -304,6 +306,59 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(expired[2]["notices"][0]["label"], "@space:clarify")
         self.assertNotIn("notices", self.observe("answer", NOW + 62, id=ref)[0][2])
 
+    def test_private_or_malformed_block_reasons_never_become_a_question(self):
+        for reason in ("TOKEN=abc", "Wachtwoord: abc?", "Read /etc/hosts?", "ghp_abc", "A\nB", "x " * 100, 42):
+            self.assertIsNone(block_request(json.dumps({"kind": "needs_input", "reason": reason})))
+        self.assertIsNone(block_request('{"kind":"dependency","reason":"another card"}'))
+        self.assertIsNone(block_request("bad json"))
+
+    def test_chat_targets_only_the_default_local_agent_and_returns_only_the_final_answer(self):
+        job = {"id": str(uuid4()), "thread": str(uuid4()), "text": "What is next?"}
+        key, token = os.urandom(32).hex(), os.urandom(32).hex()
+        calls = []
+
+        class LocalAgent(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                calls.append((self.path, self.headers, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps({
+                    "choices": [{"finish_reason": "stop", "message": {
+                        "role": "assistant", "content": "The review.", "reasoning_content": "private",
+                    }}],
+                    "tool_output": "private",
+                }).encode())
+
+        with HTTPServer(("127.0.0.1", 0), LocalAgent) as server:
+            thread = threading.Thread(target=server.handle_request, daemon=True)
+            thread.start()
+            result = ask(job, server.server_port, key, token)
+            thread.join(3)
+        self.assertEqual(result, {"id": job["id"], "status": "answered", "text": "The review."})
+        path, headers, body = calls[0]
+        self.assertEqual(path, "/v1/chat/completions")
+        self.assertEqual(headers["Authorization"], "Bearer " + key)
+        self.assertEqual(headers["X-Hermes-Session-Id"], "space-" + job["thread"])
+        self.assertEqual(headers["Idempotency-Key"], job["id"])
+        self.assertEqual(body, {"model": "hermes-agent", "stream": False,
+                                "messages": [{"role": "user", "content": job["text"]}]})
+        with patch("chat_bridge.exchange", side_effect=TimeoutError) as attempt:
+            self.assertEqual(ask(job, 8642, key, token)["status"], "unknown")
+            attempt.assert_called_once()
+        with patch("chat_bridge.exchange") as exchange:
+            for reason, content, status in [
+                ("length", "part", "partial"), ("cancelled", "diagnostic", "failed"),
+                ("stop", "API_KEY=abc", "withheld"), ("stop", key, "withheld"),
+            ]:
+                exchange.return_value = {"choices": [{"finish_reason": reason,
+                                          "message": {"role": "assistant", "content": content}}]}
+                outcome = ask(job, 8642, key, token)
+                self.assertEqual(outcome["status"], status)
+                self.assertEqual("text" in outcome, status == "partial")
+
     def test_kanban_routes_only_human_waits_and_counts_distinct_terminal_failures(self):
         second = self.home / "profiles/reviewer"
         second.mkdir(parents=True)
@@ -311,7 +366,7 @@ class Fixtures(unittest.TestCase):
         with closing(sqlite3.connect(self.board)) as db:
             db.executescript("""
                 CREATE TABLE tasks(id, title, assignee, priority, status, block_kind, started_at, last_heartbeat_at, created_at);
-                CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id, kind, created_at);
+                CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id, kind, created_at, payload);
             """)
             db.executemany(
                 "INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?)",
@@ -333,17 +388,25 @@ class Fixtures(unittest.TestCase):
                     ("five", "crashed", NOW),
                 ],
             )
+            db.execute("UPDATE task_events SET payload=? WHERE kind='blocked'", (
+                json.dumps({"kind": "needs_input", "reason": "Publish the review?", "other": "secret"}),
+            ))
             db.commit()
             snapshots = self.office.scan(NOW)
             self.assertNotIn("secret", str(snapshots))
             day = snapshots[-1][2]
             self.assertEqual((day["done"], day["failed"], day["waiting"]), (1, 1, 1))
-            self.assertEqual(self.office.snapshot(self.agent, NOW)[2]["state"]["kind"], "waiting")
-            self.office.scan(NOW + 90)
-            waiting = self.office.snapshot(self.agent, NOW + 91)
+            self.assertEqual(self.office.snapshot(self.agent, NOW)[2]["state"]["kind"], "unknown")
+            self.observe("tool", NOW + 89, tool="browser", id=opaque("browser"))
+            refreshed = self.office.scan(NOW + 90)
+            waiting = next(e for e in refreshed if "input" in e[2])
             self.assertEqual(waiting[1], NOW + 90)
-            self.assertEqual(waiting[2]["state"]["since"], iso(NOW - 7200))
-            self.assertEqual(waiting[2]["state"]["kind"], "waiting")
+            self.assertEqual(waiting[2]["input"], {"since": iso(NOW - 7200), "request": "Publish the review?"})
+            active = self.office.snapshot(self.agent, NOW + 91)[2]
+            self.assertEqual(active["state"], {"kind": "tool", "tool": "browser"})
+            self.assertNotIn("task", active)
+            self.assertEqual(self.office.day(NOW + 91)[2]["waiting"], 1)
+            self.observe("end", NOW + 91, completed=True)
             db.execute(
                 "UPDATE tasks SET assignee='reviewer',status='running',last_heartbeat_at=? WHERE id='one'",
                 (NOW + 91,),
@@ -353,7 +416,8 @@ class Fixtures(unittest.TestCase):
                 (NOW + 91,),
             )
             db.commit()
-            self.office.scan(NOW + 92)
+            resumed = self.office.scan(NOW + 92)
+            self.assertFalse(any("input" in e[2] for e in resumed))
             self.assertEqual(self.office.snapshot(self.agent, NOW + 92)[2]["state"]["kind"], "handoff")
             self.assertEqual(
                 self.office.snapshot(opaque("reviewer"), NOW + 92)[2]["task"], "Review report"

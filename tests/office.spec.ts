@@ -10,6 +10,7 @@ const cfg = config({
   PUBLIC_ORIGIN: 'http://localhost:4198',
   SETUP_KEY: secret(),
   COLLECTOR_TOKEN: secret(),
+  CHAT_BRIDGE_TOKEN: secret(),
   APP_KEY: secret(),
 })
 let app: Awaited<ReturnType<typeof buildApp>>
@@ -40,6 +41,7 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await expect(page.getByText('DEMO')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Chat met Henk' })).toHaveCount(0)
   const canvas = page.locator('canvas')
   await expect(canvas).toBeVisible()
   const henk = page.getByRole('button', { name: /Bekijk Henk/ })
@@ -68,9 +70,7 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await page.getByLabel('Simulatie').selectOption('social')
   await expect(page.locator('.members').getByText('In overleg')).toHaveCount(4)
   await expect(page.locator('.members').getByText('Pauze')).toHaveCount(3)
-  expect(await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))).toEqual(
-    designs,
-  )
+  expect(await portraits.evaluateAll((icons) => icons.map((icon) => icon.innerHTML))).toEqual(designs)
   await henk.click()
   await expect(page.getByRole('complementary', { name: 'Henk' })).toBeVisible()
   expect(errors).toEqual([])
@@ -146,6 +146,20 @@ test('filters the activity timeline and opens a read-only task from the board', 
   await expect(page.locator('.views button')).toHaveCount(1)
   await page.getByRole('button', { name: 'Planning' }).click()
   await expect(page.locator('.views')).toContainText('Mislukt')
+})
+
+test('shows a blocked task question without replacing the current task on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByLabel('Simulatie').selectOption('attention')
+  const question = page.getByRole('button', { name: /review zelf plaatsen/ })
+  await expect(question).toContainText('Documentatie controleren')
+  await question.click()
+  const details = page.getByRole('complementary', { name: 'Finn' })
+  await expect(details).toContainText('Zoekfunctie bouwen')
+  await expect(details).toContainText('Terminal')
+  await expect(details).toContainText('Openstaande taakvragen')
+  await expect(details).toContainText('review zelf plaatsen')
 })
 
 test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
@@ -247,4 +261,25 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await page.getByRole('button', { name: /Vraag in Discord/ }).click()
   await expect(page.getByText(/Het antwoord eindigde op een vraagteken/)).toBeVisible()
   await expect(page.getByText('DEMO')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const relay = (data: object) =>
+    page.request.post('/api/v1/chat/bridge', {
+      data,
+      headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+    })
+  await relay({ poll: true })
+  await page.getByRole('button', { name: 'Chat met Henk' }).click()
+  const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
+  await chat.getByRole('textbox').fill('Is de review klaar?')
+  await chat.getByRole('button', { name: 'Versturen' }).click()
+  await expect(chat.getByText('Wacht op ophalen…')).toBeVisible()
+  const job = await (await relay({ poll: true })).json()
+  expect(job.text).toBe('Is de review klaar?')
+  expect((await relay({ id: job.id, status: 'answered', text: '<b>Nog niet</b>' })).ok()).toBe(true)
+  await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chat).not.toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Chat met Henk' }).click()
+  await expect(chat.getByText('<b>Nog niet</b>')).toBeVisible()
 })
