@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   mdiAccountGroupOutline,
@@ -26,7 +26,7 @@ import {
   Unplug,
   X,
 } from 'lucide-react'
-import { zone, type Agent, type OfficeView } from './events'
+import type { Agent, OfficeView } from './events'
 import { Access, Account, hasUpdate, UpdateNotice, type Session } from './Account'
 import { useOfficeCamera } from './office/camera'
 import { Chat, type ChatHandle } from './Chat'
@@ -34,8 +34,8 @@ import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
-import { describe, t } from './nl'
-import { hour, time } from './clock'
+import { activityText, t } from './nl'
+import { duration, hour, stamp, time } from './clock'
 import { Portrait } from './Portrait'
 import {
   assignment,
@@ -160,6 +160,18 @@ function NoticeList({
   )
 }
 
+function sessionInfo(a: Agent) {
+  const active = a.activeSessionId
+  const session = active ? a.sessions.find((s) => s.id === active) : a.sessions[0]
+  const latest = !active || active === a.sessions[0]?.id
+  return {
+    title: session?.title ?? (active ? t.sessionRef(active) : t.unavailable),
+    at: session?.at ?? (latest ? a.usageSince : undefined),
+    model: session?.model ?? (latest ? a.model : undefined),
+    tokens: session?.tokens ?? (latest ? a.tokens : undefined),
+  }
+}
+
 function Details({
   a,
   data,
@@ -175,9 +187,6 @@ function Details({
   useEffect(() => {
     exit.current?.focus()
   }, [a.id])
-  const { state } = a
-  const target = state.kind === 'handoff' && data.agents.find((other) => other.id === state.target)
-  const requests = data.needs.filter(({ agent, title }) => agent.id === a.id && title)
   return (
     <aside className="details card" aria-label={a.name}>
       <div className="row">
@@ -190,12 +199,28 @@ function Details({
           <X />
         </button>
       </div>
+      <AgentInfo a={a} data={data} />
+    </aside>
+  )
+}
+
+function AgentInfo({ a, data }: { a: Agent; data: OfficeView }) {
+  const { state } = a
+  const session = sessionInfo(a)
+  const target = state.kind === 'handoff' && data.agents.find((other) => other.id === state.target)
+  const requests = data.needs.filter(({ agent, title }) => agent.id === a.id && title)
+  const tasks = data.tasks
+    .filter((task) => task.assignee === a.id)
+    .sort((a, b) => (b.steps?.[0]?.at ?? '').localeCompare(a.steps?.[0]?.at ?? ''))
+  return (
+    <div className="agent-info">
       <section>
         <h3>{t.task}</h3>
         <strong>{a.task ?? (state.kind === 'idle' ? t.none : t.unavailable)}</strong>
         <div className="row">
           <Status state={state} />
           {target && t.handoff(target.name)}
+          {state.kind === 'tool' && state.command && <code>{state.command}</code>}
         </div>
         {state.kind === 'waiting' && <p className="notice">{state.request}</p>}
         {a.notices?.map(({ kind, label, since }) => (
@@ -210,8 +235,32 @@ function Details({
           </p>
         )}
         <small>
-          {t.observed} · {time(a.observedAt)}
+          {t.observed} · {stamp.format(new Date(a.observedAt))}
         </small>
+      </section>
+      <section>
+        <h3>
+          <History />
+          {a.activeSessionId ? t.activeSession : t.latestSession}
+        </h3>
+        <strong>{session.title}</strong>
+        {a.activeSessionId && session.at && <small>{t.sessionRef(a.activeSessionId)}</small>}
+        {session.at && (
+          <small>
+            {t.usageSince} {stamp.format(new Date(session.at))}
+          </small>
+        )}
+        {!a.activeSessionId && <small>{t.noActiveSession}</small>}
+        <div className="metadata">
+          <div>
+            {t.model}
+            <strong>{session.model ?? t.unavailable}</strong>
+          </div>
+          <div>
+            {t.tokens}
+            <strong>{session.tokens?.toLocaleString('nl-NL') ?? '—'}</strong>
+          </div>
+        </div>
       </section>
       {requests.length > 0 && (
         <section>
@@ -233,12 +282,41 @@ function Details({
           {t.activity}
         </h3>
         {a.activity.map((e) => (
-          <div key={e.at} className="line">
-            <Status state={e.state} />
-            <time>{time(e.at)}</time>
+          <div key={e.sequence} className="activity-item">
+            <div className="line">
+              <Status state={e.state} />
+              <time dateTime={e.at}>{stamp.format(new Date(e.at))}</time>
+            </div>
+            <small>{activityText(e, data.agents)}</small>
           </div>
         ))}
       </section>
+      {tasks.length > 0 && (
+        <section className="agent-tasks">
+          <h3>
+            <Check />
+            {t.assignedTasks} · {tasks.length}
+          </h3>
+          {tasks.map((task) => (
+            <div className="activity-item" key={task.id}>
+              <div>{task.title}</div>
+              <small>
+                {t.taskStatus[task.status]}
+                {task.stale && ` · ${t.state.stale}`}
+                {task.elapsedSeconds !== undefined &&
+                  ` · ${t.elapsed}: ${duration(task.elapsedSeconds)}`}
+              </small>
+              {task.steps?.[0] && (
+                <small>
+                  {stamp.format(new Date(task.steps[0].at))} · {t.taskStep[task.steps[0].kind]}
+                  {task.steps[0].command && ` · ${task.steps[0].command}`}
+                  {task.steps[0].note && ` · ${task.steps[0].note}`}
+                </small>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       <section>
         <h3>
           <History />
@@ -246,21 +324,14 @@ function Details({
         </h3>
         {a.sessions.map((s) => (
           <div key={s.id} className="line">
-            {s.title}
-            <time>{time(s.at)}</time>
+            <span>
+              {s.title}
+              {s.id === a.activeSessionId && <small>{t.activeSession}</small>}
+            </span>
+            <time dateTime={s.at}>{stamp.format(new Date(s.at))}</time>
           </div>
         ))}
         {!a.sessions.length && t.none}
-      </section>
-      <section className="metadata">
-        <div>
-          {t.model}
-          <strong>{a.model ?? t.unavailable}</strong>
-        </div>
-        <div>
-          {t.usagePeriod}
-          <strong>{a.tokens?.toLocaleString('nl-NL') ?? '—'}</strong>
-        </div>
       </section>
       <section>
         <h3>{t.error}</h3>
@@ -272,12 +343,12 @@ function Details({
           {t.jobs}
         </h3>
         {!a.jobs.length && t.none}
-        {a.jobs.map((job) => (
-          <div key={job.name}>
+        {a.jobs.map((job, index) => (
+          <div key={job.id ?? index}>
             <div className="line">
               {job.name}
               <time>
-                {t.next} · {time(job.next)}
+                {t.next} · {stamp.format(new Date(job.next))}
               </time>
             </div>
             <small>
@@ -287,7 +358,80 @@ function Details({
           </div>
         ))}
       </section>
-    </aside>
+    </div>
+  )
+}
+
+function AgentCard({
+  a,
+  data,
+  appearance,
+  expanded,
+  toggle,
+}: {
+  a: Agent
+  data: OfficeView
+  appearance: Look
+  expanded: boolean
+  toggle: () => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (expanded) {
+      button.current?.focus({ preventScroll: true })
+      button.current?.closest('article')?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [expanded])
+  const session = sessionInfo(a)
+  const previous = a.activity.find((item) => item.task)
+  const task = a.task ?? (previous ? `${t.previousWork}: ${previous.task}` : undefined)
+  const panelId = useId()
+  return (
+    <article className="card agent-card">
+      <button
+        ref={button}
+        className="agent-summary"
+        onClick={toggle}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+      >
+        <Portrait appearance={appearance} />
+        <span className="identity">
+          <strong>{a.name}</strong>
+          <small>{a.role ?? t.role}</small>
+        </span>
+        <Status state={a.state} />
+        <span className="agent-work">
+          {task && <strong>{task}</strong>}
+          <small>
+            {a.activeSessionId ? t.activeSession : t.latestSession} ·{' '}
+            {session.title === task && a.activeSessionId
+              ? `#${a.activeSessionId.slice(0, 8)}`
+              : session.title}
+          </small>
+        </span>
+        <span className="agent-usage">
+          <small>
+            {t.model}: {session.model ?? t.unavailable} · {t.tokens}:{' '}
+            {session.tokens?.toLocaleString('nl-NL') ?? '—'}
+          </small>
+          {session.at && (
+            <small>
+              {t.usageSince} {stamp.format(new Date(session.at))}
+            </small>
+          )}
+          {a.state.kind === 'stale' && (
+            <small>
+              {t.observed} · {stamp.format(new Date(a.observedAt))}
+            </small>
+          )}
+        </span>
+        {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+      </button>
+      <div hidden={!expanded} id={panelId}>
+        {expanded && <AgentInfo a={a} data={data} />}
+      </div>
+    </article>
   )
 }
 
@@ -399,6 +543,7 @@ function App({ session }: { session?: Session }) {
     go(next)
   }
   function open(id: string) {
+    if (current === 'list') setListOpen(true)
     if (document.activeElement instanceof HTMLElement) lastFocus.current = document.activeElement
     select(id)
   }
@@ -612,6 +757,7 @@ function App({ session }: { session?: Session }) {
             key={page}
             page={page}
             data={data}
+            appearance={(id) => team.people.get(id)!.appearance}
             open={open}
             ask={session?.chat && !demo ? prepare : undefined}
           />
@@ -621,18 +767,25 @@ function App({ session }: { session?: Session }) {
           <section className="list">
             {failed && <p role="status">{t.no3d}</p>}
             <Summary data={data} />
-            <TeamToggle data={data} expanded={listOpen} toggle={() => setListOpen(!listOpen)} />
-            <label className="filters">
-              {t.groupBy}
-              <select
-                aria-label={t.groupBy}
-                value={groupRoles ? 'role' : ''}
-                onChange={(e) => setGroupRoles(e.target.value === 'role')}
+            <div className="list-toolbar">
+              <TeamToggle
+                data={data}
+                expanded={listOpen}
+                toggle={() => {
+                  select(undefined)
+                  setListOpen(!listOpen)
+                }}
+              />
+              <button
+                className="role-switch"
+                role="switch"
+                aria-checked={groupRoles}
+                onClick={() => setGroupRoles(!groupRoles)}
               >
-                <option value="">{t.noGrouping}</option>
-                <option value="role">{t.roleGroup}</option>
-              </select>
-            </label>
+                {t.groupBy}
+                <span aria-hidden="true" />
+              </button>
+            </div>
             <div id="team-members" hidden={!listOpen}>
               {listGroups.map(({ role, agents }) => (
                 <section key={role} aria-label={role || t.team}>
@@ -642,25 +795,14 @@ function App({ session }: { session?: Session }) {
                     </h3>
                   )}
                   {agents.map((a) => (
-                    <button className="card row" key={a.id} onClick={() => open(a.id)}>
-                      <Portrait appearance={team.people.get(a.id)!.appearance} />
-                      <span className="grow">
-                        <strong>{a.name}</strong> · {a.role ?? t.role}
-                        <small>
-                          {a.state.kind === 'stale'
-                            ? `${t.observed} · ${time(a.observedAt)}`
-                            : (a.task ?? describe(a.state))}
-                        </small>
-                        <small className="agent-usage">
-                          {t.model}: {a.model ?? t.unavailable} · {t.usagePeriod}:{' '}
-                          {a.tokens?.toLocaleString('nl-NL') ?? '—'}
-                          {a.usageSince &&
-                            ` · ${t.usageSince} ${new Date(a.usageSince).toLocaleString('nl-NL', { timeZone: zone })}`}
-                        </small>
-                      </span>
-                      <Status state={a.state} />
-                      <ChevronRight size={16} />
-                    </button>
+                    <AgentCard
+                      a={a}
+                      data={data}
+                      key={a.id}
+                      appearance={team.people.get(a.id)!.appearance}
+                      expanded={selected?.id === a.id}
+                      toggle={() => (selected?.id === a.id ? select(undefined) : open(a.id))}
+                    />
                   ))}
                 </section>
               ))}
@@ -685,7 +827,7 @@ function App({ session }: { session?: Session }) {
             />
           </Suspense>
         )}
-        {selected && (
+        {selected && current !== 'list' && (
           <Details
             key={selected.id}
             a={selected}

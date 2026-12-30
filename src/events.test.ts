@@ -80,6 +80,63 @@ describe('v1 wire format', () => {
   })
 })
 describe('office state', () => {
+  it('retains the observed task and session per transition, without treating the latest session as active', () => {
+    const session = {
+      id: 'older',
+      title: 'Review',
+      at: new Date(now - 60000).toISOString(),
+      model: 'review-model',
+      tokens: 0,
+    }
+    const data = {
+      ...example.data,
+      state: { kind: 'working' },
+      task: 'Check report',
+      activeSessionId: session.id,
+      sessions: [{ id: 'other', title: 'Another session', at: example.observedAt }, session],
+    }
+    const start = ingest({ agents: new Map() }, { ...example, data })
+    const same = ingest(start, {
+      ...example,
+      sequence: 2,
+      data: { ...data, sessions: [{ ...session, tokens: 100 }] },
+    })
+    const changed = ingest(same, {
+      ...example,
+      sequence: 3,
+      data: { ...data, task: 'Check release' },
+    })
+    const switched = ingest(changed, {
+      ...example,
+      sequence: 4,
+      data: { ...data, task: 'Check release', activeSessionId: 'other' },
+    })
+    const store = ingest(switched, {
+      type: 'heartbeat',
+      mode: 'demo',
+      version: 1,
+      sourceId: 'example',
+      eventId: 'beat',
+      sequence: 5,
+      observedAt: example.observedAt,
+      data: { observing: true },
+    })
+    expect(view(store, now).agents[0].activity).toMatchObject([
+      { sequence: 4, task: 'Check release', sessionTitle: 'Another session' },
+      { sequence: 3, task: 'Check release', sessionTitle: 'Review' },
+      { sequence: 1, task: 'Check report', sessionTitle: 'Review', model: 'review-model' },
+    ])
+    expect(view(store, now + 60001).agents[0].activeSessionId).toBeUndefined()
+    expect(
+      view(
+        ingest(store, { ...example, sequence: 6, data: { ...data, activeSessionId: undefined } }),
+        now,
+      ).agents[0].activeSessionId,
+    ).toBeUndefined()
+    expect(
+      eventSchema.safeParse({ ...example, data: { ...data, state: { kind: 'idle' } } }).success,
+    ).toBe(false)
+  })
   it('ignores replays, preserves desk order, and ages evidence independently of heartbeats', () => {
     const store = ingest({ agents: new Map() }, example)
     const updated = ingest(store, {
@@ -106,7 +163,9 @@ describe('office state', () => {
   it('shows a connection loss rather than reporting offline agents, requests or zero totals', () => {
     const s = view(simulator(now, 'outage')(now), now)
     expect(s.connection).toBe('lost')
-    expect(s.agents.every((a) => a.state.kind === 'stale' && !a.task && !a.visitors.length)).toBe(true)
+    expect(s.agents.every((a) => a.state.kind === 'stale' && !a.task && !a.visitors.length)).toBe(
+      true,
+    )
     expect(s.needs).toHaveLength(0)
     expect(s.totals).toBeUndefined()
   })
@@ -143,7 +202,11 @@ describe('office state', () => {
     const run = simulator(now, 'attention')
     const base = run(now)
     const current = view(base, now)
-    expect(current.needs[0].agent.state).toEqual({ kind: 'tool', tool: 'terminal' })
+    expect(current.needs[0].agent.state).toEqual({
+      kind: 'tool',
+      tool: 'terminal',
+      command: 'npm test',
+    })
     expect(current.needs[0].agent.task).toBe('Zoekfunctie bouwen')
     expect(current.needs[0].request).toMatch(/review zelf/)
     expect(current.totals?.waiting).toBe(2)
@@ -165,10 +228,14 @@ describe('office state', () => {
       },
     }
     const next = ingest(base, event)
-    expect(view(next, now).needs.map((n) => n.key)).toEqual(['task:second', 'task:review', 'agent:p1'])
-    expect(eventSchema.safeParse({ ...event, data: { ...event.data, status: 'ready' } }).success).toBe(
-      false,
-    )
+    expect(view(next, now).needs.map((n) => n.key)).toEqual([
+      'task:second',
+      'task:review',
+      'agent:p1',
+    ])
+    expect(
+      eventSchema.safeParse({ ...event, data: { ...event.data, status: 'ready' } }).success,
+    ).toBe(false)
     const { input, ...card } = event.data
     const ended = ingest(next, { ...event, sequence: 501, data: { ...card, status: 'archived' } })
     expect(view(ended, now).needs).toHaveLength(2)
@@ -224,7 +291,12 @@ describe('office state', () => {
     expect(stale.unconfirmed).toHaveLength(1)
     expect(stale.questions[0].stale).toBe(true)
     expect(view(later, now + 125000).questions).toHaveLength(0)
-    const answered = ingest(later, { ...signal, sequence: 92, eventId: 'updated', data: example.data })
+    const answered = ingest(later, {
+      ...signal,
+      sequence: 92,
+      eventId: 'updated',
+      data: example.data,
+    })
     expect(view(answered, now + 61000).unconfirmed).toHaveLength(0)
     expect(view(answered, now + 61000).questions).toHaveLength(0)
   })

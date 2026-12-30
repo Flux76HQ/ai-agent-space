@@ -5,11 +5,21 @@ an authenticated event stream and a local SQLite store. The optional simulator
 is separate from live ingestion. See the [Ubuntu collector guide](collector/README.md)
 to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
 
-## List, board and planning
+## List, activity, board and planning
 
-The **Lijst** view can group agents by their displayed role, including manually
-assigned roles. Each row shows the reported model and token count for the latest
-session, with its start time when supplied (not a billing-period total).
+In **Lijst**, toggle **Groeperen op rol** to group agents by their displayed
+role, including manual overrides. Select a card to expand its current work,
+activity, assigned tasks, recent sessions, requests, last error and schedule
+in place. Select it again or press Escape to collapse. The office keeps its
+overlay. **Actieve sessie** requires fresh observer evidence; **Laatste sessie**
+is historical, not proof of current work. Start time, model and token count
+refer to the indicated session, not the subscription period.
+
+**Activiteit** combines role, agent, status and text filters. Rows use the
+task and session observed at that transition, not the agent's current task.
+They can include a safe command label, a blocking question, an error or a
+handoff target. Unknown information is not reconstructed from later work.
+
 **Takenbord** combines agent and group/role filters. Cards and task details show
 total execution time across attempts as `hh:mm`, excluding waiting gaps.
 Unavailable metrics appear as a dash, never an invented zero.
@@ -23,10 +33,10 @@ An answer is not proof of a schedule change: only a new collector observation
 updates the planning cards. These controls are unavailable in demo mode or
 without owner chat; older collectors without job IDs need an update.
 
-Deploy the **0.0.22+ app before the matching collector**: older strict servers
-reject the new optional fields. Older collectors still work with the new app,
-but cannot supply task totals or planning identities. See the
-[Windows/Ubuntu update commands](collector/README.md#list-board-and-planning-update-0022).
+Deploy the **0.0.24+ app before the matching monitoring collector**: earlier
+strict servers reject the new optional fields. Older collectors still work
+with the new app but cannot identify the active session. See the
+[Windows/Ubuntu update commands](collector/README.md#active-sessions-0024).
 
 ## Unraid and Dockhand
 

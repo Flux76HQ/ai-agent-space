@@ -98,23 +98,23 @@ def sessions(path):
     for row in rows:
         if not isinstance(row["started_at"], (int, float)):
             continue
-        data["sessions"].append(
-            {
-                "id": opaque(row["id"]),
-                "at": iso(row["started_at"]),
-                "title": summary(row["title"], "@space:session"),
-            }
-        )
-    if rows:
-        latest = rows[0]
-        if isinstance(latest["started_at"], (int, float)):
-            data["usageSince"] = iso(latest["started_at"])
-        model = summary(latest["model"])
+        session = {
+            "id": opaque(row["id"]),
+            "at": iso(row["started_at"]),
+            "title": summary(row["title"], "@space:session"),
+        }
+        model = summary(row["model"])
         if model:
-            data["model"] = model
-        counts = (latest["input_tokens"], latest["output_tokens"])
+            session["model"] = model
+        counts = (row["input_tokens"], row["output_tokens"])
         if all(type(n) is int and n >= 0 for n in counts) and sum(counts) < 2**53:
-            data["tokens"] = sum(counts)
+            session["tokens"] = sum(counts)
+        data["sessions"].append(session)
+        if row is rows[0]:
+            data["usageSince"] = session["at"]
+            for field in ("model", "tokens"):
+                if field in session:
+                    data[field] = session[field]
     return data
 
 

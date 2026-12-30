@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brain, ClipboardList, Terminal, X } from 'lucide-react'
 import { zone, type Agent, type OfficeView } from './events'
-import { describe, t } from './nl'
-import { duration, time } from './clock'
+import { activityText, describe, t } from './nl'
+import { duration, stamp } from './clock'
 import { Status } from './Status'
+import { Portrait } from './Portrait'
+import type { Look } from './people'
 
 export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle', 'wiki'] as const
 export type Page = (typeof pages)[number]
 
-const stamp = new Intl.DateTimeFormat('nl-NL', {
-  timeZone: zone,
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-})
 const tools = { ...t.tools, ...t.taskTool }
 
 function TaskDetails({
@@ -206,11 +200,13 @@ function PlanningAction({
 export function Views({
   data,
   page,
+  appearance,
   open,
   ask,
 }: {
   data: OfficeView
   page: Page
+  appearance: (id: string) => Look
   open: (id: string) => void
   ask?: (text: string) => boolean
 }) {
@@ -234,19 +230,31 @@ export function Views({
   }>()
   const [taskId, selectTask] = useState<string>()
   const selected = data.tasks.find((task) => task.id === taskId)
-  const activity = agents
-    .flatMap((a) => a.activity.map((item) => ({ ...item, agent: a })))
-    .filter(
-      (e) =>
-        (!kind || kind === e.state.kind) &&
-        `${e.agent.name} ${describe(e.state)}`.toLowerCase().includes(query.toLowerCase()),
-    )
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const activity =
+    page !== 'timeline'
+      ? []
+      : agents
+          .flatMap((a) =>
+            a.activity.map((item) => ({
+              ...item,
+              agent: a,
+              detail: activityText(item, data.agents),
+            })),
+          )
+          .filter(
+            (e) =>
+              (!kind || kind === e.state.kind) &&
+              [e.agent.name, e.agent.role, describe(e.state), e.detail, e.model]
+                .join(' ')
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()),
+          )
+          .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.sequence - a.sequence)
   const jobs = agents
     .flatMap((a) => a.jobs.map((job) => ({ ...job, agent: a })))
     .sort((a, b) => Date.parse(a.next) - Date.parse(b.next))
   return (
-    <section className="views">
+    <section className={page === 'timeline' ? 'views timeline' : 'views'}>
       <h2>{t[page]}</h2>
       <div className="filters">
         <select aria-label={t.agents} value={agentId} onChange={(e) => agent(e.target.value)}>
@@ -257,9 +265,13 @@ export function Views({
             </option>
           ))}
         </select>
-        {page === 'board' && (
-          <select aria-label={t.roleGroup} value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="">{t.allRoles}</option>
+        {(page === 'board' || page === 'timeline') && (
+          <select
+            aria-label={page === 'timeline' ? t.timelineRoles : t.roleGroup}
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+          >
+            <option value="">{page === 'timeline' ? t.timelineRoles : t.allRoles}</option>
             {roles.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -283,6 +295,7 @@ export function Views({
               type="search"
               aria-label={t.search}
               placeholder={t.search}
+              title={t.activitySearch}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
@@ -332,20 +345,29 @@ export function Views({
         </div>
       ) : page === 'timeline' ? (
         <>
-          {activity.map(({ agent: a, state, at }) => (
-            <button key={`${a.id}:${at}`} className="card line" onClick={() => open(a.id)}>
-              <time>
-                {new Date(at).toLocaleDateString('nl-NL', {
-                  timeZone: zone,
-                  month: 'short',
-                  day: 'numeric',
-                })}{' '}
-                · {time(at)}
-              </time>
-              <strong className="grow">{a.name}</strong>
-              <Status state={state} />
-            </button>
-          ))}
+          {activity.length > 0 && (
+            <div className="activity-log card">
+              {activity.map(({ agent: a, state, at, sequence, detail, model }) => (
+                <button
+                  key={`${a.id}:${sequence}`}
+                  className="activity-row"
+                  onClick={() => open(a.id)}
+                >
+                  <time dateTime={at}>{stamp.format(new Date(at))}</time>
+                  <Portrait appearance={appearance(a.id)} />
+                  <span className="activity-agent">
+                    <strong>{a.name}</strong>
+                    <small>
+                      {a.role ?? t.role}
+                      {model && ` · ${model}`}
+                    </small>
+                  </span>
+                  <Status state={state} />
+                  <span className="activity-description">{detail}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {!activity.length && t.noMatches}
         </>
       ) : (
