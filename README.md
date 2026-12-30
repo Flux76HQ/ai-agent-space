@@ -151,6 +151,9 @@ from owner authentication. Do not log request/response bodies.
 
 The browser reads and posts text and optional attachments at `/api/v1/chat` with an owner session.
 Send with Enter (Shift+Enter inserts a line break) or the send button.
+Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
+`Flux76HQ/wiki-for-agents`, Wiki.js, `#wiki/` or `agent-wiki/` open in the
+portal's Wiki tab instead, showing the current version. Chat HTML remains text.
 Drop files anywhere in the open chat, paste a screenshot or use the paperclip.
 Remove pending files before sending; sending without a caption is supported.
 Both directions allow **8 files, 20 MiB total per message**: PNG, JPEG, WebP,

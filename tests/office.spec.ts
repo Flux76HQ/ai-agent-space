@@ -104,7 +104,31 @@ test('wiki: follows Markdown links and sends a scoped request only after confirm
   expect((await (await relay()).json()).text).toBeUndefined()
   await chat.getByRole('button', { name: 'Versturen' }).click()
   await expect(chat.getByText('In de wachtrij')).toBeVisible()
-  expect((await (await relay()).json()).text).toBe(draft)
+  const job = await (await relay()).json()
+  expect(job.text).toBe(draft)
+  await page.request.post('/api/v1/chat/bridge', {
+    headers: { authorization: `Bearer ${cfg.CHAT_BRIDGE_TOKEN}` },
+    data: {
+      id: job.id,
+      status: 'answered',
+      text: 'Zie https://example.org/docs. [Start](https://github.com/Flux76HQ/wiki-for-agents/blob/main/agent-wiki/home.md) [Uitleg](https://wiki.zbonline.nl/nl/agent-wiki/a/overzicht#herstel) [Ongeldig](javascript:alert)',
+    },
+  })
+  const external = chat.getByRole('link', { name: 'https://example.org/docs' })
+  await expect(external).toHaveAttribute('href', 'https://example.org/docs')
+  await expect(external).toHaveAttribute('target', '_blank')
+  await expect(chat.getByRole('link', { name: 'Ongeldig' })).toHaveCount(0)
+  await expect(chat.getByRole('link', { name: 'Uitleg' })).toHaveAttribute(
+    'href',
+    '#wiki/a/overzicht.md#herstel',
+  )
+  await expect(chat.getByRole('link', { name: 'agent-wiki/a/overzicht.md' })).toHaveAttribute(
+    'href',
+    '#wiki/a/overzicht.md',
+  )
+  await chat.getByRole('link', { name: 'Start' }).click()
+  await expect(chat).not.toBeVisible()
+  await expect(page.locator('.wiki-body table')).toBeVisible()
 })
 
 test('loads a rendered office and follows the urgent agent by keyboard', async ({ page }) => {

@@ -1,4 +1,12 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import {
+  memo,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { Send, X } from 'lucide-react'
 import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
 import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
@@ -24,6 +32,55 @@ const route = '/api/v1/chat'
 const date = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, day: 'numeric', month: 'short' })
 const accept = Array.from(fileTypes.keys(), (ext) => '.' + ext).join(',')
 const sizeLabel = (bytes: number) => `${Math.ceil(bytes / 1024).toLocaleString('nl-NL')} kB`
+
+function chatTarget(value: string) {
+  const url = URL.parse(value, location.origin)
+  if (!url || !['https:', 'http:'].includes(url.protocol)) return
+  if (url.origin === location.origin && url.pathname === '/' && url.hash.startsWith('#wiki/'))
+    return url.hash
+  const wikiJs = url.hostname === 'wiki.zbonline.nl'
+  let path: string | undefined
+  if (wikiJs) path = url.pathname.match(/^\/(?:nl\/)?agent-wiki\/(.+)$/)?.[1]
+  else if (url.hostname === 'github.com')
+    path = url.pathname.match(/^\/Flux76HQ\/wiki-for-agents\/blob\/[^/]+\/agent-wiki\/(.+)$/i)?.[1]
+  else if (url.origin === location.origin)
+    path = url.pathname.match(/^\/agent-wiki\/(.+)$/)?.[1] ?? url.pathname.slice(1)
+  if (path && wikiJs && !path.split('/').at(-1)?.includes('.')) path += '.md'
+  if (path?.endsWith('.md')) return `#wiki/${path}${url.hash}`
+  if (/^https?:\/\//i.test(value)) return url.href
+}
+
+const ChatText = memo(function ChatText({ text }: { text: string }) {
+  const parts: ReactNode[] = []
+  const links =
+    /\[([^\]\n]+)\]\(([^()\s]+)\)|(?:\bhttps?:\/\/|\/?#wiki\/|\bagent-wiki\/)[^\s<>"'`]+/gi
+  let offset = 0
+  for (const match of text.matchAll(links)) {
+    const raw = match[2] ?? match[0].replace(/[),.!?:;\]]+$/, '')
+    const href = chatTarget(raw)
+    if (!href) continue
+    const wiki = href.startsWith('#wiki/')
+    parts.push(
+      text.slice(offset, match.index),
+      <a
+        key={match.index}
+        href={href}
+        target={wiki ? undefined : '_blank'}
+        rel={wiki ? undefined : 'noopener noreferrer'}
+        onClick={wiki ? (event) => event.currentTarget.closest('dialog')?.close() : undefined}
+      >
+        {match[1] ?? raw}
+      </a>,
+    )
+    offset = match.index + (match[2] ? match[0].length : raw.length)
+  }
+  return (
+    <p>
+      {parts}
+      {text.slice(offset)}
+    </p>
+  )
+})
 
 function FileLinks({ items }: { items: Attachment[] }) {
   return items.map(({ id, name, type, size }) => {
@@ -291,13 +348,13 @@ export function Chat({
                 <small>
                   {t.you} · {date.format(m.at)} · {time(m.at)}
                 </small>
-                {m.text && <p>{m.text}</p>}
+                {m.text && <ChatText text={m.text} />}
                 <FileLinks items={m.files} />
               </div>
               {(m.reply || m.replyFiles.length > 0) && (
                 <div className="bubble" data-unread={m.unread ? m.id : undefined}>
                   <strong>{t.henk}</strong>
-                  {m.reply && <p>{m.reply}</p>}
+                  {m.reply && <ChatText text={m.reply} />}
                   <FileLinks items={m.replyFiles} />
                 </div>
               )}

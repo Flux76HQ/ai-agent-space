@@ -190,6 +190,10 @@
   margin-top: 4px;
   white-space: pre-wrap;
 }
+.bubble p a {
+  color: var(--cp-link);
+  text-underline-offset: 3px;
+}
 .chat-file {
   display: block;
   margin-top: 8px;
