@@ -352,20 +352,29 @@ The service does not isolate processes running as the same Unix user.
 Text filtering cannot reliably detect secrets in files, including screenshots
 or compressed documents. Hermes, its tools and providers may retain copies.
 
-## Active sessions (0.0.24)
+## Session history (0.0.25)
 
-Deploy the 0.0.24 portal **first** and refresh open clients. The collector
+Deploy the 0.0.25 portal **first** and refresh open clients. This package
+includes the active session support from 0.0.24. The collector
 uses the existing observer's opaque session reference for the selected live
 turn, tool or input request. The reference expires with the observation;
 it is not inferred from Kanban, the newest session, or a meeting. Only exact
 profile, board and run matches supply a task label for a linked turn and an
 optional terminal command prefix. No new plugin hooks or credentials are needed.
 
+An accepted observer event with a session reference also emits a separate
+`sessionStep` on its snapshot. A session's own tool or turn can be displayed
+even while another session is waiting for input. The history is forward-only:
+no messages, model reasoning, command arguments or tool results are read.
+Only categories, timestamps, known result codes, available durations and
+filtered labels are transmitted. Gaps are possible during downtime or when
+Hermes provides no session reference. See the [contract](../EVENTS.md#read-only-session-history).
+
 From the reviewed Windows checkout, substitute the existing SSH destination:
 
 ```powershell
-git archive --format=tar.gz --prefix=ai-agent-space-0.0.24/ -o "$env:TEMP\ai-agent-space-collector-0.0.24.tar.gz" HEAD -- collector VERSION public/icon-192.png
-scp "$env:TEMP\ai-agent-space-collector-0.0.24.tar.gz" hermes@ubuntu-vm:
+git archive --format=tar.gz --prefix=ai-agent-space-0.0.25/ -o "$env:TEMP\ai-agent-space-collector-0.0.25.tar.gz" HEAD -- collector VERSION public/icon-192.png
+scp "$env:TEMP\ai-agent-space-collector-0.0.25.tar.gz" hermes@ubuntu-vm:
 ssh hermes@ubuntu-vm
 ```
 
@@ -374,14 +383,14 @@ and state before updating:
 
 ```bash
 cd ~ &&
-tar -xzf ai-agent-space-collector-0.0.24.tar.gz &&
-cd ~/ai-agent-space-0.0.24/collector &&
+tar -xzf ai-agent-space-collector-0.0.25.tar.gz &&
+cd ~/ai-agent-space-0.0.25/collector &&
 bash setup.sh update &&
 /usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check &&
 systemctl --user is-active ai-agent-space.service
 ```
 
-From 0.0.23 this restarts only the running monitoring collector. Do not
+From 0.0.23 or 0.0.24 this restarts only the running monitoring collector. Do not
 restart the gateway or reinstall the chat bridge for this change. Wait for a
 new observer signal after restart. For a downgrade, stop the new collector
 before restoring a matching pre-update database, outbox and portal.

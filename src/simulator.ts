@@ -92,6 +92,33 @@ export function simulator(start: number, scenario: Scenario) {
         if (i === 5)
           data.notices = [{ kind: 'input', since: iso(start - 180_000), label: t.clarification }]
       }
+      if (warmup && status.kind !== 'offline') {
+        const steps: NonNullable<Profile['sessionStep']>[] = [
+          { sessionId: `m${i}`, at: iso(start - 5300000), kind: 'end', outcome: 'ok' },
+          { sessionId: `s${i}`, at: iso(at - 9000), kind: 'thinking', task: title },
+          { sessionId: `s${i}`, at: iso(at - 4000), kind: 'tool', tool: 'read_file', task: title },
+          {
+            sessionId: `s${i}`,
+            at: iso(at - 3700),
+            kind: 'returned',
+            tool: 'read_file',
+            outcome: 'ok',
+            ms: 300,
+          },
+        ]
+        for (const sessionStep of steps)
+          send({ type: 'agent.snapshot', agentId: `p${i}`, data: { ...data, sessionStep } }, at)
+        data.sessionStep = { sessionId: `s${i}`, at: iso(at), kind: 'working', task: title }
+      } else if (!warmup && scenario !== 'outage' && !tick) {
+        const base = { sessionId: `s${i}`, at: iso(at), task }
+        if (state.kind === 'tool') data.sessionStep = { ...base, ...state }
+        else if (state.kind === 'waiting')
+          data.sessionStep = { ...base, kind: 'ask', code: 'approval' }
+        else if (state.kind === 'error')
+          data.sessionStep = { ...base, kind: 'end', code: 'failed', outcome: 'error' }
+        else if (state.kind === 'thinking') data.sessionStep = { ...base, kind: 'thinking' }
+        else if (state.kind === 'idle') data.sessionStep = { ...base, kind: 'end', outcome: 'ok' }
+      }
       send(
         { type: 'agent.snapshot', agentId: `p${i}`, data },
         scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,

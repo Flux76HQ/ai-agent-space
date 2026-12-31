@@ -100,6 +100,14 @@ export async function buildApp(cfg: Config, file: string) {
     }
     return res.code(204).send()
   })
+  app.get('/api/v1/session-steps', async (req, res) => {
+    if (!authenticated(req)) return res.code(401).send()
+    if (cfg.OFFICE_MODE !== 'live') return res.code(409).send()
+    const id = z.string().min(1).max(96)
+    const query = z.strictObject({ agent: id, session: id }).safeParse(req.query)
+    if (!query.success) return res.code(400).send()
+    return store.sessionSteps(cfg.SOURCE_ID, query.data.agent, query.data.session)
+  })
   app.get('/api/version', async (req, res) => {
     if (!authenticated(req)) return res.code(401).send()
     const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8'))

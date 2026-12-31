@@ -76,6 +76,42 @@ const session = z.strictObject({
   model: text.optional(),
   tokens: count.optional(),
 })
+const sessionStep = step
+  .pick({ at: true, tool: true, command: true, outcome: true, ms: true })
+  .extend({
+    sessionId: id,
+    kind: z.enum([
+      'thinking',
+      'working',
+      'attempt_failed',
+      'tool',
+      'returned',
+      'ask',
+      'answer',
+      'question',
+      'join',
+      'leave',
+      'end',
+    ]),
+    task: text.optional(),
+    code: z
+      .enum([
+        'approval',
+        'clarify',
+        'sudo',
+        'input',
+        'rate_limit',
+        'billing',
+        'timeout',
+        'server_error',
+        'overloaded',
+        'failed',
+      ])
+      .optional(),
+  })
+export const storedSessionStep = sessionStep.extend({ sequence: count })
+export type SessionStep = z.infer<typeof storedSessionStep>
+export const sessionStepLimit = 200
 const profile = z
   .strictObject({
     name: text,
@@ -98,6 +134,7 @@ const profile = z
     visitors: z.array(z.strictObject({ id, role: text })).max(12),
     sessions: z.array(session).max(8),
     activeSessionId: id.optional(),
+    sessionStep: sessionStep.optional(),
     jobs: z
       .array(
         z.strictObject({
@@ -182,6 +219,7 @@ export type Agent = Omit<Profile, 'state'> & {
   state: State
   observedAt: string
   activity: Activity[]
+  sessionSteps: SessionStep[]
 }
 type Observation = { at: string; sequence: number }
 export type Task = Extract<SpaceEvent, { type: 'task.snapshot' }>['data'] & Observation
@@ -245,7 +283,11 @@ export function ingest(space: Space, input: unknown): Space {
         ...history.slice(1),
       ]
     : [entry, ...history].slice(0, 8)
-  const agent = { ...e.data, id: e.agentId, observedAt: e.observedAt, activity }
+  const retained = old?.agent.sessionSteps ?? []
+  const sessionSteps = e.data.sessionStep
+    ? [{ ...e.data.sessionStep, sequence: e.sequence }, ...retained].slice(0, sessionStepLimit)
+    : retained
+  const agent = { ...e.data, id: e.agentId, observedAt: e.observedAt, activity, sessionSteps }
   return { ...next, agents: new Map(space.agents).set(e.agentId, { agent, sequence: e.sequence }) }
 }
 

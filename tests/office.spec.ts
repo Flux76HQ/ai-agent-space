@@ -107,7 +107,12 @@ test('sessions: matches the active session by ID and keeps past tasks separate a
     },
   ]
   const envelope = { version: 1, sourceId: cfg.SOURCE_ID, mode: 'live', observedAt: at }
-  const publish = async (sequence: number, task: string, activeSessionId?: string) => {
+  const publish = async (
+    sequence: number,
+    task: string,
+    activeSessionId?: string,
+    sessionStep?: object,
+  ) => {
     const result = await page.request.post('/api/v1/events', {
       headers: { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` },
       data: [
@@ -130,6 +135,7 @@ test('sessions: matches the active session by ID and keeps past tasks separate a
             state: { kind: 'working' },
             task,
             activeSessionId,
+            sessionStep,
             sessions,
             model: 'new-model',
             tokens: 57,
@@ -141,15 +147,45 @@ test('sessions: matches the active session by ID and keeps past tasks separate a
     })
     expect(result.status()).toBe(204)
   }
-  await publish(1, 'Controleer import', 'resumed')
+  await publish(1, 'Controleer import', 'resumed', {
+    sessionId: 'resumed',
+    at,
+    kind: 'tool',
+    tool: 'terminal',
+    command: 'npm test',
+  })
   const card = page.locator('.agent-summary')
   await expect(card).toContainText('Actieve sessie · Eerdere sessie')
   await expect(card).toContainText('Model: old-model · Tokens: 0')
   await card.click()
-  await publish(3, 'Controleer export', 'recent')
+  const log = page.getByRole('list', { name: 'Sessieverloop' })
+  await page.getByRole('button', { name: /Eerdere sessie.*Actieve sessie/ }).click()
+  await expect(log).toContainText('npm test')
+  await expect(log.locator('li')).toHaveCount(1)
+  await publish(3, 'Controleer export', 'recent', {
+    sessionId: 'resumed',
+    at,
+    kind: 'returned',
+    tool: 'terminal',
+    outcome: 'ok',
+    ms: 123,
+  })
+  await expect(log).toContainText('Afgerond · 123 ms')
+  await expect(log.locator('li')).toHaveCount(2)
   await expect(card).toContainText('Actieve sessie · Nieuwe sessie')
   await expect(card).toHaveAttribute('aria-expanded', 'true')
-  await publish(5, 'Controleer resultaat')
+  await publish(5, 'Controleer resultaat', undefined, {
+    sessionId: 'recent',
+    at,
+    kind: 'end',
+    outcome: 'error',
+    code: 'timeout',
+  })
+  await expect(log).not.toContainText('Time-out')
+  await page.locator('.session-toggle').filter({ hasText: 'Nieuwe sessie' }).click()
+  await expect(log).toContainText('Time-out bij de aanbieder')
+  await expect(log).not.toContainText('npm test')
+  await expect(log.locator('button,input,a,textarea')).toHaveCount(0)
   await expect(card).toContainText('Laatste sessie')
   await expect(page.locator('.agent-info')).toContainText('Geen actieve sessie bevestigd')
   await page.getByRole('button', { name: 'Activiteit', exact: true }).click()
@@ -742,6 +778,11 @@ test('phone can switch from the office to the lightweight roster', async ({ page
   await expect(info).toContainText('Recente sessies')
   await expect(info).toContainText('Geplande taken')
   await expect(info).toContainText('Totale werktijd: 01:09')
+  await info.locator('.session-toggle').first().click()
+  await expect(info.getByRole('list', { name: 'Sessieverloop' })).toContainText('Bestand lezen')
+  await info.locator('.session-toggle').last().click()
+  await expect(info.getByRole('list', { name: 'Sessieverloop' })).toContainText('Beurt beëindigd')
+  await expect(info.getByRole('list', { name: 'Sessieverloop' })).not.toContainText('npm test')
   await expect(page.locator('.details')).toHaveCount(0)
   expect(await page.locator('.list').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await finn.press('Enter')
