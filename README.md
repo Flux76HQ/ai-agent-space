@@ -15,6 +15,13 @@ overlay. **Actieve sessie** requires fresh observer evidence; **Laatste sessie**
 is historical, not proof of current work. Start time, model and token count
 refer to the indicated session, not the subscription period.
 
+In the list or office inspector, expand an entry under **Recente sessies**.
+The read-only log follows that agent and session, even if the agent starts
+another turn elsewhere. It shows up to 200 observed steps, newest first.
+This is not a conversation transcript. Missing observations are not recovered
+from Hermes. With a 0.0.24 collector only retained session-linked status
+changes can be shown. No approval, execution or messaging action is provided.
+
 **Activiteit** combines role, agent, status and text filters. Rows use the
 task and session observed at that transition, not the agent's current task.
 They can include a safe command label, a blocking question, an error or a
@@ -33,10 +40,10 @@ An answer is not proof of a schedule change: only a new collector observation
 updates the planning cards. These controls are unavailable in demo mode or
 without owner chat; older collectors without job IDs need an update.
 
-Deploy the **0.0.24+ app before the matching monitoring collector**: earlier
+Deploy the **0.0.26+ app before the matching monitoring collector**: earlier
 strict servers reject the new optional fields. Older collectors still work
 with the new app but cannot identify the active session. See the
-[Windows/Ubuntu update commands](collector/README.md#active-sessions-0024).
+[Windows/Ubuntu update commands](collector/README.md#session-history-0026).
 
 ## Unraid and Dockhand
 

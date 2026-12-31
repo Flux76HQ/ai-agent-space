@@ -80,6 +80,16 @@ describe('v1 wire format', () => {
   })
 })
 describe('office state', () => {
+  it('records a demo tool change without duplicating a step on each refresh', () => {
+    const run = simulator(now, 'live')
+    const tools = (at: number) =>
+      view(run(at), at)
+        .agents[2].sessionSteps.filter((s) => s.kind === 'tool')
+        .map((s) => s.tool)
+    expect(tools(now)).toEqual(['terminal', 'read_file'])
+    expect(tools(now + 1000)).toEqual(['terminal', 'read_file'])
+    expect(tools(now + 15000)).toEqual(['github', 'terminal', 'read_file'])
+  })
   it('retains the observed task and session per transition, without treating the latest session as active', () => {
     const session = {
       id: 'older',

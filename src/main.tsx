@@ -34,6 +34,7 @@ import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
+import { SessionHistory } from './SessionHistory'
 import { activityText, t } from './nl'
 import { duration, hour, stamp, time } from './clock'
 import { Portrait } from './Portrait'
@@ -317,22 +318,7 @@ function AgentInfo({ a, data }: { a: Agent; data: OfficeView }) {
           ))}
         </section>
       )}
-      <section>
-        <h3>
-          <History />
-          {t.sessions}
-        </h3>
-        {a.sessions.map((s) => (
-          <div key={s.id} className="line">
-            <span>
-              {s.title}
-              {s.id === a.activeSessionId && <small>{t.activeSession}</small>}
-            </span>
-            <time dateTime={s.at}>{stamp.format(new Date(s.at))}</time>
-          </div>
-        ))}
-        {!a.sessions.length && t.none}
-      </section>
+      <SessionHistory key={a.id} agent={a} live={data.mode === 'live'} />
       <section>
         <h3>{t.error}</h3>
         {a.lastError ?? t.none}

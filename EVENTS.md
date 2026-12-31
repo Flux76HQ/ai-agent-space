@@ -42,7 +42,7 @@ authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
-| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `activeSessionId`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
+| `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `activeSessionId`, `sessionStep`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. Optional `input` is valid only on assigned, blocked cards. An archive removes the card from the board. |
 
 `state.kind` is `working`, `thinking`, `tool` (requires `tool`: `terminal`, `browser`,
@@ -60,6 +60,34 @@ than the newest session or absent from the eight rows. The latter case shows
 only a short reference, never another session's metadata. Stale observations
 clear the active reference. A terminal `tool` state may carry `command` using
 the same short label rules as task steps; raw arguments and output are excluded.
+
+### Read-only session history
+
+An observer-triggered snapshot can include a single `data.sessionStep` with
+its own opaque `sessionId`, UTC `at` and `kind`. It describes the event, not
+necessarily the agent's most urgent current state or its `activeSessionId`.
+Periodic scans do not repeat it. An omitted step does not erase history.
+
+- `thinking`, `working`, `attempt_failed`: model request started, returned or failed.
+- `tool`, `returned`: optional `tool`, `command`, `outcome`, `ms` use the
+  task-step vocabulary below. `task` is an optional filtered title for an
+  exact profile, board and run match.
+- `ask`, `answer`, `question`: input requested, resolved, or a possible Discord
+  question. Only request categories `approval`, `clarify`, `sudo`, `input`
+  are used as `code`, not the request or answer text.
+- `join`, `leave`: visitor started or stopped.
+- `end`: end of one turn, not necessarily of the session. Optional `outcome`
+  and `code` (`rate_limit`, `billing`, `timeout`, `server_error`, `overloaded`,
+  `failed`) report only known results.
+
+SQLite retains the latest 10,000 accepted step records per source in a
+separate bounded index. Owner-only `GET /api/v1/session-steps?agent=…&session=…`
+returns up to 200 records for that pair in the configured live source, each
+with the parent event `sequence` for deduplication against SSE. No write
+route exists. No prompt, reply, raw argument, file, reasoning or output is
+part of the session log.
+
+### Task and request details
 
 `waiting` describes a live blocking prompt, not the backlog of an agent.
 `task.snapshot.data.input` carries UTC `since` and an optional safe, short

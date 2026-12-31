@@ -366,6 +366,28 @@ class Fixtures(unittest.TestCase):
             self.observe("end", NOW + 64, completed=False)[0][2]["state"]["kind"], "unknown"
         )
 
+    def test_session_steps_follow_the_event_even_if_another_session_has_priority(self):
+        self.office.scan(NOW)
+        first, second = opaque("waiting-session"), opaque("working-session")
+        wait = self.observe("ask", session=first, id=opaque("q"), reason="clarify",
+                            prompt="never export")[0][2]
+        self.assertEqual(wait["sessionStep"], {
+            "sessionId": first, "at": iso(NOW), "kind": "ask", "code": "clarify",
+        })
+        response = self.observe("returned", NOW+1, session=second, tool="terminal",
+                                command="git status", result="never export", error="tool")[0][2]
+        self.assertEqual(response["activeSessionId"], first)
+        self.assertEqual(response["sessionStep"], {
+            "sessionId": second, "at": iso(NOW+1), "kind": "returned", "tool": "terminal",
+            "outcome": "error",
+        })
+        ended = self.observe("end", NOW+2, session=second, error="timeout", output="private")[0][2]
+        self.assertEqual(ended["sessionStep"], {
+            "sessionId": second, "at": iso(NOW+2), "kind": "end", "outcome": "error", "code": "timeout",
+        })
+        self.assertNotIn("sessionStep", self.office.scan(NOW+3)[0][2])
+        self.assertNotIn("sessionStep", self.observe("working", NOW+4, session="")[0][2])
+
     def test_possible_questions_survive_completion_but_not_a_new_turn_in_that_session(self):
         self.office.scan(NOW)
         self.observe("question", assistant_response="must stay private?")
@@ -624,6 +646,10 @@ class Fixtures(unittest.TestCase):
             output = self.observe("returned", NOW + 1, work=link, tool="terminal", command="git diff …",
                                   outcome="ok", ms=123, result="private")
             self.assertEqual(output[-1][2]["id"], opaque("first"))
+            self.assertEqual(output[0][2]["sessionStep"], {
+                "sessionId": opaque("s"), "task": "first", "at": iso(NOW+1), "kind": "returned",
+                "tool": "terminal", "command": "git diff …", "ms": 123, "outcome": "ok",
+            })
             steps = output[-1][2]["steps"]
             self.assertEqual(steps[0]["command"], "git diff …")
             self.assertEqual(steps[0]["ms"], 123)

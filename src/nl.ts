@@ -23,6 +23,8 @@ const captions = new Map<string, string>([
   ['overloaded', 'Aanbieder overbelast'],
 ])
 
+export function localizeCaption(key: string, value: string): string
+export function localizeCaption(key: string, value: unknown): unknown
 export function localizeCaption(key: string, value: unknown) {
   if (typeof value !== 'string' || !value.startsWith('@space:')) return value
   if (!['name', 'role', 'title', 'task', 'request', 'reason', 'lastError', 'label'].includes(key))
@@ -259,7 +261,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Klap in Lijst een agent open voor sessies, taken en activiteit. Groepeer met de rolschakelaar en filter de compacte tijdlijn op rol.',
+    'Open in de agentdetails een sessie en volg de waargenomen stappen, tools, resultaten en fouten. Het sessieverloop is alleen-lezen.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
@@ -411,6 +413,27 @@ export const t = {
   unavailable: 'Onbekend',
   activity: 'Live activiteit',
   sessions: 'Recente sessies',
+  sessionHistory: 'Sessieverloop',
+  viewOnly: 'Alleen lezen',
+  sessionLoading: 'Sessiestappen ophalen…',
+  sessionFailed: 'Eerdere sessiestappen konden niet worden opgehaald.',
+  sessionEmpty: 'Geen stappen voor deze sessie ontvangen.',
+  sessionLegacy: 'Alleen eerder waargenomen statuswijzigingen zijn beschikbaar.',
+  sessionInfo:
+    'Alleen waargenomen stappen, maximaal 200. Geen berichten, tooluitvoer of interne gedachten.',
+  sessionEvents: {
+    thinking: 'Modelaanvraag gestart',
+    working: 'Model heeft geantwoord',
+    attempt_failed: 'Modelaanvraag mislukt',
+    tool: 'Tool gestart',
+    returned: 'Tooloproep beëindigd',
+    ask: 'Invoer gevraagd',
+    answer: 'Invoerverzoek afgehandeld',
+    question: 'Mogelijke vraag in Discord',
+    join: 'Subagent gestart',
+    leave: 'Subagent gestopt',
+    end: 'Beurt beëindigd',
+  },
   model: 'Model',
   tokens: 'Tokens',
   error: 'Laatste fout',

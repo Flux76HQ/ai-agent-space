@@ -73,7 +73,9 @@ it.each([false, true])('renews only standalone owner sessions on open (PWA: %s)'
     await post('setup', { key: cfg.SETUP_KEY })
     expect((await post('open')).cookies).toHaveLength(0)
     const entry = await post('password', { username: 'owner', password: secret() })
-    const login = await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+    const login = await post('confirm', {
+      code: new TOTP({ secret: entry.json().secret }).generate(),
+    })
     const name = pwa ? 'space_pwa' : 'space'
     expect(login.cookies.find((c) => c.name === name)).toMatchObject({
       maxAge: (pwa ? 14 * day : day / 3) / 1000,
@@ -382,6 +384,60 @@ it('only allows a scoped bearer to send validated live events, not to read', asy
     expect((await app.inject({ url: path, headers })).statusCode).toBe(401)
 })
 
+it('exposes only owner-readable session history scoped to the agent and session', async () => {
+  const { app, jar, post } = await create()
+  const url = '/api/v1/session-steps?agent=a&session=one'
+  const headers = { authorization: `Bearer ${cfg.COLLECTOR_TOKEN}` }
+  expect((await app.inject({ url, headers })).statusCode).toBe(401)
+  await post('setup', { key: cfg.SETUP_KEY })
+  const login = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: login.json().secret }).generate() })
+  const observedAt = new Date().toISOString()
+  const event = (sequence: number, agentId: string, sessionId: string) => ({
+    ...beat,
+    observedAt,
+    type: 'agent.snapshot',
+    sequence,
+    eventId: `s${sequence}`,
+    agentId,
+    data: {
+      name: 'Agent',
+      state: { kind: 'idle' },
+      sessions: [],
+      jobs: [],
+      visitors: [],
+      sessionStep: { at: observedAt, sessionId, kind: 'end', outcome: 'ok' },
+    },
+  })
+  const send = (payload: object[]) =>
+    app.inject({ url: '/api/v1/events', method: 'POST', headers, payload })
+  const original = event(1, 'a', 'one')
+  expect(
+    (await send([original, event(2, 'a', 'two'), event(3, 'b', 'one'), original])).statusCode,
+  ).toBe(204)
+  const unsafe = event(4, 'a', 'one')
+  expect(
+    (
+      await send([
+        {
+          ...unsafe,
+          data: { ...unsafe.data, sessionStep: { ...unsafe.data.sessionStep, output: 'private' } },
+        },
+      ])
+    ).statusCode,
+  ).toBe(400)
+  const logged = await app.inject({ url, cookies: jar })
+  expect(logged.headers['cache-control']).toBe('no-store')
+  expect(logged.json()).toEqual([{ ...original.data.sessionStep, sequence: 1 }])
+  expect(
+    (await app.inject({ url: '/api/v1/session-steps?agent=a', cookies: jar })).statusCode,
+  ).toBe(400)
+  expect(
+    (await app.inject({ url, cookies: jar, method: 'POST', headers: { origin }, payload: {} }))
+      .statusCode,
+  ).toBe(404)
+})
+
 it('preserves state on disk across replacement, rejects replay, bounds transition history', () => {
   const folder = mkdtempSync(join(tmpdir(), 'space-test-'))
   try {
@@ -392,7 +448,14 @@ it('preserves state on disk across replacement, rejects replay, bounds transitio
       ...beat,
       type: 'agent.snapshot',
       agentId: 'a',
-      data: { name: 'A', state: { kind: 'idle' }, visitors: [], jobs: [], sessions: [] },
+      data: {
+        name: 'A',
+        state: { kind: 'idle' },
+        visitors: [],
+        jobs: [],
+        sessions: [],
+        sessionStep: { sessionId: 'one', at: beat.observedAt, kind: 'end', outcome: 'ok' },
+      },
     }
     store.append(
       Array.from({ length: 505 }, (_, i) => ({ ...agent, sequence: i + 2, eventId: `e${i}` })),
@@ -404,6 +467,9 @@ it('preserves state on disk across replacement, rejects replay, bounds transitio
     expect(events).toHaveLength(501)
     expect(events[0]).toEqual(beat)
     expect(events.at(-1)?.sequence).toBe(506)
+    expect(after.sessionSteps(cfg.SOURCE_ID, 'a', 'one')).toHaveLength(200)
+    expect(after.sessionSteps(cfg.SOURCE_ID, 'a', 'one')[0].sequence).toBe(506)
+    expect(after.sessionSteps('other', 'a', 'one')).toEqual([])
     after.db.close()
   } finally {
     rmSync(folder, { recursive: true, force: true })

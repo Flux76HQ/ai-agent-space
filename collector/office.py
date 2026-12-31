@@ -12,6 +12,7 @@ from metadata import ZONE, board, iso, metadata, opaque, profiles, summary
 
 logger = logging.getLogger("space.office")
 NOTICE_TTL = 24 * 60 * 60
+TURN_ERRORS = ("rate_limit", "billing", "timeout", "server_error", "overloaded", "failed")
 
 
 def identifier(value):
@@ -23,6 +24,23 @@ def terminal_command(event):
     if command and re.fullmatch(r"[a-z0-9 -]+(?: …)?", command):
         return command
     return None
+
+
+def observer_step(event, at):
+    kind = event["kind"]
+    step = {"kind": kind, "at": iso(at)}
+    if kind in ("tool", "returned"):
+        action = event.get("action") or event.get("tool")
+        if action in ("terminal", "files", "browser", "github", "read_file", "write_file",
+                      "patch", "search_files", "process_manage"):
+            step["tool"] = action
+        if action == "terminal" and (command := terminal_command(event)):
+            step["command"] = command
+        if event.get("outcome") in ("ok", "error", "cancelled", "blocked"):
+            step["outcome"] = event["outcome"]
+        if type(event.get("ms")) is int and 0 <= event["ms"] <= 86400000:
+            step["ms"] = event["ms"]
+    return step
 
 
 class Activity:
@@ -103,7 +121,7 @@ class Activity:
             self.tools = {k: v for k, v in self.tools.items() if k[0] != key}
             self.children = {k: v for k, v in self.children.items() if v[1] != key}
             code = event.get("error")
-            if code in ("rate_limit", "billing", "timeout", "server_error", "overloaded", "failed"):
+            if code in TURN_ERRORS:
                 self.last_error = "@space:" + code
                 self.last = (at, {"kind": "error", "reason": self.last_error})
             else:
@@ -242,24 +260,10 @@ class Office:
             card = {**card, "steps": steps}
         return ("task.snapshot", observed, card, None)
 
-    def record_step(self, profile, event, at):
-        work = event.get("work")
-        kind = event["kind"]
-        if not identifier(work) or kind not in ("thinking", "working", "attempt_failed", "tool", "returned"):
+    def record_step(self, profile, work, step):
+        if not identifier(work) or step["kind"] not in ("thinking", "working", "attempt_failed", "tool", "returned"):
             return None
         trace = (profile, work)
-        step = {"kind": kind, "at": iso(at)}
-        if kind in ("tool", "returned"):
-            action = event.get("action") or event.get("tool")
-            if action in ("terminal", "files", "browser", "github", "read_file", "write_file",
-                          "patch", "search_files", "process_manage"):
-                step["tool"] = action
-            if action == "terminal" and (command := terminal_command(event)):
-                step["command"] = command
-            if event.get("outcome") in ("ok", "error", "cancelled", "blocked"):
-                step["outcome"] = event["outcome"]
-            if type(event.get("ms")) is int and 0 <= event["ms"] <= 86400000:
-                step["ms"] = event["ms"]
         # A dispatcher can start a new run between the 15-second board scans.
         self.traces.setdefault(trace, deque(maxlen=16)).appendleft(step)
         self.traces.move_to_end(trace)
@@ -292,10 +296,29 @@ class Office:
             return []
         if not self.activity[profile].observe(event, at):
             return []
-        events = [self.snapshot(profile, now)]
-        step = self.record_step(profile, event, at)
-        if step:
-            events.append(step)
+        step = observer_step(event, at)
+        task = self.record_step(profile, event.get("work"), step)
+        snapshot = self.snapshot(profile, now)
+        events = [snapshot]
+        if task:
+            events.append(task)
+        # The selected office state can belong to a different concurrent turn.
+        if event.get("session"):
+            entry = {**step, "sessionId": event["session"]}
+            if task:
+                entry["task"] = task[2]["title"]
+            else:
+                entry.pop("command", None)
+            if event["kind"] == "ask":
+                entry["code"] = event["reason"]
+            elif event["kind"] == "end":
+                if event.get("error") in TURN_ERRORS:
+                    entry.update(outcome="error", code=event["error"])
+                elif event.get("completed") is True:
+                    entry["outcome"] = "ok"
+            elif event["kind"] == "returned" and event.get("error") == "tool":
+                entry["outcome"] = "error"
+            snapshot[2]["sessionStep"] = entry
         if event["kind"] in ("ask", "answer"):
             events.append(self.day(now))
         return events
