@@ -40,10 +40,10 @@ An answer is not proof of a schedule change: only a new collector observation
 updates the planning cards. These controls are unavailable in demo mode or
 without owner chat; older collectors without job IDs need an update.
 
-Deploy the **0.0.25+ app before the matching monitoring collector**: earlier
+Deploy the **0.0.26+ app before the matching monitoring collector**: earlier
 strict servers reject the new optional fields. Older collectors still work
 with the new app but cannot identify the active session. See the
-[Windows/Ubuntu update commands](collector/README.md#session-history-0025).
+[Windows/Ubuntu update commands](collector/README.md#session-history-0026).
 
 ## Unraid and Dockhand
 

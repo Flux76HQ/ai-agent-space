@@ -352,9 +352,9 @@ The service does not isolate processes running as the same Unix user.
 Text filtering cannot reliably detect secrets in files, including screenshots
 or compressed documents. Hermes, its tools and providers may retain copies.
 
-## Session history (0.0.25)
+## Session history (0.0.26)
 
-Deploy the 0.0.25 portal **first** and refresh open clients. This package
+Deploy the 0.0.26 portal **first** and refresh open clients. This package
 includes the active session support from 0.0.24. The collector
 uses the existing observer's opaque session reference for the selected live
 turn, tool or input request. The reference expires with the observation;
@@ -373,8 +373,8 @@ Hermes provides no session reference. See the [contract](../EVENTS.md#read-only-
 From the reviewed Windows checkout, substitute the existing SSH destination:
 
 ```powershell
-git archive --format=tar.gz --prefix=ai-agent-space-0.0.25/ -o "$env:TEMP\ai-agent-space-collector-0.0.25.tar.gz" HEAD -- collector VERSION public/icon-192.png
-scp "$env:TEMP\ai-agent-space-collector-0.0.25.tar.gz" hermes@ubuntu-vm:
+git archive --format=tar.gz --prefix=ai-agent-space-0.0.26/ -o "$env:TEMP\ai-agent-space-collector-0.0.26.tar.gz" HEAD -- collector VERSION public/icon-192.png
+scp "$env:TEMP\ai-agent-space-collector-0.0.26.tar.gz" hermes@ubuntu-vm:
 ssh hermes@ubuntu-vm
 ```
 
@@ -383,8 +383,8 @@ and state before updating:
 
 ```bash
 cd ~ &&
-tar -xzf ai-agent-space-collector-0.0.25.tar.gz &&
-cd ~/ai-agent-space-0.0.25/collector &&
+tar -xzf ai-agent-space-collector-0.0.26.tar.gz &&
+cd ~/ai-agent-space-0.0.26/collector &&
 bash setup.sh update &&
 /usr/bin/python3 -B ~/.local/lib/ai-agent-space/collector.py --check &&
 systemctl --user is-active ai-agent-space.service

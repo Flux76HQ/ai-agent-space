@@ -109,7 +109,11 @@ export function simulator(start: number, scenario: Scenario) {
         for (const sessionStep of steps)
           send({ type: 'agent.snapshot', agentId: `p${i}`, data: { ...data, sessionStep } }, at)
         data.sessionStep = { sessionId: `s${i}`, at: iso(at), kind: 'working', task: title }
-      } else if (!warmup && scenario !== 'outage' && !tick) {
+      } else if (
+        !warmup &&
+        scenario !== 'outage' &&
+        JSON.stringify(space.agents.get(`p${i}`)?.agent.state) !== JSON.stringify(state)
+      ) {
         const base = { sessionId: `s${i}`, at: iso(at), task }
         if (state.kind === 'tool') data.sessionStep = { ...base, ...state }
         else if (state.kind === 'waiting')
