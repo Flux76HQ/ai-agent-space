@@ -1123,8 +1123,22 @@ main dialog {
   margin-left: auto;
   background: var(--cp-accent-fg);
 }
-.list #team-members > section + section {
-  margin-top: 20px;
+.list #team-members > section > h3 {
+  margin-bottom: 6px;
+}
+.role-toggle {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  overflow-wrap: anywhere;
+}
+.role-toggle[aria-expanded='true'] {
+  color: var(--cp-accent);
+  background: var(--cp-accent-soft);
+  border-color: var(--cp-accent);
 }
 .agent-card {
   margin-bottom: 8px;

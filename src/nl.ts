@@ -261,7 +261,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Open in de agentdetails een sessie en volg de waargenomen stappen, tools, resultaten en fouten. Het sessieverloop is alleen-lezen.',
+    'Bij groeperen op rol begint elke groep ingeklapt. Open een of meer rollen om de agenten te zien.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',

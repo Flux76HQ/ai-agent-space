@@ -496,6 +496,7 @@ function App({ session }: { session?: Session }) {
   const [requestsOpen, setRequestsOpen] = useState(false)
   const [listOpen, setListOpen] = useState(true)
   const [groupRoles, setGroupRoles] = useState(false)
+  const [openRoles, setOpenRoles] = useState(new Set<string>())
   const [failed, setFailed] = useState(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const selected = data.agents.find((a) => a.id === focus)
@@ -529,9 +530,23 @@ function App({ session }: { session?: Session }) {
     go(next)
   }
   function open(id: string) {
-    if (current === 'list') setListOpen(true)
+    if (current === 'list') {
+      setListOpen(true)
+      if (groupRoles) {
+        const role = byId.get(id)?.role ?? t.role
+        setOpenRoles((roles) => new Set(roles).add(role))
+      }
+    }
     if (document.activeElement instanceof HTMLElement) lastFocus.current = document.activeElement
     select(id)
+  }
+  function toggleRole(role: string) {
+    const next = new Set(openRoles)
+    if (next.has(role)) {
+      next.delete(role)
+      if (selected?.role === role) select(undefined)
+    } else next.add(role)
+    setOpenRoles(next)
   }
   function close() {
     select(undefined)
@@ -766,32 +781,52 @@ function App({ session }: { session?: Session }) {
                 className="role-switch"
                 role="switch"
                 aria-checked={groupRoles}
-                onClick={() => setGroupRoles(!groupRoles)}
+                onClick={() => {
+                  select(undefined)
+                  setOpenRoles(new Set())
+                  setGroupRoles(!groupRoles)
+                }}
               >
                 {t.groupBy}
                 <span aria-hidden="true" />
               </button>
             </div>
             <div id="team-members" hidden={!listOpen}>
-              {listGroups.map(({ role, agents }) => (
-                <section key={role} aria-label={role || t.team}>
-                  {role && (
-                    <h3>
-                      {role} · {agents.length}
-                    </h3>
-                  )}
-                  {agents.map((a) => (
-                    <AgentCard
-                      a={a}
-                      data={data}
-                      key={a.id}
-                      appearance={team.people.get(a.id)!.appearance}
-                      expanded={selected?.id === a.id}
-                      toggle={() => (selected?.id === a.id ? select(undefined) : open(a.id))}
-                    />
-                  ))}
-                </section>
-              ))}
+              {listGroups.map(({ role, agents }, index) => {
+                const expanded = !role || openRoles.has(role)
+                const groupId = `role-members-${index}`
+                return (
+                  <section key={role} aria-label={role || t.team}>
+                    {role && (
+                      <h3>
+                        <button
+                          className="role-toggle row"
+                          aria-expanded={expanded}
+                          aria-controls={groupId}
+                          onClick={() => toggleRole(role)}
+                        >
+                          {expanded ? <ChevronDown /> : <ChevronRight />}
+                          {role}
+                          <span className="count">{agents.length}</span>
+                        </button>
+                      </h3>
+                    )}
+                    <div id={groupId} hidden={!expanded}>
+                      {expanded &&
+                        agents.map((a) => (
+                          <AgentCard
+                            a={a}
+                            data={data}
+                            key={a.id}
+                            appearance={team.people.get(a.id)!.appearance}
+                            expanded={selected?.id === a.id}
+                            toggle={() => (selected?.id === a.id ? select(undefined) : open(a.id))}
+                          />
+                        ))}
+                    </div>
+                  </section>
+                )
+              })}
             </div>
           </section>
         ) : (

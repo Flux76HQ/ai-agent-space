@@ -8,7 +8,10 @@ to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
 ## List, activity, board and planning
 
 In **Lijst**, toggle **Groeperen op rol** to group agents by their displayed
-role, including manual overrides. Select a card to expand its current work,
+role, including manual overrides. Each time grouping is enabled, all roles
+start collapsed with their agent counts visible. Expand roles independently;
+selecting a request opens the corresponding group and agent card.
+Select a card to expand its current work,
 activity, assigned tasks, recent sessions, requests, last error and schedule
 in place. Select it again or press Escape to collapse. The office keeps its
 overlay. **Actieve sessie** requires fresh observer evidence; **Laatste sessie**
