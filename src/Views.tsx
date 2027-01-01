@@ -201,12 +201,14 @@ export function Views({
   data,
   page,
   appearance,
+  jobTitle,
   open,
   ask,
 }: {
   data: OfficeView
   page: Page
   appearance: (id: string) => Look
+  jobTitle: (id: string) => string
   open: (id: string) => void
   ask?: (text: string) => boolean
 }) {
@@ -244,7 +246,7 @@ export function Views({
           .filter(
             (e) =>
               (!kind || kind === e.state.kind) &&
-              [e.agent.name, e.agent.role, describe(e.state), e.detail, e.model]
+              [e.agent.name, jobTitle(e.agent.id), describe(e.state), e.detail, e.model]
                 .join(' ')
                 .toLowerCase()
                 .includes(query.trim().toLowerCase()),
@@ -358,7 +360,7 @@ export function Views({
                   <span className="activity-agent">
                     <strong>{a.name}</strong>
                     <small>
-                      {a.role ?? t.role}
+                      {jobTitle(a.id)}
                       {model && ` · ${model}`}
                     </small>
                   </span>

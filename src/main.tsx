@@ -197,7 +197,7 @@ function Details({
         <Portrait appearance={appearance} />
         <div className="grow">
           <h2>{a.name}</h2>
-          {a.role ?? t.role}
+          {t.roleAtTable(a.role ?? t.role, table, table?.manager === a.id)}
         </div>
         <button className="icon" aria-label={t.close} onClick={close} ref={exit}>
           <X />
@@ -401,11 +401,7 @@ function AgentCard({
         <Portrait appearance={appearance} />
         <span className="identity">
           <strong>{a.name}</strong>
-          <small>
-            {a.role ?? t.role}
-            {table && ` · ${table.name}`}
-            {table?.manager === a.id && ` · ${t.pjm}`}
-          </small>
+          <small>{t.roleAtTable(a.role ?? t.role, table, table?.manager === a.id)}</small>
         </span>
         <Status state={a.state} />
         <span className="agent-work">
@@ -481,12 +477,14 @@ function App({ session }: { session?: Session }) {
     const { ids, tables } = planOffice(feed.agents, wardrobe, t.teamTables)
     const people = new Map(
       feed.agents.map((person) => {
-        const { role, grade, style } = assignment(wardrobe, person)
-        const manual = wardrobe.members.find((m) => m.id === person.id)?.role
-        const label =
-          !manual && person.role ? person.role : isOutfit(role) ? t.roleNames[role] : role.slice(7)
+        const { role, grade, style, displayRole } = assignment(wardrobe, person)
+        const label = displayRole ?? (isOutfit(role) ? t.roleNames[role] : role.slice(7))
         const table = tables.find((table) => table.members.includes(person.id))
-        return [person.id, { label, table, appearance: look(person.id, style, grade) }] as const
+        const jobTitle = t.roleAtTable(label, table, table?.manager === person.id)
+        return [
+          person.id,
+          { label, jobTitle, table, appearance: look(person.id, style, grade) },
+        ] as const
       }),
     )
     return { ids, tables, people, desks: ids.map((id) => people.get(id)!.appearance) }
@@ -734,13 +732,16 @@ function App({ session }: { session?: Session }) {
                     <Portrait appearance={team.people.get(a.id)!.appearance} />
                     <span className="grow">
                       <span className="line">
-                        <strong title={a.role}>{a.name}</strong>
+                        <strong title={team.people.get(a.id)!.jobTitle}>{a.name}</strong>
                         <Status state={a.state} />
                       </span>
+                      {team.people.get(a.id)!.table && (
+                        <small>{team.people.get(a.id)!.jobTitle}</small>
+                      )}
                       <small>
                         {a.state.kind === 'stale'
                           ? `${t.observed} · ${time(a.observedAt)}`
-                          : (a.task ?? a.role)}
+                          : (a.task ?? (team.people.get(a.id)!.table ? undefined : a.role))}
                       </small>
                     </span>
                   </button>
@@ -781,6 +782,7 @@ function App({ session }: { session?: Session }) {
             page={page}
             data={data}
             appearance={(id) => team.people.get(id)!.appearance}
+            jobTitle={(id) => team.people.get(id)!.jobTitle}
             open={open}
             ask={session?.chat && !demo ? prepare : undefined}
           />
@@ -859,7 +861,13 @@ function App({ session }: { session?: Session }) {
             </div>
             <Office
               overview={overview}
-              data={{ ...data, agents: team.ids.map((id) => byId.get(id)!) }}
+              data={{
+                ...data,
+                agents: team.ids.map((id) => ({
+                  ...byId.get(id)!,
+                  role: team.people.get(id)!.jobTitle,
+                })),
+              }}
               desks={team.desks}
               tables={team.tables}
               visitor={roleStyle(wardrobe, 'visitor')}

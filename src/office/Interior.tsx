@@ -1,6 +1,15 @@
 import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
-import { back, meetingX, seat, sofas, width, zoneStart, type Layout } from './layout'
+import { t } from '../nl'
+import {
+  back,
+  meetingX,
+  meetingOffset,
+  loungeOffset,
+  sofas,
+  zoneStart,
+  type Layout,
+} from './layout'
 
 function surface(w: number, h: number) {
   const canvas = document.createElement('canvas')
@@ -102,10 +111,12 @@ function skyline(night: boolean, panoramic: boolean) {
 export function City({
   night,
   end,
+  width,
   side = false,
 }: {
   night: boolean
   end: number
+  width: number
   side?: boolean
 }) {
   const texture = useMemo(() => skyline(night, side), [night, side])
@@ -176,9 +187,9 @@ export function Prints() {
   ))
 }
 
-function oakFloor(depth: number, night: boolean) {
+function oakFloor(width: number, depth: number, night: boolean) {
   const scale = 96
-  const { ctx: c, map } = surface(width * scale, Math.min(3072, depth * scale))
+  const { ctx: c, map } = surface(Math.min(3072, width * scale), Math.min(3072, depth * scale))
   const random = randomSeries(76)
   c.scale(c.canvas.width / width, c.canvas.height / depth)
   c.fillStyle = '#936949'
@@ -235,6 +246,7 @@ function oakFloor(depth: number, night: boolean) {
 }
 
 function floorShading(room: Layout, night: boolean) {
+  const width = Math.max(room.width, room.wingWidth)
   const depth = room.end - back
   const { ctx: c, map } = surface(1024, Math.min(2048, depth * 54))
   c.scale(c.canvas.width / width, c.canvas.height / depth)
@@ -251,46 +263,85 @@ function floorShading(room: Layout, night: boolean) {
     c.restore()
   }
   const shade = '#351c3188'
-  for (const table of room.tables) pool(table.x, table.z, 4.12, 4.12, shade)
+  for (const table of room.tables)
+    pool(table.x, table.z, table.radius + 0.98, table.radius + 0.98, shade)
   for (let i = 0; i < room.deskCount; i++) {
-    const { x, z } = seat(i)
+    const { x, z } = room.stations[i]
     pool(x, z + 0.32, 2.4, 1.25, shade)
     pool(x + 0.22, z - 0.62, 1.04, 0.94, shade)
     for (const s of [-1, 1]) pool(x + s * 1.06, z + 0.41, 0.62, 0.94, shade)
   }
-  for (let row = 0; row < room.rows; row++) {
+  for (let row = 0; row < room.meetingCount; row++) {
     const start = zoneStart(room, row)
-    pool(meetingX, start + 3.18, 3.4, 2.33, shade)
+    const x = meetingX + meetingOffset(room, row)
+    pool(x, start + 3.18, 3.4, 2.33, shade)
     for (let j = -1; j <= 1; j++) {
-      for (const s of [-1, 1]) pool(meetingX + 1.62 * j, start + 3.18 + s * 1.4, 0.78, 0.84, shade)
-      for (const center of sofas) pool(center + j * 1.55, start + 5.13, 0.93, 0.88, shade)
+      for (const s of [-1, 1]) pool(x + 1.62 * j, start + 3.18 + s * 1.4, 0.78, 0.84, shade)
     }
-    for (const center of sofas) {
+    if (row >= room.loungeCount) continue
+    const offset = loungeOffset(room, row)
+    for (const sofa of sofas) {
+      const center = sofa + offset
+      for (let j = -1; j <= 1; j++) pool(center + j * 1.55, start + 5.13, 0.93, 0.88, shade)
       pool(center, start + 1.59, 3.09, 1.44, shade)
       pool(center, start + 3.7, 1.5, 0.81, shade)
     }
-    if (night) pool(9.18, start + 4.4, 3, 3, '#ffb7439c')
+    if (night) pool(offset + 9.18, start + 4.4, 1.2, 2.5, '#ffb7439c')
   }
   for (const x of [-8.9, -4.61, 4.7, 8.9]) pool(x, back + 0.72, 2.6, 1.23, shade)
   return map
 }
 
+function RoomSigns({ room, rest }: { room: Layout; rest: boolean }) {
+  const texture = useMemo(() => {
+    const { ctx, map } = surface(480, 96)
+    ctx.fillStyle = '#fff1d9'
+    ctx.fillRect(0, 0, 480, 96)
+    ctx.font = 'bold 50px "Segoe UI", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = rest ? '#305447' : '#743c2d'
+    ctx.fillText(rest ? t.breakRoom : t.meetingRoom, 240, 65, 444)
+    return map
+  }, [rest])
+  useEffect(() => () => texture.dispose(), [texture])
+  return Array.from({ length: rest ? room.loungeCount : room.meetingCount }, (_, i) => (
+    <mesh
+      key={i}
+      position={[
+        rest ? loungeOffset(room, i) + 0.74 : meetingOffset(room, i) - 6.56,
+        2.14,
+        zoneStart(room, i) + 0.08,
+      ]}
+    >
+      <planeGeometry args={[3.84, 0.768]} />
+      <meshLambertMaterial map={texture} />
+    </mesh>
+  ))
+}
+
 export function Floor({ room, night }: { room: Layout; night: boolean }) {
   const depth = room.end - back
-  const wood = useMemo(() => oakFloor(depth, night), [depth, night])
+  const workDepth = room.workEnd - back
+  const wood = useMemo(() => oakFloor(room.width, workDepth, night), [room.width, workDepth, night])
   const shade = useMemo(() => floorShading(room, night), [room, night])
   useEffect(() => () => wood.dispose(), [wood])
   useEffect(() => () => shade.dispose(), [shade])
   return (
-    <group position={[0, 0, (room.end + back) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh receiveShadow>
-        <planeGeometry args={[width, depth]} />
+    <>
+      <RoomSigns room={room} rest />
+      <RoomSigns room={room} rest={false} />
+      <mesh
+        position={[0, 0, (room.workEnd + back) / 2]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+      >
+        <planeGeometry args={[room.width, workDepth]} />
         <meshLambertMaterial map={wood} />
       </mesh>
-      <mesh position={[0, 0, 0.108]}>
-        <planeGeometry args={[width, depth]} />
+      <mesh position={[0, 0.108, (room.end + back) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[Math.max(room.width, room.wingWidth), depth]} />
         <meshBasicMaterial transparent depthWrite={false} map={shade} />
       </mesh>
-    </group>
+    </>
   )
 }

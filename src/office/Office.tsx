@@ -28,11 +28,12 @@ import {
   back,
   deskPlace,
   layout,
+  loungeOffset,
   loungePlace,
   meetingPlace,
   reserve,
   stationary,
-  width,
+  zoneStart,
 } from './layout'
 
 interface Props {
@@ -61,7 +62,7 @@ const direction = new Vector3(
   Math.sin(elevation),
   Math.cos(yaw) * Math.cos(elevation),
 )
-const BaseShadow = memo(({ end }: { end: number }) => (
+const BaseShadow = memo(({ end, width }: { end: number; width: number }) => (
   <ContactShadows
     position={[0, -0.61, (end + back) / 2]}
     scale={[width + 6, end - back + 6]}
@@ -114,18 +115,10 @@ function Room(props: CameraProps) {
   }
   const attending = occupants('meeting')
   const meetingCount = attending.length
-  const room = useMemo(
-    () =>
-      layout(
-        n,
-        meetingCount,
-        props.tables.map((table) => table.members.length),
-      ),
-    [n, meetingCount, props.tables],
-  )
+  const room = useMemo(() => layout(n, meetingCount, props.tables), [n, meetingCount, props.tables])
   const spots = {
-    idle: reserve(occupants('idle'), previous.current.idle, room.rows * 12),
-    meeting: reserve(attending, previous.current.meeting, room.rows * 6),
+    idle: reserve(occupants('idle'), previous.current.idle, room.loungeCount * 12),
+    meeting: reserve(attending, previous.current.meeting, room.meetingCount * 6),
   }
   useLayoutEffect(() => {
     previous.current = spots
@@ -140,9 +133,10 @@ function Room(props: CameraProps) {
       ),
     [props.visitor, JSON.stringify(agents.flatMap((a) => a.visitors.map((v) => v.id)))],
   )
-  const wall = useMemo(rear, [])
+  const width = Math.max(room.width, room.wingWidth)
+  const wall = useMemo(() => rear(room.width), [room.width])
   const bulbs = useMemo(() => lamps(room, night), [room, night])
-  const side = useMemo(() => windows(end), [end])
+  const side = useMemo(() => windows(room.workEnd, room.width), [room.workEnd, room.width])
   const rearGroup = useRef<Group>(null),
     sideGroup = useRef<Group>(null)
   const focus = agents.findIndex((a) => a.id === selected?.id)
@@ -186,7 +180,7 @@ function Room(props: CameraProps) {
         )
         destination.current.applyAxisAngle(new Vector3(0, 1, 0), facing)
       }
-      destination.current.multiplyScalar(Math.max(40, depth)).add(target.current)
+      destination.current.multiplyScalar(Math.max(40, depth, width)).add(target.current)
       targetZoom.current = zoom * factor
     }
     const jump = reduced || camera.zoom === 1
@@ -208,6 +202,7 @@ function Room(props: CameraProps) {
     overview,
     room,
     depth,
+    width,
     zoom,
     factor,
     end,
@@ -243,7 +238,7 @@ function Room(props: CameraProps) {
       orbit.update()
     }
     rearGroup.current!.visible = camera.position.z > back
-    sideGroup.current!.visible = camera.position.x > -width / 2
+    sideGroup.current!.visible = camera.position.x > -room.width / 2
     if (!labels.current || !project.current) return
     project.current = false
     camera.updateMatrixWorld()
@@ -259,7 +254,11 @@ function Room(props: CameraProps) {
       node.classList.toggle('icon-only', camera.zoom < 14)
       if (!node.hidden) placed.push({ x, y, table: true })
     }
-    for (const node of labels.current.querySelectorAll('button')) {
+    const tags = Array.from(labels.current.querySelectorAll('button'))
+    const priority = (node: HTMLButtonElement) =>
+      Number(['waiting', 'error'].includes(agents[Number(node.dataset.index)]?.state.kind))
+    if (n > 12) tags.sort((a, b) => priority(b) - priority(a))
+    for (const node of tags) {
       const i = Number(node.dataset.index)
       const pos = room.stations[i]
       if (!pos) continue
@@ -271,13 +270,14 @@ function Room(props: CameraProps) {
       const x = Math.round((size.width * (v.x + 1)) / 2)
       let y = Math.round((size.height * (1 - v.y)) / 2)
       const compact = camera.zoom < 35 || pos.round
-      const gap = compact ? 78 : 147
+      const gap = compact ? (n > 12 ? 104 : 78) : 147
       const overlaps = (p: (typeof placed)[number]) =>
-        Math.abs(p.x - x) < (p.table ? (camera.zoom < 14 ? 46 : 95) : gap) &&
+        Math.abs(p.x - x) < (p.table ? (camera.zoom < 14 ? 68 : 112) : gap) &&
         Math.abs(p.y - y) < (p.table ? 39 : 30)
       const banner = placed.find((p) => p.table && overlaps(p))
       if (pos.round && banner) y = banner.y + (y < banner.y ? -42 : 42)
-      const hidden = (focus >= 0 && i !== focus) || placed.some((p) => !p.table && overlaps(p))
+      const hidden =
+        (focus >= 0 && i !== focus) || placed.some((p) => (!p.table || pos.round) && overlaps(p))
       node.hidden = hidden
       if (hidden) continue
       placed.push({ x, y })
@@ -338,7 +338,7 @@ function Room(props: CameraProps) {
       />
       {night && (
         <pointLight
-          position={[9.18, 2.41, room.aisle + 4.4]}
+          position={[loungeOffset(room, 0) + 9.18, 2.41, zoneStart(room, 0) + 4.4]}
           color="#ffbc6b"
           intensity={7}
           distance={6}
@@ -352,19 +352,19 @@ function Room(props: CameraProps) {
           distance={5.5}
         />
       )}
-      <BaseShadow end={end} />
+      <BaseShadow key={`${width}:${end}`} end={end} width={width} />
       <Floor room={room} night={night} />
       <Model kit={floor} />
       <Model kit={bulbs} finish="lit" />
       <group ref={rearGroup}>
         <Model kit={wall} />
-        <City end={end} night={night} />
+        <City end={room.workEnd} width={room.width} night={night} />
         <Prints />
         <Board totals={totals} />
       </group>
       <group ref={sideGroup}>
         <Model kit={side} />
-        <City end={end} night={night} side />
+        <City end={room.workEnd} width={room.width} night={night} side />
       </group>
       {agents.map((agent, i) => {
         const { state, id } = agent
@@ -386,7 +386,9 @@ function Room(props: CameraProps) {
           onClick: () => onSelect(id),
         }
         return (
-          <Fragment key={`${id}:${i}:${room.stations[i].x}:${room.stations[i].z}`}>
+          <Fragment
+            key={`${id}:${i}:${room.stations[i].x}:${room.stations[i].z}:${room.aisle}:${room.divider}`}
+          >
             <Monitor agent={agent} station={room.stations[i]} onClick={figureProps.onClick} />
             {state.kind !== 'offline' && (
               <Figure appearance={props.desks[i]} state={state} place={place} {...figureProps} />

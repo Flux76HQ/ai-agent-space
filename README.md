@@ -156,14 +156,27 @@ release notes, privacy information and component credits.
 #### Project and specialist tables
 
 In **Account → Kantoorindeling → Projecttafels**, enter a project name and
-press **+**. Select up to eight agents, including one optional project manager
-from among the members. Choose a logo and save. The banner above the round
+press **+**. Choose **8, 12 or 16** seats under **Tafelgrootte**. Existing
+tables keep eight seats by default. The optional project manager occupies
+one seat. A smaller size is unavailable while it would displace members,
+including profiles currently missing from the feed. Choose a logo and save.
+The banner above the round
 table displays the project and manager; zoom in for full labels. Select the
 Security or Documentatie entry to set a team logo. PNG, JPEG and WebP images
 up to 5 MiB are resized locally to a small PNG before saving in the same
 owner-only settings. Without a logo the banner uses the first two characters.
 No remote image URLs are loaded. The wardrobe POST accepts at most 2 MiB;
 allow at least that much at the proxy for installations with many logos.
+
+In **Tafelgenoten**, search by name, role or assigned project. **Projectprefix**
+defaults to the table name; set an abbreviation such as `dv-` if needed.
+Combine the prefix filter with **Niet aan deze tafel** to find potential
+members, or **Zonder project** for agents still available. Matching uses the
+visible name or role, ignores case and accents, and recognizes separated
+names such as `dv-coder`, `DV_reviewer` and `pjm-dv`. An alias can hide a
+prefix; the browser cannot recover it from an opaque ID. A match never
+assigns a seat. The project beside a role reflects the actual assignment,
+not a naming convention, and role grouping stays independent of projects.
 
 **Werkplekken** moves an agent between projects or back home. Each agent has
 one project seat at most. A project assignment takes precedence over a saved
@@ -174,6 +187,12 @@ Moving a manager out clears the designation. Removing a table returns its
 members home without deleting agents or altering their roles. The assignment
 is a home location, not evidence of work, attendance or a meeting: breaks,
 handoffs, meetings and offline states retain their normal behaviour.
+
+The 3D floor expands in both directions for larger teams. A connecting
+hallway leads to a separate wing with meeting rooms and lounges. Agents
+use the corridor and doorways during observed meetings and breaks; their
+usual seats stay reserved. In demo mode choose **Simulatie → 40 agenten**
+to try the layout with a larger roster without connecting a collector.
 
 **Proposed Hermes profiles (not provisioned):** keep Henk as the cross-project
 coordinator and use a separate `pjm-<project>` profile for each project's

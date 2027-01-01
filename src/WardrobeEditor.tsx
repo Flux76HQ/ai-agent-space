@@ -5,7 +5,7 @@ import { t } from './nl'
 import { Portrait } from './Portrait'
 import { TableEditor } from './TableEditor'
 import { request } from './request'
-import { deskOrder } from './office/layout'
+import { deskOrder, layout } from './office/layout'
 import {
   assignment,
   crowns,
@@ -20,7 +20,7 @@ import {
   outfits,
   planOffice,
   moveMember,
-  tableCapacity,
+  defaultCapacity,
   presets,
   roleStyle,
   variations,
@@ -95,6 +95,7 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
   ]
   const labels = Object.fromEntries(keys.map((k) => [k, title(k)]))
   const { desks: order, tables } = planOffice(agents, draft, t.teamTables)
+  const { deskColumns } = layout(agents.length, 0, tables)
   const current = individual ? (agents.find((a) => a.id === person) ?? agents[0]) : undefined
   const project = draft.projects?.find((p) => current && p.members.includes(current.id))
   const assigned = current ? assignment(draft, current) : undefined
@@ -282,15 +283,21 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
               </small>
             </div>
             {seating ? (
-              <div className="seat-plan">
+              <div
+                className="seat-plan"
+                style={{ gridTemplateColumns: `repeat(${deskColumns}, minmax(70px, 1fr))` }}
+              >
                 {order.map((id, i) => {
                   const a = agents.find((item) => item.id === id)!
                   const item = assignment(draft, a)
-                  const cell = deskOrder(i)
+                  const cell = deskOrder(i, deskColumns)
                   return (
                     <button
                       key={id}
-                      style={{ gridColumn: (cell % 4) + 1, gridRow: Math.floor(cell / 4) + 1 }}
+                      style={{
+                        gridColumn: (cell % deskColumns) + 1,
+                        gridRow: Math.floor(cell / deskColumns) + 1,
+                      }}
                       aria-pressed={current?.id === id}
                       onClick={() => setPerson(id)}
                     >
@@ -344,10 +351,14 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
                             <option
                               key={p.id}
                               value={p.id}
-                              disabled={p.id !== project?.id && p.members.length >= tableCapacity}
+                              disabled={
+                                p.id !== project?.id &&
+                                p.members.length >= (p.capacity ?? defaultCapacity)
+                              }
                             >
-                              {p.name} · {p.members.length}/{tableCapacity}
-                              {p.members.length >= tableCapacity && ` · ${t.tableFull}`}
+                              {p.name} · {p.members.length}/{p.capacity ?? defaultCapacity}
+                              {p.members.length >= (p.capacity ?? defaultCapacity) &&
+                                ` · ${t.tableFull}`}
                             </option>
                           ))}
                         </select>
