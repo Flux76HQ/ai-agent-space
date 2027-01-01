@@ -1,5 +1,10 @@
 # Connect Hermes 1.1.1 to AI Agent Space
 
+New to Hermes? Start with [the Ubuntu setup guide](../GUIDE.md#set-up-hermes-on-ubuntu)
+for the model, profiles and optional Discord gateway. If you are already
+connected, [verify live data](../GUIDE.md#verify-the-first-live-observation)
+before changing anything.
+
 Install on **the Ubuntu VM running Hermes**, as its unprivileged service user.
 The small SDK plugin sends local nonblocking datagrams, not HTTP. A separate
 systemd user service reads metadata locally, filters it, maintains a private
@@ -25,8 +30,9 @@ flowchart LR
    (or your own ID) and a dedicated random `COLLECTOR_TOKEN` of at least
    32 characters. Redeploy. Real data never mixes with DEMO. An empty office
    is normal until the first delivery.
-2. Allow outbound TCP 443 (or the chosen HTTPS port) **from this VM to the
-   proxy only**. No port forwarding towards Hermes, remote SQLite access,
+2. For monitoring, allow outbound TCP 443 (or the chosen HTTPS port) **from
+   this VM to the proxy**. Hermes may separately need access to its model
+   provider and messaging services. No port forwarding towards Hermes, remote SQLite access,
    shared volume, or additional Docker network. Keep DNS and time sync working.
    See the [connection table and NPM settings](../GUIDE.md#nginx-proxy-manager-and-isolated-network).
    Only the exact event POST bypasses proxy browser login; **do not** disable
