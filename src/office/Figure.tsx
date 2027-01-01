@@ -4,7 +4,7 @@ import { Group, MathUtils } from 'three'
 import type { Look } from '../people'
 import type { State } from '../events'
 import { bake, Enamel } from './kit'
-import { seat, stationary, type Place } from './layout'
+import { stationary, type Place } from './layout'
 import { accessory, chassis, forearm, helmet, shin, thigh, upperArm } from './robot'
 import { Visor } from './Visor'
 import { Walker } from './walk'
@@ -99,9 +99,9 @@ export function Figure({
     if (preview) {
       g.position.set(0, 0.01, 0)
     } else if (visitor) {
-      const origin = seat(index)
-      g.position.set(origin.x + 1.48, 0.07, origin.z - 0.74)
-      g.rotation.y = -0.95
+      const origin = place.path.at(-1)!
+      g.position.set(origin.x, 0.07, origin.z)
+      g.rotation.y = place.yaw
     } else {
       const scale = stopped
         ? g.scale.x

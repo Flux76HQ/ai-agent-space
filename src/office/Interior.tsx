@@ -234,7 +234,7 @@ function oakFloor(depth: number, night: boolean) {
   return map
 }
 
-function floorShading(room: Layout, count: number, night: boolean) {
+function floorShading(room: Layout, night: boolean) {
   const depth = room.end - back
   const { ctx: c, map } = surface(1024, Math.min(2048, depth * 54))
   c.scale(c.canvas.width / width, c.canvas.height / depth)
@@ -251,7 +251,8 @@ function floorShading(room: Layout, count: number, night: boolean) {
     c.restore()
   }
   const shade = '#351c3188'
-  for (let i = 0; i < count; i++) {
+  for (const table of room.tables) pool(table.x, table.z, 4.12, 4.12, shade)
+  for (let i = 0; i < room.deskCount; i++) {
     const { x, z } = seat(i)
     pool(x, z + 0.32, 2.4, 1.25, shade)
     pool(x + 0.22, z - 0.62, 1.04, 0.94, shade)
@@ -274,10 +275,10 @@ function floorShading(room: Layout, count: number, night: boolean) {
   return map
 }
 
-export function Floor({ room, count, night }: { room: Layout; count: number; night: boolean }) {
+export function Floor({ room, night }: { room: Layout; night: boolean }) {
   const depth = room.end - back
   const wood = useMemo(() => oakFloor(depth, night), [depth, night])
-  const shade = useMemo(() => floorShading(room, count, night), [room, count, night])
+  const shade = useMemo(() => floorShading(room, night), [room, night])
   useEffect(() => () => wood.dispose(), [wood])
   useEffect(() => () => shade.dispose(), [shade])
   return (

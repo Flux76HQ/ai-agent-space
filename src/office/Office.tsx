@@ -15,7 +15,7 @@ import { Group, MathUtils, OrthographicCamera, PCFShadowMap, PMREMGenerator, Vec
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
-import { look, type Look, type Uniform } from '../people'
+import { look, type Look, type Table, type Uniform } from '../people'
 import { describe, t } from '../nl'
 import { Status } from '../Status'
 import { Board, Monitor } from './Screens'
@@ -31,7 +31,6 @@ import {
   loungePlace,
   meetingPlace,
   reserve,
-  seat,
   stationary,
   width,
 } from './layout'
@@ -40,6 +39,7 @@ interface Props {
   overview: RefObject<CameraView | undefined>
   data: OfficeView
   desks: Look[]
+  tables: Table[]
   visitor: Uniform
   selected?: Agent
   onSelect: (id: string) => void
@@ -114,7 +114,15 @@ function Room(props: CameraProps) {
   }
   const attending = occupants('meeting')
   const meetingCount = attending.length
-  const room = useMemo(() => layout(n, meetingCount), [n, meetingCount])
+  const room = useMemo(
+    () =>
+      layout(
+        n,
+        meetingCount,
+        props.tables.map((table) => table.members.length),
+      ),
+    [n, meetingCount, props.tables],
+  )
   const spots = {
     idle: reserve(occupants('idle'), previous.current.idle, room.rows * 12),
     meeting: reserve(attending, previous.current.meeting, room.rows * 6),
@@ -154,7 +162,7 @@ function Room(props: CameraProps) {
     (size.height - 96) /
       ((depth * Math.cos(yaw) + width * Math.sin(yaw)) * Math.sin(elevation) + 4.55),
   )
-  const zoom = Math.max(9, fit)
+  const zoom = Math.max(1, fit)
   const factor = focus < 0 ? 1 : Math.min(3.2, Math.max(1.4, (size.width - 340) / (zoom * 5.3)))
   useEffect(() => {
     const c = controls.current
@@ -166,13 +174,19 @@ function Room(props: CameraProps) {
       destination.current.fromArray(saved.position)
       targetZoom.current = zoom * saved.scale
     } else {
+      destination.current.copy(direction)
       if (focus < 0) target.current.set(0, 1.35, (end + back) / 2)
       else {
-        const { x, z } = seat(focus)
+        const { x, z, yaw: facing } = room.stations[focus]
         const offset = size.width > 600 ? 176 / (zoom * factor) : 0
-        target.current.set(x + offset * Math.cos(yaw), 1.1, z - offset * Math.sin(yaw))
+        target.current.set(
+          x + offset * Math.cos(yaw + facing),
+          1.1,
+          z - offset * Math.sin(yaw + facing),
+        )
+        destination.current.applyAxisAngle(new Vector3(0, 1, 0), facing)
       }
-      destination.current.copy(direction).multiplyScalar(40).add(target.current)
+      destination.current.multiplyScalar(Math.max(40, depth)).add(target.current)
       targetZoom.current = zoom * factor
     }
     const jump = reduced || camera.zoom === 1
@@ -192,6 +206,8 @@ function Room(props: CameraProps) {
     camera,
     controls,
     overview,
+    room,
+    depth,
     zoom,
     factor,
     end,
@@ -231,26 +247,42 @@ function Room(props: CameraProps) {
     if (!labels.current || !project.current) return
     project.current = false
     camera.updateMatrixWorld()
-    const placed: { x: number; y: number }[] = []
+    const placed: { x: number; y: number; table?: boolean }[] = []
+    for (const node of labels.current.querySelectorAll<HTMLElement>('.table-banner')) {
+      const center = room.tables[Number(node.dataset.table)]
+      if (!center) continue
+      v.set(center.x, 1.95, center.z).project(camera)
+      const x = Math.round((size.width * (1 + v.x)) / 2)
+      const y = Math.round((size.height * (1 - v.y)) / 2)
+      node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
+      node.classList.toggle('compact', camera.zoom < 27)
+      node.classList.toggle('icon-only', camera.zoom < 14)
+      if (!node.hidden) placed.push({ x, y, table: true })
+    }
     for (const node of labels.current.querySelectorAll('button')) {
       const i = Number(node.dataset.index)
-      const pos = seat(i)
+      const pos = room.stations[i]
+      if (!pos) continue
       const away = ['idle', 'meeting', 'handoff'].includes(agents[i]?.state.kind)
-      if (away) v.set(pos.x + 0.3, 1.87, pos.z - 0.65)
+      if (pos.round) v.set(pos.x - 0.92 * Math.sin(pos.yaw), 0.32, pos.z - 0.92 * Math.cos(pos.yaw))
+      else if (away) v.set(pos.x + 0.3, 1.87, pos.z - 0.65)
       else v.set(pos.x + 1.53, 0.71, pos.z + 1.08)
       v.project(camera)
-      const x = Math.round((size.width * (v.x + 1)) / 2),
-        y = Math.round((size.height * (1 - v.y)) / 2)
-      const hidden =
-        (focus >= 0 && i !== focus) ||
-        placed.some(
-          (p) => Math.abs(p.x - x) < (camera.zoom < 35 ? 78 : 147) && Math.abs(p.y - y) < 35,
-        )
+      const x = Math.round((size.width * (v.x + 1)) / 2)
+      let y = Math.round((size.height * (1 - v.y)) / 2)
+      const compact = camera.zoom < 35 || pos.round
+      const gap = compact ? 78 : 147
+      const overlaps = (p: (typeof placed)[number]) =>
+        Math.abs(p.x - x) < (p.table ? (camera.zoom < 14 ? 46 : 95) : gap) &&
+        Math.abs(p.y - y) < (p.table ? 39 : 30)
+      const banner = placed.find((p) => p.table && overlaps(p))
+      if (pos.round && banner) y = banner.y + (y < banner.y ? -42 : 42)
+      const hidden = (focus >= 0 && i !== focus) || placed.some((p) => !p.table && overlaps(p))
       node.hidden = hidden
       if (hidden) continue
       placed.push({ x, y })
       node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
-      node.classList.toggle('compact', camera.zoom < 35)
+      node.classList.toggle('compact', compact)
       const signal = node.querySelector<HTMLElement>('.signal')
       if (signal) {
         v.set(pos.x - 0.98, 2.63, pos.z + 0.55).project(camera)
@@ -321,7 +353,7 @@ function Room(props: CameraProps) {
         />
       )}
       <BaseShadow end={end} />
-      <Floor room={room} count={n} night={night} />
+      <Floor room={room} night={night} />
       <Model kit={floor} />
       <Model kit={bulbs} finish="lit" />
       <group ref={rearGroup}>
@@ -354,8 +386,8 @@ function Room(props: CameraProps) {
           onClick: () => onSelect(id),
         }
         return (
-          <Fragment key={`${id}:${i}`}>
-            <Monitor agent={agent} index={i} onClick={figureProps.onClick} />
+          <Fragment key={`${id}:${i}:${room.stations[i].x}:${room.stations[i].z}`}>
+            <Monitor agent={agent} station={room.stations[i]} onClick={figureProps.onClick} />
             {state.kind !== 'offline' && (
               <Figure appearance={props.desks[i]} state={state} place={place} {...figureProps} />
             )}
@@ -364,7 +396,7 @@ function Room(props: CameraProps) {
                 key={visitor.id}
                 appearance={guestLooks.get(visitor.id)!}
                 state={{ kind: 'working' }}
-                place={home}
+                place={deskPlace(room, i, true)}
                 visitor
                 {...figureProps}
               />
@@ -378,6 +410,8 @@ function Room(props: CameraProps) {
 
 export default function Office(props: Props) {
   const { data, selected, onSelect, onClose, reduced, onFail } = props
+  const deskCount =
+    data.agents.length - props.tables.reduce((sum, table) => sum + table.members.length, 0)
   const [hidden, setHidden] = useState(document.hidden)
   const [show, setShow] = useState(true)
   const [reset, setReset] = useState(0)
@@ -580,7 +614,7 @@ export default function Office(props: Props) {
         <Canvas
           ref={canvas}
           orthographic
-          camera={{ position: [12, 22, 31], near: 0.1, far: 120 }}
+          camera={{ position: [12, 22, 31], near: 0.1, far: 2000 }}
           gl={{ antialias: true, alpha: true }}
           dpr={[1, 1.5]}
           shadows={{ type: PCFShadowMap }}
@@ -590,6 +624,31 @@ export default function Office(props: Props) {
         </Canvas>
       )}
       <div className="tags" ref={labels}>
+        {props.tables.map((table, index) => {
+          const manager = data.agents.find((a) => a.id === table.manager)
+          return (
+            <div
+              className="table-banner"
+              key={table.id}
+              data-table={index}
+              hidden={!show || !!selected}
+            >
+              {table.logo ? (
+                <img src={table.logo} alt="" />
+              ) : (
+                <b>{table.name.slice(0, 2).toUpperCase()}</b>
+              )}
+              <span>
+                <strong>{table.name}</strong>
+                {manager && (
+                  <small>
+                    {t.pjm} · {manager.name}
+                  </small>
+                )}
+              </span>
+            </div>
+          )
+        })}
         {data.agents.map(({ id, name, role, state }, i) => {
           const urgent = state.kind === 'waiting' || state.kind === 'error'
           return (
@@ -604,7 +663,7 @@ export default function Office(props: Props) {
               <Status state={state} />
               <strong>{name}</strong>
               <small>{role}</small>
-              {(urgent || state.kind === 'tool') && (
+              {i < deskCount && (urgent || state.kind === 'tool') && (
                 <span className={`signal ${state.kind}`}>
                   {state.kind === 'waiting' ? (
                     <Hand size={17} />

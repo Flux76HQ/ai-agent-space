@@ -1,11 +1,12 @@
 import { Kit } from './kit'
-import type { Look } from '../people'
+import { tableCapacity, type Look } from '../people'
 import {
   back,
   loungePlace,
   meetingPlace,
   meetingX,
   seat,
+  tableSeat,
   sofas,
   width,
   zoneStart,
@@ -333,8 +334,40 @@ export function lamps(room: Layout, night: boolean) {
 }
 
 const graphiteDesk = '#2f323d'
+const alloyKeys = '#adb9be'
+function projectIsland(k: Kit, table: Layout['tables'][number], members: Look[], index: number) {
+  const accent = ['#29756c', '#a65344', '#435d83', '#955473'][index % 4]
+  k.origin.set(table.x, 0, table.z)
+  k.add('round', accent, 0, 0.03, 0, 7.85, 0.06, 7.85)
+  k.add('round', cream, 0, 0.064, 0, 7.64, 0.016, 7.64)
+  k.add('round', '#d9c5a8', 0, 0.079, 0, 7.54, 0.016, 7.54)
+  k.add('round', dark, 0, 0.15, 0, 2.4, 0.16, 2.4)
+  k.add('round', accent, 0, 0.6, 0, 1.54, 0.86, 1.54)
+  k.add('round', oak, 0, 1.01, 0, 5.12, 0.2, 5.12)
+  k.add('round', brass, 0, 1.09, 0, 5.16, 0.04, 5.16)
+  k.add('round', '#efc28c', 0, 1.13, 0, 5.12, 0.07, 5.12)
+  k.add('round', accent, 0, 1.18, 0, 1.94, 0.04, 1.94)
+  plant(k, 0, 1.2, 0, 0.55, cream)
+  k.origin.set(0, 0, 0)
+  for (let slot = 0; slot < tableCapacity; slot++) {
+    const { x, z, yaw } = tableSeat(table, slot)
+    const look = members[slot]
+    const station = new Kit()
+    casterChair(station, 0, 0, -1, look ? accent : '#918679')
+    if (look) {
+      station.add('soft', look.paint, 0, 1.18, 0.99, 1.39, 0.024, 0.69)
+      station.add('soft', graphiteDesk, 0, 1.21, 1.01, 1.04, 0.046, 0.55)
+      for (let row = 0; row < 3; row++)
+        station.add('box', alloyKeys, 0, 1.24, 0.91 + row * 0.09, 0.85, 0.012, 0.055)
+      station.add('soft', graphiteDesk, 0, 1.535, 1.3, 1.14, 0.71, 0.085, -0.12)
+      station.add('rod', brass, 0.66, 1.255, 1.03, 0.14, 0.18, 0.14)
+      mug(station, -0.69, 1.17, 0.885, cream)
+    }
+    k.place(station, x, z, yaw)
+  }
+}
 export function studio(desks: Look[], room: Layout) {
-  const count = desks.length
+  const count = room.deskCount
   const k = new Kit(),
     end = room.end,
     depth = end - back,
@@ -343,14 +376,19 @@ export function studio(desks: Look[], room: Layout) {
   k.add('box', '#c08b55', 0, -0.36, center, width + 0.18, 0.055, depth + 0.18)
   k.add('box', '#78462f', 0, -0.235, center, width + 0.21, 0.215, depth + 0.21)
   k.add('box', light, 0, -0.075, center, width + 0.24, 0.14, depth + 0.24)
-  desks.forEach((look, i) => desk(k, i, look))
+  desks.slice(0, count).forEach((look, i) => desk(k, i, look))
+  let start = count
+  room.tables.forEach((table, index) => {
+    projectIsland(k, table, desks.slice(start, start + table.size), index)
+    start += table.size
+  })
   for (let row = 0; row < room.rows; row++) {
     conference(k, room, row)
     lounge(k, room, row)
   }
   plant(k, 8.89, 0, back + 0.96, 1.06, '#e77d52')
   plant(k, -8.78, 0, back + 1, 1.16, '#d97649')
-  if (count <= 7) {
+  if (count > 0 && count <= 7) {
     const { x, z } = seat(7)
     k.origin.set(x, 0, z)
     k.add('soft', oak, 0, 0.52, -0.25, 3.1, 1, 1.15)

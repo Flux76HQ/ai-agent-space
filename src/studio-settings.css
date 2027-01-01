@@ -32,7 +32,7 @@
   background: var(--cp-accent);
   color: var(--cp-accent-fg);
 }
-.studio-editor fieldset {
+.studio-editor fieldset:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(240px, 32%) minmax(0, 1fr);
   min-height: 0;
@@ -56,6 +56,114 @@
   text-align: center;
   font-weight: 600;
   font-size: 13px;
+}
+.seating-tabs {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--cp-border);
+}
+.table-scroll {
+  min-height: 0;
+  overflow: auto;
+  scroll-padding-block: 12px;
+}
+.table-scroll fieldset:not([hidden]) {
+  overflow: visible;
+}
+.studio-options img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.table-editor {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.table-editor > .row,
+.table-editor > label {
+  margin: 12px 0;
+}
+.table-editor > label,
+.table-editor .logo-actions label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.table-editor .logo-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.table-editor .logo-actions input {
+  max-width: 100%;
+  font: inherit;
+}
+.table-editor button,
+.table-editor .logo-picker {
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  color: var(--cp-text);
+  font: inherit;
+  cursor: pointer;
+}
+.logo-picker:focus-within {
+  outline: 2px solid var(--cp-accent);
+}
+.table-editor select,
+.table-editor input:not([type]) {
+  min-width: 0;
+  padding: 9px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 9px;
+  color: var(--cp-text);
+  font: inherit;
+}
+.table-editor h3 {
+  margin: 18px 0 4px;
+}
+.table-editor [role='alert'] {
+  color: var(--cp-danger);
+}
+.table-mark img,
+.table-mark strong {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+  border-radius: 12px;
+  font-size: 18px;
+}
+.table-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.table-members label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--cp-surface-soft);
+}
+.table-members label:has(:checked) {
+  background: var(--cp-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--cp-accent);
+}
+.table-members input {
+  accent-color: var(--cp-accent);
+}
+.table-members small {
+  display: block;
+}
+.table-members .portrait {
+  width: 30px;
+  height: 30px;
 }
 .studio-options {
   max-height: 57dvh;
@@ -212,7 +320,7 @@
   width: 112px;
 }
 @media (max-width: 720px) {
-  .studio-editor fieldset {
+  .studio-editor fieldset:not([hidden]) {
     display: block;
   }
   .studio-editor aside {

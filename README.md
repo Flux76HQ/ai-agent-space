@@ -153,6 +153,37 @@ demo/live mode. They do not change agent permissions or Hermes profiles.
 **Over deze app** shows the version, channel, CI build revision when available,
 release notes, privacy information and component credits.
 
+#### Project and specialist tables
+
+In **Account → Kantoorindeling → Projecttafels**, enter a project name and
+press **+**. Select up to eight agents, including one optional project manager
+from among the members. Choose a logo and save. The banner above the round
+table displays the project and manager; zoom in for full labels. Select the
+Security or Documentatie entry to set a team logo. PNG, JPEG and WebP images
+up to 5 MiB are resized locally to a small PNG before saving in the same
+owner-only settings. Without a logo the banner uses the first two characters.
+No remote image URLs are loaded. The wardrobe POST accepts at most 2 MiB;
+allow at least that much at the proxy for installations with many logos.
+
+**Werkplekken** moves an agent between projects or back home. Each agent has
+one project seat at most. A project assignment takes precedence over a saved
+desk, which takes precedence over an automatic specialist seat. Unpinned
+security reviewers and writers have separate home tables, adding another
+table for every eight specialists. Other agents keep their individual desks.
+Moving a manager out clears the designation. Removing a table returns its
+members home without deleting agents or altering their roles. The assignment
+is a home location, not evidence of work, attendance or a meeting: breaks,
+handoffs, meetings and offline states retain their normal behaviour.
+
+**Proposed Hermes profiles (not provisioned):** keep Henk as the cross-project
+coordinator and use a separate `pjm-<project>` profile for each project's
+planning, milestones, dependencies and escalations. For example, assign
+`pjm-discvault` to DiscVault and `pjm-marktkraam` to Marktkraam. Give each
+only the context and access appropriate to that project. Shared specialists
+remain independent. After the collector discovers a profile, assign it to
+the matching table and select it as **Projectmanager (PjM)**. Selecting a
+manager is a display setting; the portal never creates profiles or grants access.
+
 On desktop the office spans the full workspace behind **Jij bent nodig**
 and **Team**. The panels stay clickable and the space below them remains
 available for camera gestures. Drag with one finger to rotate the office.

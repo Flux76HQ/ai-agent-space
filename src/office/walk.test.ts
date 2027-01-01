@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { deskPlace, layout, loungePlace, meetingPlace, reserve, seat, width, type Place } from './layout'
+import {
+  deskPlace,
+  layout,
+  loungePlace,
+  meetingPlace,
+  reserve,
+  seat,
+  width,
+  type Place,
+} from './layout'
 import { Walker } from './walk'
 
 it('keeps a separate seat for every resting agent, including overflow and mid-break arrivals', () => {
@@ -76,5 +85,28 @@ it('keeps the shared floor clear of desks as more rows open', () => {
       expect(meeting.z).toBeGreaterThan(room.aisle)
       expect(meeting.z).toBeLessThan(room.end)
     }
+  }
+})
+
+it('routes handoffs and breaks around occupied round tables', () => {
+  const room = layout(18, 0, [8, 8])
+  const home = deskPlace(room, 2)
+  const walker = new Walker(home)
+  for (const place of [deskPlace(room, 16, true), loungePlace(room, 0), deskPlace(room, 0), home]) {
+    for (let i = 0; i < 2000; i++) {
+      walker.advance(place, 1 / 30, false)
+      for (const table of room.tables) {
+        if (Math.hypot(walker.position.x - table.x, walker.position.z - table.z) < 2.95)
+          throw Error('Walked through a shared table')
+      }
+      const end = place.path.at(-1)!
+      if (
+        walker.position.x === end.x &&
+        walker.position.z === end.z &&
+        walker.seated === Number(place.seated)
+      )
+        break
+    }
+    expect(walker.position).toEqual(place.path.at(-1))
   }
 })

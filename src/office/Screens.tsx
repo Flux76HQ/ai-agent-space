@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import type { Agent, OfficeView } from '../events'
 import { t, describe } from '../nl'
-import { back, seat } from './layout'
+import { back, type Station } from './layout'
 
 function display(width: number, height: number) {
   const canvas = document.createElement('canvas')
@@ -48,14 +48,14 @@ export function Board({ totals }: { totals: OfficeView['totals'] }) {
 
 export function Monitor({
   agent,
-  index,
+  station,
   onClick,
 }: {
   agent: Agent
-  index: number
+  station: Station
   onClick: () => void
 }) {
-  const { x, z } = seat(index)
+  const { x, z, yaw, round } = station
   const state = agent.state
   const task = agent.task
   const label = describe(state)
@@ -90,13 +90,13 @@ export function Monitor({
   }, [label, task, lamp, off])
   useEffect(() => () => texture.dispose(), [texture])
   return (
-    <group position={[x, 0, z]}>
-      <mesh position={[-0.56, 1.69, 0.715]} rotation={[-0.12, 0, 0]}>
-        <planeGeometry args={[1.11, 0.675]} />
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <mesh position={round ? [0, 1.54, 1.35] : [-0.56, 1.69, 0.715]} rotation={[-0.12, 0, 0]}>
+        <planeGeometry args={round ? [1.03, 0.61] : [1.11, 0.675]} />
         <meshBasicMaterial map={texture} />
       </mesh>
-      <mesh position={[1.28, 2.14, 0.73]}>
-        <sphereGeometry args={[0.144, 14, 10]} />
+      <mesh position={round ? [0.66, 1.39, 1.03] : [1.28, 2.14, 0.73]}>
+        <sphereGeometry args={[round ? 0.11 : 0.144, 14, 10]} />
         <meshBasicMaterial color={lamp} />
       </mesh>
       <mesh
@@ -108,7 +108,7 @@ export function Monitor({
           }
         }}
       >
-        <boxGeometry args={[3, 2, 2.2]} />
+        <boxGeometry args={round ? [1.75, 2, 1.9] : [3, 2, 2.2]} />
         <meshBasicMaterial visible={false} />
       </mesh>
     </group>
