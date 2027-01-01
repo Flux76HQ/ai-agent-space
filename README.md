@@ -50,6 +50,7 @@ The office shows what the collector observed. If an observation is more than 60 
 - **Project tables** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `atlas-` with **Not at this table** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
 - **List** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
 - **Task board, Activity and Schedule** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
+- **[Usage](GUIDE.md#usage)** — Compare Claude, GPT and other token totals by agent or current project. See reported subscription percentages and reset times separately with the [optional quota timer](collector/README.md#usage-and-account-limits).
 - **Optional extras** — Install the web app, enable private alerts per device, connect [owner chat](GUIDE.md#optional-chat-with-henk) or read the [wiki](GUIDE.md#wiki) from your own GitHub repository. Monitoring works without any of these extras.
 
 ## Screenshots
@@ -58,7 +59,9 @@ The office shows what the collector observed. If an observation is more than 60 
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/tables-en.webp" alt="A 16-seat table beside a 12-seat table, with project banners and managers" width="410"> | <img src="docs/screenshots/members-en.webp" alt="Filtering 40 simulated profiles by prefix and reading each member's role and project" width="410"> | <img src="docs/screenshots/phone-en.webp" alt="Mobile search and assignment filters above the list of tablemates" width="155"> |
 
-All screenshots use the simulator. [Explore the seating controls](GUIDE.md#project-and-specialist-tables).
+<img src="docs/screenshots/usage-en.webp" alt="Usage: subscription limits and reset times above token totals by agent" width="960">
+
+All screenshots use the simulator. [Explore the seating controls](GUIDE.md#project-and-specialist-tables) or [show subscription meters in the office](GUIDE.md#usage).
 
 ## Getting started
 

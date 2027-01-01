@@ -92,8 +92,8 @@ nano ~/.config/ai-agent-space/config.ini
 ```
 
 Vervang voor een stabiele installatie `beta` in het klooncommando door de
-gepubliceerde tag `vX.Y.Z` die bij het portaal hoort. Een bestaande
-monitoringcollector 0.0.26 heeft voor de projecttafels van 0.0.29 geen update nodig.
+gepubliceerde tag `vX.Y.Z` die bij het portaal hoort. Volg voor een bestaande
+installatie [Verbruik en abonnementslimieten](#verbruik-en-abonnementslimieten).
 
 Neem bij `origin` de letterlijke waarde van `SPACE_URL` over (zonder pad) en
 gebruik bij `source_id` dezelfde waarde als bij `SOURCE_ID`. De standaardwaarden
@@ -158,6 +158,75 @@ transcripties of toolargumenten nodig. Ga er niet van uit dat elke client,
 provider of spraakverbinding dezelfde hooks aanroept.
 
 <a id="requests-and-discord-questions"></a>
+
+## Verbruik en abonnementslimieten
+
+**Werk eerst het portaal bij naar 0.0.33 of nieuwer.** Een oudere server
+weigert het nieuwe `usage.snapshot`-bericht. Daardoor kan de verzendwachtrij
+vastlopen. Maak een back-up van de afgeschermde configuratie en wachtrij.
+Werk een bestaande installatie als Hermes-gebruiker bij vanuit de bijbehorende
+map `collector/`:
+
+```bash
+bash setup.sh update &&
+/usr/bin/python3 -B "$HOME/.local/lib/ai-agent-space/collector.py" --check &&
+systemctl --user is-active ai-agent-space.service
+```
+
+Je hoeft geen plug-in bij te werken, gateway te herstarten, nieuwe providersleutel
+in te voeren of chatbrug te installeren. De monitor leest de lokale tellers
+elke 30 seconden op de achtergrond. Wacht onder **Verbruik** op de eerste
+meting. Een profiel zonder leesbare `state.db` telt niet als nul.
+
+**Optionele percentages:** controleer dat het standaardprofiel je abonnementen
+kan gebruiken en dat `~/.local/bin/hermes` je vertrouwde startprogramma is.
+De aparte gebruikerstimer wordt geïnstalleerd maar niet automatisch ingeschakeld.
+Schakel hem alleen in op de Hermes-machine, niet op het portaal:
+
+```bash
+test -x "$HOME/.local/bin/hermes" &&
+systemctl --user enable --now ai-agent-space-usage.timer &&
+systemctl --user list-timers ai-agent-space-usage.timer
+```
+
+De eerste controle begint na ongeveer vijf seconden. Herhaal na een minuut
+`collector.py --check` zoals hierboven. Je ziet hoeveel accountmetingen er
+zijn, niet de inloggegevens of de uitvoer van de aanbieder. Ontbreekt er een
+aanbieder, controleer dan privé als dezelfde gebruiker het bijbehorende
+commando. Deel de uitvoer niet.
+
+```bash
+hermes -p default usage --provider anthropic --json
+hermes -p default usage --provider openai-codex --json
+```
+
+De timer voert deze opdrachten elke vijf minuten uit, één keer per aanbieder,
+**niet per agent**. Hij gebruikt het standaardprofiel van de CLI en telt
+geen verschillende accounts op. Controleer bij een afwijkende Hermes-hoofdmap
+dat `HERMES_HOME` van de timer bij je installatie past. De VM heeft uitgaande
+toegang tot de aanbieders nodig. Hermes beheert zelf de aanmelding en kan die
+vernieuwen. De collector leest geen inloggegevens van aanbieders. Alleen een
+API-sleutel bewijst geen Claude-abonnement. Niet-ondersteunde limieten en
+mislukte metingen blijven onbekend. Het hulpprogramma bewaart alleen bekende
+limiettypen, percentages en tijdstippen in het privébestand
+`~/.local/state/ai-agent-space/limits.json`. De monitor valideert het opnieuw
+en verstuurt geen ruwe JSON, accountgegevens of abonnementsnamen.
+Uitschakelen kan met `systemctl --user disable --now ai-agent-space-usage.timer`.
+Metingen verdwijnen binnen 15 minuten of bij de gemelde reset.
+
+Het overzicht telt `sessions.input_tokens + output_tokens` op volgens de
+Amsterdamse startdatum van de sessie. Het gebruikt `session_model_usage`
+voor gewone en spraakbeurten als die gegevens er zijn en telt ze niet
+nog eens bij de sessietotalen op. Zonder uitsplitsing geldt het sessiemodel.
+Restanten en tegenstrijdige tellingen vallen onder **Overig / onbekend**.
+Losse hulpaanroepen, cachetellers en redeneertokens worden niet apart
+opgeteld. Alleen `billing_mode=subscription_included` bevestigt het
+abonnementsdeel. Het overzicht is geen factuur.
+
+Bronnen voor Hermes 1.1.1: [usage-opdracht](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md#hermes-usage),
+[accountlimieten](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/account_usage.py),
+[sessietellers](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/conversation/_store/usage.py)
+en [factureringsroutes](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/usage_pricing.py).
 
 ## Verzoeken en vragen via Discord
 
@@ -435,6 +504,8 @@ kopieën bewaren.
 
 ## Sessiegeschiedenis (0.0.26)
 
+Deze oudere instructies gelden alleen voor een checkout van 0.0.26. Zie
+[Verbruik en abonnementslimieten](#verbruik-en-abonnementslimieten) voor de huidige collector.
 Rol **eerst** portaalversie 0.0.26 uit en vernieuw geopende clients. Dit pakket
 bevat ook de ondersteuning voor actieve sessies uit 0.0.24. De collector gebruikt
 de ondoorzichtige sessieverwijzing van de bestaande observer voor de geselecteerde

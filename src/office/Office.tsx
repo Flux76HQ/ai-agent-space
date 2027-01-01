@@ -13,7 +13,17 @@ import {
 } from 'react'
 import { Group, MathUtils, OrthographicCamera, PCFShadowMap, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
+import {
+  CircleAlert,
+  Gauge,
+  Hand,
+  Maximize,
+  Minus,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Tags,
+} from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
 import { look, type Look, type Table, type Uniform } from '../people'
 import { useLanguage } from '../i18n'
@@ -38,6 +48,8 @@ import {
 
 interface Props {
   overview: RefObject<CameraView | undefined>
+  meterEnabled: boolean
+  toggleMeter: () => void
   data: OfficeView
   desks: Look[]
   tables: Table[]
@@ -726,6 +738,15 @@ export default function Office(props: Props) {
           onClick={() => setShow(!show)}
         >
           <Tags />
+        </button>
+        <button
+          className="icon"
+          title={t.consumption.meter}
+          aria-label={t.consumption.meter}
+          aria-pressed={props.meterEnabled}
+          onClick={props.toggleMeter}
+        >
+          <Gauge />
         </button>
       </div>
     </section>

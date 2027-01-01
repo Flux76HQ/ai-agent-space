@@ -16,6 +16,7 @@ browser en valt terug op Engels. Een handmatige keuze wordt alleen in die browse
 | Ik wil… | Ga naar |
 |---|---|
 | Een geblokkeerde taak vinden of een sessie bekijken | [Lijst, activiteit, takenbord en planning](#lijst-activiteit-takenbord-en-planning) |
+| Tokenaantallen vergelijken en abonnementslimieten bekijken | [Verbruik](#verbruik) |
 | Hermes instellen of een bestaande VM koppelen | [Stappen voor Ubuntu](#hermes-instellen-op-ubuntu) · [Bestaande installatie](#een-bestaande-installatie-koppelen) |
 | De coördinator via Discord spreken | [Tekst en spraak](#tekst-en-spraak-via-discord-optioneel) |
 | HTTPS, live-updates of Authentik instellen | [Proxy](#nginx-proxy-manager-en-een-geïsoleerd-netwerk) · [Toegangsbeleid](#toegangsbeleid) |
@@ -75,6 +76,37 @@ afzonderlijke stappen toe. Voor de projecttafels hoef je de collector niet bij t
 werken. Zie de [updatecommando's voor Windows en Ubuntu](collector/README.nl.md#sessiegeschiedenis-0026).
 
 <a id="set-up-hermes-on-ubuntu"></a>
+
+## Verbruik
+
+In **Kantoor** zie je onder **Team** hoeveel procent van je Claude- en
+GPT-limiet is verbruikt. Wissel tussen **5 uur** en **Week**. Met het
+metericoon **Abonnementsmeters** bij de cameraknoppen zet je de meters uit
+of weer aan. De browser onthoudt beide keuzes. Tik op een meter voor de
+resettijden in **Verbruik**. Een streepje betekent dat de meting ontbreekt.
+
+Kies **Verbruik** en vervolgens **Vandaag**, **7 dagen**, **30 dagen** of
+**Alles**. Het gaat om bewaarde sessies die op die Amsterdamse kalenderdagen
+**begonnen**, inclusief vandaag. Een sessie die na middernacht doorloopt,
+blijft bij de startdag. De teller is invoer plus uitvoer, geen kostenschatting.
+De collector telt ook oudere sessies buiten de acht op de agentkaart mee.
+Een onleesbaar profiel krijgt een streepje en telt niet mee in het onvolledige
+totaal. Een gemeten nul staat er wel als 0.
+
+Onder **Per agent** open je met een naam de agentdetails. **Per project**
+gebruikt de huidige tafelindeling, niet de eigenaar van een afzonderlijke taak.
+Verplaats je een agent, dan verhuist ook het eerdere verbruik mee. Specialisten
+zonder project en agenten met een eigen bureau vallen onder **Zonder project**.
+
+In de totalen voor Claude en GPT kan ook API-gebruik zitten. Alleen expliciet
+bevestigde abonnementstokens staan apart vermeld. Ontbreekt dit aantal, dan
+is het onbekend. **Abonnementen** gebruikt de accountmetingen van het
+standaardprofiel. De sessie- en weeklimieten kunnen overlappen, ook gebruik
+buiten het kantoor bevatten en op verschillende momenten verversen. De gekozen
+tokenperiode heeft er geen invloed op. Het percentage is niet betrouwbaar per
+agent te verdelen. Na een minuut staat er **Verouderd** bij de meting. Na
+15 minuten of zodra de limiet is gereset verdwijnt de waarde. Niet gemelde
+limieten worden nooit geschat. Zie [collector instellen](collector/README.nl.md#verbruik-en-abonnementslimieten).
 
 ## Hermes instellen op Ubuntu
 
@@ -641,7 +673,7 @@ installatievenster tonen. De browser bepaalt wanneer dat beschikbaar is. Open op
 een iPhone de site in Safari, kies Deel en vervolgens Zet op beginscherm en open
 de geïnstalleerde app. Gebruik op Android in Chrome de optie Toevoegen aan
 startscherm of Installeren en op Windows het installatiepictogram in Edge of
-Chrome. De mobiele navigatie heeft zes tabbladen met alleen pictogrammen, elk met
+Chrome. De mobiele navigatie heeft zeven tabbladen met alleen pictogrammen, elk met
 een toegankelijke naam en voldoende ruimte rond de schermranden. Met twee vingers
 zoom je de kantoorcamera, niet de pagina. **Team** en **Jij bent nodig** zijn
 eerst ingeklapt met de aantallen in beeld. Klap het laatste paneel uit voor de

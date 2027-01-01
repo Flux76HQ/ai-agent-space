@@ -1,0 +1,12 @@
+[Unit]
+Description=Read account limit windows through the Hermes CLI
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -B %h/.local/lib/ai-agent-space/usage.py
+UMask=0077
+TimeoutStartSec=90
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -30,19 +30,20 @@ remove sensitive content locally. The server accepts only `live` with its config
 
 IDs are opaque (1–96 characters). `sequence` is a nonnegative, increasing integer
 per source, retained on retries. `observedAt` is UTC observation time, never replay
-time. The projection ignores equal or older sequence numbers per agent, heartbeat
-and day stream. Each store holds one source and one mode (`demo` or `live`).
+time. The projection ignores equal or older sequence numbers per agent, task,
+heartbeat, day and usage stream. Each store holds one source and one mode (`demo` or `live`).
 POST an ordered JSON array to `/api/v1/events`. A 204 acknowledges the SQLite
 transaction, not individual items. Retry using identical sequence numbers and IDs.
 The server checks retained event IDs and persists sequence watermarks per stream.
 History retains 500 agent observations per source, plus the latest snapshot for
-each agent, the heartbeat, totals and up to 500 recent task snapshots. The
+each agent, the heartbeat, totals, usage and up to 500 recent task snapshots. The
 authenticated `/api/v1/live` stream starts with a `snapshot` array and emits
 `update` arrays; reconnects rebuild the projection from the retained snapshot.
 
 | Type | Data |
 |---|---|
 | `heartbeat` | `observing` boolean: collector reachable and able to observe the source are separate facts. |
+| `usage.snapshot` | Latest complete usage report per source: Amsterdam `day`, `agents` and `limits`. Replace, never sum snapshots. |
 | `day.snapshot` | `day` (Amsterdam YYYY-MM-DD), `done`, `failed` (distinct completed and terminally failed tasks today), `running` and `waiting` (current totals). Each count may be null. |
 | `agent.snapshot` | Envelope adds `agentId`. Full replacement with `name`, `state`, `visitors`, `sessions`, `jobs`; optional `role`, `task`, `activeSessionId`, `sessionStep`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Omission clears a prior optional value. |
 | `task.snapshot` | `id`, `title`, optional `assignee` agent ID, integer `priority` and `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` or `archived`. Optional `input` is valid only on assigned, blocked cards. An archive removes the card from the board. |
@@ -159,6 +160,26 @@ observation remains visible. A stale heartbeat invalidates all current states;
 figures also expire at local midnight. History retains eight transitions per agent.
 A change of state, task or active session starts a new entry. A repeated
 observation can fill in session metadata without changing the transition time.
+
+## Usage snapshot
+
+`data.day` is `YYYY-MM-DD`. `agents` contains 1–500 unique `agentId` values.
+Each item may have `periods` with four required sets: `today`, `week` (7 days),
+`month` (30 days) and `all`. They count retained sessions by start date, not
+per-call timestamps. Each set holds nonnegative integers `claude`, `gpt` and
+`other` (input + output), each at most `floor((2^53-1)/1500)`. Optional
+`claudeIncluded` and `gptIncluded` are confirmed subscription subsets, never
+additional tokens. Omit `periods` when counters are unavailable. The client
+joins opaque IDs to the current project assignments. A stale heartbeat,
+an observation older than 60 seconds or a day change hides the report.
+
+`limits` may be empty. Optional `claude` and `gpt` objects contain a UTC
+`at` and at least one window: `session`, `week`, or (Claude only) `sonnet`
+and `opus`. A window has `used` (0–100 percent, decimals allowed) and
+optional UTC `resetsAt`. The fetch timestamp is independent of the snapshot
+time. Mark readings stale after 60 seconds; omit future readings, those
+older than 15 minutes and windows past reset. No plan, account identity,
+raw provider response or credential is part of the contract.
 
 ## Collector conventions
 

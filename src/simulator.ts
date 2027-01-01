@@ -1,4 +1,4 @@
-import { day, ingest, type Profile, type SpaceEvent } from './events'
+import { day, ingest, type Profile, type SpaceEvent, type UsageData } from './events'
 import { nl, type Messages } from './nl'
 
 export const scenarios = [
@@ -67,6 +67,7 @@ export function simulator(start: number, scenario: Scenario, t: Messages = nl) {
       }
     }
     const active = states.slice(0, scenario === 'busy' || scenario === 'garden' ? states.length : 7)
+    const readings: UsageData['agents'] = []
     active.forEach((status, i) => {
       const [base, role, title] = t.fixtures[i % t.fixtures.length]
       const name =
@@ -78,6 +79,17 @@ export function simulator(start: number, scenario: Scenario, t: Messages = nl) {
       const task = ['offline', 'idle', 'unknown'].includes(state.kind) ? undefined : title
       const model = ['GPT-5', 'Sonnet 4', 'Gemini 2.5 Pro'][i % 3]
       const tokens = 8400 + i * 723 + Math.max(0, tick) * (state.kind === 'tool' ? 62 : 0)
+      const counts = (factor: number) => ({
+        claude: i % 3 === 1 ? tokens * factor : 0,
+        gpt: i % 3 === 0 ? tokens * factor : 0,
+        claudeIncluded: i % 3 === 1 ? tokens * factor : undefined,
+        gptIncluded: i % 3 === 0 ? tokens * factor : undefined,
+        other: i % 3 === 2 ? tokens * factor : 0,
+      })
+      readings.push({
+        agentId: `p${i}`,
+        periods: { today: counts(1), week: counts(5), month: counts(17), all: counts(28) },
+      })
       const data: Profile = {
         name,
         role,
@@ -202,6 +214,24 @@ export function simulator(start: number, scenario: Scenario, t: Messages = nl) {
         scenario === 'stale' && i === 0 && !warmup ? start - 95000 : at,
       )
     })
+    const limit = (used: number, hours: number) => ({
+      used,
+      resetsAt: iso(start + hours * 3600000),
+    })
+    send(
+      {
+        type: 'usage.snapshot',
+        data: {
+          day: day(at),
+          agents: readings,
+          limits: {
+            claude: { at: iso(at), session: limit(42, 2), week: limit(68, 39) },
+            gpt: { at: iso(at), session: limit(28, 3), week: limit(51.5, 89) },
+          },
+        },
+      },
+      scenario === 'stale' ? start - 95000 : at,
+    )
     const extraRequest = scenario === 'attention' && !warmup
     if (extraRequest) {
       send(

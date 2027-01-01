@@ -150,6 +150,56 @@ const profile = z
   .refine(
     (p) => !p.activeSessionId || ['working', 'thinking', 'tool', 'waiting'].includes(p.state.kind),
   )
+// Keep the sum of all three counters across up to 500 agents exact.
+const tokenCount = count.max(Math.floor(Number.MAX_SAFE_INTEGER / (3 * 500)))
+const usageCounts = z
+  .strictObject({
+    claude: tokenCount,
+    gpt: tokenCount,
+    other: tokenCount,
+    claudeIncluded: tokenCount.optional(),
+    gptIncluded: tokenCount.optional(),
+  })
+  .refine((n) => (n.claudeIncluded ?? 0) <= n.claude && (n.gptIncluded ?? 0) <= n.gpt)
+const usageWindow = z.strictObject({
+  used: z.number().min(0).max(100),
+  resetsAt: time.optional(),
+})
+const accountUsage = z
+  .strictObject({
+    at: time,
+    session: usageWindow.optional(),
+    week: usageWindow.optional(),
+    opus: usageWindow.optional(),
+    sonnet: usageWindow.optional(),
+  })
+  .refine((a) => a.session || a.week || a.opus || a.sonnet)
+const usageData = z.strictObject({
+  day: z.iso.date(),
+  agents: z
+    .array(
+      z.strictObject({
+        agentId: id,
+        periods: z
+          .strictObject({
+            today: usageCounts,
+            week: usageCounts,
+            month: usageCounts,
+            all: usageCounts,
+          })
+          .optional(),
+      }),
+    )
+    .min(1)
+    .max(500)
+    .refine((rows) => new Set(rows.map((r) => r.agentId)).size === rows.length),
+  limits: z.strictObject({
+    claude: accountUsage.optional(),
+    gpt: accountUsage.refine((a) => !a.opus && !a.sonnet).optional(),
+  }),
+})
+export type UsageData = z.infer<typeof usageData>
+export type UsageCounts = z.infer<typeof usageCounts>
 const envelope = {
   version: z.literal(1),
   sourceId: id,
@@ -160,6 +210,7 @@ const envelope = {
 }
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('agent.snapshot'), agentId: id, data: profile }),
+  z.strictObject({ ...envelope, type: z.literal('usage.snapshot'), data: usageData }),
   z.strictObject({
     ...envelope,
     type: z.literal('task.snapshot'),
@@ -230,6 +281,7 @@ export interface Space {
   tasks?: Map<string, Task>
   heartbeat?: Observation & { observing: boolean }
   totals?: Observation & Extract<SpaceEvent, { type: 'day.snapshot' }>['data']
+  usage?: Observation & UsageData
 }
 
 export function ingest(space: Space, input: unknown): Space {
@@ -247,8 +299,9 @@ export function ingest(space: Space, input: unknown): Space {
     if (tasks.size > 500) tasks.delete(tasks.keys().next().value!)
     return { ...next, tasks }
   }
-  if (e.type === 'heartbeat' || e.type === 'day.snapshot') {
-    const key = e.type === 'heartbeat' ? 'heartbeat' : 'totals'
+  if (e.type === 'heartbeat' || e.type === 'day.snapshot' || e.type === 'usage.snapshot') {
+    const key =
+      e.type === 'heartbeat' ? 'heartbeat' : e.type === 'usage.snapshot' ? 'usage' : 'totals'
     const previous = space[key]
     if (previous && previous.sequence >= e.sequence) return space
     return { ...next, [key]: { ...stamp, ...e.data } }
@@ -356,6 +409,7 @@ export function view(space: Space, now: number) {
     )
     .sort((a, b) => Date.parse(b.since) - Date.parse(a.since))
   const totals = space.totals
+  const usage = space.usage
   return {
     agents,
     needs,
@@ -364,6 +418,8 @@ export function view(space: Space, now: number) {
     tasks,
     mode: space.mode,
     connection: !connected ? 'lost' : observing ? 'ok' : 'blind',
+    usage: usage && observing && fresh(usage.at) && usage.day === day(now) ? usage : undefined,
+    usageStale: !!usage && (!observing || !fresh(usage.at) || usage.day !== day(now)),
     totals:
       observing && totals && fresh(totals.at) && totals.day === day(now)
         ? { ...totals, waiting: needs.length || (totals.waiting === null ? null : 0) }

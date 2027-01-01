@@ -118,6 +118,90 @@ test.describe('English browser', () => {
   })
 })
 
+test('office meters remember the period and visibility and never show stale percentages', async ({
+  page,
+}) => {
+  test.setTimeout(120000)
+  await page.clock.setFixedTime(new Date())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const meter = page.getByRole('region', { name: 'Abonnementen · verbruikt' })
+  const toggle = page.getByRole('button', { name: 'Abonnementsmeters', exact: true })
+  const week = meter.getByRole('button', { name: 'Week', exact: true })
+  await expect(meter.locator('b')).toHaveText(['42%', '28%'])
+  await week.press('Enter')
+  await expect(meter.locator('b')).toHaveText(['68%', '51,5%'])
+  await toggle.press('Space')
+  await expect(meter).toBeHidden()
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(meter).toBeHidden()
+  await toggle.click()
+  await expect(week).toHaveAttribute('aria-pressed', 'true')
+  await expect(meter.locator('b')).toHaveText(['68%', '51,5%'])
+  await page.getByLabel('Simulatie').selectOption('stale')
+  await expect(meter.locator('b')).toHaveText(['—', '—'])
+  await expect(meter).toContainText('Verouderd')
+  await meter.getByRole('button', { name: /Claude/ }).click()
+  await expect(page.getByRole('heading', { name: 'Verbruik', exact: true })).toBeVisible()
+  await expect(meter).toBeHidden()
+})
+
+test('shows usage by agent and current project separately from account limits', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date())
+  await page.addInitScript(() =>
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+  )
+  const projects = [{ id: randomUUID(), name: 'Atlas', members: ['p0', 'p1'] }]
+  const settings = await page.request.post('/api/v1/wardrobe', {
+    headers: { origin: cfg.PUBLIC_ORIGIN },
+    data: { revision: 0, data: { roles: [], members: [], projects } },
+  })
+  expect(settings.status()).toBe(200)
+  await page.goto('/')
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('Verbruik')
+  await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
+  const summary = page.locator('.usage-numbers strong')
+  await expect(summary).toHaveText(['73.983', '20.415', '31.707', '21.861'])
+  const week = page.getByRole('progressbar', { name: 'GPT · Week' })
+  await expect(week).toHaveAttribute('value', '51.5')
+  await page.setViewportSize({ width: 1180, height: 844 })
+  expect(await page.locator('header').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const rows = page.locator('.usage-ledger tbody tr')
+  await expect(rows).toHaveCount(7)
+  await page.locator('.usage-ledger').getByRole('button', { name: 'Mila' }).click()
+  await expect(page.getByRole('complementary', { name: 'Mila' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await click('Per project')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: 'Atlas' }).locator('td').last()).toHaveText('17.523', {
+    useInnerText: true,
+  })
+  await expect(rows.filter({ hasText: 'Zonder project' }).locator('td').last()).toHaveText(
+    '56.460',
+    { useInnerText: true },
+  )
+  await click('7 dagen')
+  await expect(summary.first()).toHaveText('369.915')
+  await expect(week).toHaveAttribute('value', '51.5')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await click('Account')
+  await page.getByLabel('Taal', { exact: true }).selectOption('en')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'By project' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(summary.first()).toHaveText('369,915')
+  expect(await page.locator('.usage').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByLabel('Simulation').selectOption('stale')
+  await expect(page.locator('.usage')).toContainText('The usage report is stale')
+  await expect(summary).toHaveCount(0)
+})
+
 test('groups the list by role and combines board role and agent filters with total work time', async ({
   page,
 }) => {
@@ -872,7 +956,7 @@ test('phone can switch from the office to the lightweight roster', async ({ page
   )
   await page.getByRole('button', { name: 'Lijst', exact: true }).click()
   const nav = page.getByRole('navigation', { name: 'Hoofdnavigatie' })
-  await expect(nav.locator('button svg.mdi')).toHaveCount(6)
+  await expect(nav.locator('button svg.mdi')).toHaveCount(7)
   await expect(nav.locator('button span:visible')).toHaveCount(0)
   expect((await nav.boundingBox())!.y).toBeGreaterThan(750)
   const team = page.locator('.team-heading button')

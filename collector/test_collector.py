@@ -26,6 +26,7 @@ from delivery import Endpoint, Outbox, delay, deliver
 from metadata import block_request, iso, opaque, summary, sessions, task_elapsed
 
 from office import Office
+from usage import clean_limits, counters, refresh_limits, usage_snapshot
 
 ROOT = Path(__file__).resolve().parent
 PLUGIN = ROOT / "ai-agent-space"
@@ -228,6 +229,117 @@ class Fixtures(unittest.TestCase):
         self.office.scan(NOW + 15)
         self.assertIn(opaque("new-one"), self.office.people)
         self.assertFalse((profile / "state.db").exists())
+
+    def test_all_session_usage_is_split_once_including_model_switches(self):
+        path = self.home / "state.db"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript("""
+              CREATE TABLE sessions(id PRIMARY KEY, started_at, model, input_tokens, output_tokens,
+                                    billing_provider, billing_mode, system_prompt);
+              CREATE TABLE session_model_usage(session_id, model, billing_provider, billing_mode,
+                                               input_tokens, output_tokens, task);
+              INSERT INTO session_model_usage VALUES
+                ('mix','claude-sonnet-4','anthropic','unknown',10,5,''),
+                ('mix','gpt-5','openai-codex','subscription_included',6,4,''),
+                ('mix','gpt-5','openai','unknown',400,100,'title_generation');
+            """)
+            db.executemany("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)", [
+                ("mix", NOW-90, "gpt-5", 19, 9, "openai-codex", "subscription_included", "private"),
+                ("recent", NOW-86400, "anthropic/claude-opus-4", 5, 0, "anthropic", None, "private"),
+                ("month", NOW-10*86400, "gpt-5", 9, 1, "openai", None, "private"),
+                ("old", NOW-31*86400, "other", 12, 2, None, None, "private"),
+            ] + [(f"s{i}", NOW-i, "gpt-5", 1, 0, "openai", None, None) for i in range(10)])
+        original = path.read_bytes()
+        result = counters(path, NOW)
+        self.assertEqual(result["today"], {"claude": 15, "gpt": 20, "other": 3, "gptIncluded": 10})
+        self.assertEqual(result["week"]["claude"], 20)
+        self.assertEqual(result["month"]["gpt"], 30)
+        self.assertEqual(result["all"]["other"], 17)
+        self.assertEqual(counters(path, NOW+10)["today"], {"claude": 0, "gpt": 0, "other": 0})
+        self.assertEqual(original, path.read_bytes())
+
+    def test_inconsistent_routes_and_unknown_models_do_not_inflate_subscription_totals(self):
+        path = self.home / "state.db"
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+              CREATE TABLE sessions(id, started_at, model, input_tokens, output_tokens,
+                                    billing_provider, billing_mode);
+              CREATE TABLE session_model_usage(session_id, model, billing_provider, billing_mode,
+                                               input_tokens, output_tokens, task);
+              INSERT INTO sessions VALUES
+                ('mix', 123, 'gpt-5', 6, 4, 'openai-codex', 'subscription_included'),
+                ('unknown', 123, 'custom', 1, 2, 'openai-codex', 'subscription_included'),
+                ('conflict', 123, 'claude-opus-4', 2, 3, 'openai-codex', 'subscription_included');
+              INSERT INTO session_model_usage VALUES
+                ('mix', 'gpt-5', 'openai-codex', 'subscription_included', 8, 2, '');
+            """)
+        self.assertEqual(counters(path, NOW)["all"], {"claude": 0, "gpt": 0, "other": 18})
+
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "requires a Linux service user")
+    def test_update_installs_quota_timer_without_enabling_it_or_replacing_config(self):
+        config = self.path / ".config/ai-agent-space/config.ini"
+        config.parent.mkdir(parents=True)
+        config.write_text("existing")
+        systemctl = self.path / "systemctl"
+        systemctl.write_text('#!/bin/sh\necho "$@" >> "$HOME/calls"\n')
+        systemctl.chmod(0o700)
+        env = dict(os.environ, HOME=str(self.path), PATH=f"{self.path}:{os.environ['PATH']}",
+                   PYTHONPATH=str(Path(yaml.__file__).parent.parent))
+        subprocess.run(["bash", "setup.sh", "update"], cwd=ROOT, env=env, check=True)
+        self.assertEqual(config.read_text(), "existing")
+        self.assertEqual((self.path / "calls").read_text().splitlines(), [
+            "--user daemon-reload", "--user try-restart ai-agent-space.service"
+        ])
+        for unit in ("ai-agent-space-usage.service", "ai-agent-space-usage.timer"):
+            self.assertEqual((self.path / ".config/systemd/user" / unit).read_bytes(),
+                             (ROOT / unit).read_bytes())
+        self.assertEqual((self.path / ".local/lib/ai-agent-space/usage.py").read_bytes(),
+                         (ROOT / "usage.py").read_bytes())
+
+    def test_missing_or_invalid_usage_never_looks_like_zero(self):
+        path = self.home / "state.db"
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+              CREATE TABLE sessions(id, started_at, model, input_tokens, output_tokens);
+              INSERT INTO sessions VALUES('hidden', 123, 'claude-opus-4', -1, 0);
+            """)
+        profile = self.home / "profiles" / "empty"
+        profile.mkdir(parents=True)
+        (profile / "SOUL.md").touch()
+        with self.assertLogs(level="WARNING"), patch("usage.CACHE", self.path / "absent"):
+            data = usage_snapshot(self.home, NOW)[2]
+        self.assertEqual(data["agents"], [{"agentId": self.agent}, {"agentId": opaque("empty")}])
+        self.assertFalse((profile / "state.db").exists())
+
+    def test_quota_cli_exports_only_reported_windows_and_no_account_data(self):
+        raw = {
+            "provider": "anthropic", "source": "oauth_usage_api", "fetched_at": iso(NOW),
+            "plan": "private-plan", "details": ["private-detail"], "windows": [
+                {"label": "Current session", "used_percent": 0.5, "resets_at": iso(NOW+60)},
+                {"label": "Sonnet week", "used_percent": 42, "detail": "private-note"},
+                {"label": "Current week", "used_percent": None},
+                {"label": "private-window", "used_percent": 80},
+            ],
+        }
+        path = self.path / "limits.json"
+        with patch("usage.CACHE", path), patch("usage.time.time", return_value=NOW), \
+                patch("usage.subprocess.run", side_effect=[
+                    SimpleNamespace(stdout=json.dumps(raw)), subprocess.TimeoutExpired("hermes", 40)
+                ]) as run, self.assertLogs(level="WARNING"):
+            self.assertTrue(refresh_limits())
+            self.assertEqual(run.call_count, 2)
+            self.assertNotIn("private", path.read_text())
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            result = usage_snapshot(self.home, NOW)[2]["limits"]
+            self.assertEqual(result, {"claude": {"at": iso(NOW), "sonnet": {"used": 42},
+                                                  "session": {"used": 0.5, "resetsAt": iso(NOW+60)}}})
+            self.assertNotIn("session", usage_snapshot(self.home, NOW+61)[2]["limits"]["claude"])
+            self.assertFalse(usage_snapshot(self.home, NOW+901)[2]["limits"])
+        self.assertIsNone(clean_limits("anthropic", {**raw, "unavailable_reason": "private"}, NOW))
+        codex = {**raw, "provider": "openai-codex", "source": "usage_api", "windows": [
+            {"label": "Weekly", "used_percent": 0}, {"label": "Session", "used_percent": 101},
+        ]}
+        self.assertEqual(clean_limits("openai-codex", codex, NOW), {"at": iso(NOW), "week": {"used": 0}})
 
     def test_sensitive_titles_are_discarded_as_a_whole(self):
         for text in (
@@ -703,8 +815,17 @@ class Fixtures(unittest.TestCase):
             self.skipTest("Node is not installed")
         self.group_chat()
         q = self.outbox()
+        with closing(sqlite3.connect(self.home / "state.db")) as db:
+            db.executescript("""
+              CREATE TABLE sessions(id, started_at, title, model, input_tokens, output_tokens);
+              INSERT INTO sessions VALUES('private-id', 123, 'Session', 'gpt-5', 12, 5);
+            """)
+        with patch("usage.CACHE", self.path / "absent"):
+            usage = usage_snapshot(self.home, NOW)
+        self.assertEqual(usage[2]["agents"][0]["periods"]["all"]["gpt"], 17)
         q.enqueue(
             self.office.scan(NOW)
+            + [usage]
             + self.observe("question")
             + self.observe("ask", id=opaque("ask"), reason="sudo")
         )

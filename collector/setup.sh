@@ -11,6 +11,7 @@ etc="$HOME/.config/ai-agent-space"
 state="$HOME/.local/state/ai-agent-space"
 unit="$HOME/.config/systemd/user/ai-agent-space.service"
 chat_unit="$HOME/.config/systemd/user/ai-agent-space-chat.service"
+usage_unit="$HOME/.config/systemd/user/ai-agent-space-usage"
 
 case "${1:-}" in
   install|update)
@@ -19,8 +20,10 @@ if sys.version_info < (3,10) or sqlite3.sqlite_version_info < (3,35):
     sys.exit("Requires Python >= 3.10, SQLite >= 3.35, python3-yaml and tzdata")
 zoneinfo.ZoneInfo("Europe/Amsterdam")'
     install -d -m 700 "$lib" "$etc" "$state"
-    install -m 600 collector.py delivery.py meetings.py metadata.py office.py "$lib/"
+    install -m 600 collector.py delivery.py meetings.py metadata.py office.py usage.py "$lib/"
     install -D -m 600 ai-agent-space.service "$unit"
+    install -D -m 600 ai-agent-space-usage.service "$usage_unit.service"
+    install -D -m 600 ai-agent-space-usage.timer "$usage_unit.timer"
     if [[ ! -e "$etc/config.ini" ]]; then
       install -m 600 config.example.ini "$etc/config.ini"
     fi
@@ -70,6 +73,11 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
     echo "Plugin files installed. Enable explicitly for $profile and reload Hermes when safe."
     ;;
   remove)
+    if [[ -f "$usage_unit.timer" ]]; then
+      systemctl --user disable --now ai-agent-space-usage.timer
+      systemctl --user stop ai-agent-space-usage.service
+      rm -f -- "$usage_unit.timer" "$usage_unit.service" "$state/limits.json"
+    fi
     if [[ -f "$chat_unit" ]]; then
       systemctl --user disable --now ai-agent-space-chat.service
       rm -- "$chat_unit"
@@ -81,7 +89,7 @@ zoneinfo.ZoneInfo("Europe/Amsterdam")'
       rm -- "$unit"
       systemctl --user daemon-reload
     fi
-    rm -f -- "$lib/collector.py" "$lib/delivery.py" "$lib/meetings.py" "$lib/metadata.py" "$lib/office.py"
+    rm -f -- "$lib/collector.py" "$lib/delivery.py" "$lib/meetings.py" "$lib/metadata.py" "$lib/office.py" "$lib/usage.py"
     echo "Service removed. Remove each plugin separately. Config, token and spool retained."
     ;;
   *)
