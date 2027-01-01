@@ -1,14 +1,21 @@
 import { Kit } from './kit'
-import { tableCapacity, type Look } from '../people'
+import type { Look } from '../people'
 import {
   back,
+  hallWidth,
+  loungeDoor,
+  loungeOffset,
   loungePlace,
+  loungeWidth,
+  meetingDoor,
+  meetingOffset,
   meetingPlace,
+  meetingWidth,
   meetingX,
   seat,
+  sharedDepth,
   tableSeat,
   sofas,
-  width,
   zoneStart,
   type Layout,
 } from './layout'
@@ -119,6 +126,8 @@ function casterChair(k: Kit, x: number, z: number, side: number, cloth: string) 
 
 function lounge(k: Kit, room: Layout, row: number) {
   const start = zoneStart(room, row)
+  const offset = loungeOffset(room, row)
+  k.origin.set(offset, 0, 0)
   sofas.forEach((x, i) => {
     const slot = row * 12 + i * 3
     const z = loungePlace(room, slot).path.at(-1)!.z
@@ -138,6 +147,8 @@ function lounge(k: Kit, room: Layout, row: number) {
     for (let n = 0; n < 3; n++) {
       const cushion = loungePlace(room, slot + n).path.at(-1)!
       const stool = loungePlace(room, slot + n + 6).path.at(-1)!
+      cushion.x -= offset
+      stool.x -= offset
       k.add('pod', cloth, cushion.x, 0.74, z, 1.25, 0.335, 1.33)
       k.add('pod', cloth, cushion.x, 1.31, z - 0.53, 1.25, 1.1, 0.41, -0.1)
       for (const sign of [-1, 1]) {
@@ -161,14 +172,17 @@ function lounge(k: Kit, room: Layout, row: number) {
     k.add('box', cream, x - 0.6, 0.88, table, 0.53, 0.035, 0.37, 0, 0.16)
   })
   plant(k, 9.13, 0, start + 1.65, 0.84)
-  plant(k, -1.9, 0, start + 4.35, 0.7, '#d76e4e')
   k.add('rod', dark, 9.18, 0.12, start + 4.4, 0.68, 0.16, 0.68)
   k.add('rod', oak, 9.18, 1.42, start + 4.4, 0.09, 2.71, 0.09)
   k.add('rod', brass, 9.18, 3.069, start + 4.4, 0.11, 0.15, 0.11)
   k.add('rod', brass, 9.18, 2.39, start + 4.4, 0.97, 0.044, 0.97)
+  k.origin.set(0, 0, 0)
+  k.place(coffeeBar(), offset - 2.41, start + 3.95, Math.PI / 2)
 }
 
 function conference(k: Kit, room: Layout, row: number) {
+  const offset = meetingOffset(room, row)
+  k.origin.set(offset, 0, 0)
   const x = meetingX,
     z = zoneStart(room, row) + 3.18
   k.add('soft', '#b87654', x, 0.034, z, 5.98, 0.06, 5.42)
@@ -185,6 +199,7 @@ function conference(k: Kit, room: Layout, row: number) {
   for (let i = 0; i < 6; i++) {
     const place = meetingPlace(room, row * 6 + i)
     const pos = place.path.at(-1)!
+    pos.x -= offset
     const side = i % 2 ? 1 : -1
     casterChair(k, pos.x, pos.z, side, '#497e78')
     if (i % 3 === 0) {
@@ -232,10 +247,11 @@ function conference(k: Kit, room: Layout, row: number) {
       )
   }
   plant(k, -8.67, 0, z + 2.47, 0.83)
+  k.origin.set(0, 0, 0)
 }
 
-function desk(k: Kit, i: number, look: Look) {
-  const { x, z } = seat(i)
+function desk(k: Kit, i: number, look: Look, room: Layout) {
+  const { x, z } = room.stations[i]
   k.origin.set(x, 0, z)
   const tone = {
     management: '#ecc28b',
@@ -317,11 +333,11 @@ function desk(k: Kit, i: number, look: Look) {
 
 export function lamps(room: Layout, night: boolean) {
   const k = new Kit()
-  for (let i = 0; i < room.rows; i++) {
+  for (let i = 0; i < room.loungeCount; i++) {
     k.add(
       'pot',
       night ? '#ffdc99' : '#efd098',
-      9.18,
+      loungeOffset(room, i) + 9.18,
       2.72,
       zoneStart(room, i) + 4.4,
       0.955,
@@ -338,18 +354,36 @@ const alloyKeys = '#adb9be'
 function projectIsland(k: Kit, table: Layout['tables'][number], members: Look[], index: number) {
   const accent = ['#29756c', '#a65344', '#435d83', '#955473'][index % 4]
   k.origin.set(table.x, 0, table.z)
-  k.add('round', accent, 0, 0.03, 0, 7.85, 0.06, 7.85)
-  k.add('round', cream, 0, 0.064, 0, 7.64, 0.016, 7.64)
-  k.add('round', '#d9c5a8', 0, 0.079, 0, 7.54, 0.016, 7.54)
-  k.add('round', dark, 0, 0.15, 0, 2.4, 0.16, 2.4)
-  k.add('round', accent, 0, 0.6, 0, 1.54, 0.86, 1.54)
-  k.add('round', oak, 0, 1.01, 0, 5.12, 0.2, 5.12)
-  k.add('round', brass, 0, 1.09, 0, 5.16, 0.04, 5.16)
-  k.add('round', '#efc28c', 0, 1.13, 0, 5.12, 0.07, 5.12)
-  k.add('round', accent, 0, 1.18, 0, 1.94, 0.04, 1.94)
+  const top = 2 * table.radius - 1.16
+  const disc = (color: string, y: number, h: number, d: number) =>
+    k.add('round', color, 0, y, 0, d, h, d)
+  disc(accent, 0.03, 0.06, top + 2.73)
+  disc(cream, 0.064, 0.016, top + 2.52)
+  disc('#d9c5a8', 0.079, 0.016, top + 2.42)
+  disc(dark, 0.15, 0.16, top - 2.72)
+  disc(accent, 0.6, 0.86, top - 3.58)
+  disc(oak, 1.01, 0.2, top)
+  disc(brass, 1.09, 0.04, top + 0.04)
+  disc('#efc28c', 1.13, 0.07, top)
+  disc(accent, 1.18, 0.04, top - 3.18)
+  if (table.capacity > 8) {
+    disc(brass, 1.21, 0.03, top - 3.43)
+    disc('#748f70', 1.23, 0.03, top - 3.55)
+    for (let i = 0; i < table.capacity / 2; i++) {
+      const a = (i * Math.PI * 4) / table.capacity
+      plant(
+        k,
+        Math.sin(a) * (table.radius - 2.86),
+        1.245,
+        Math.cos(a) * (table.radius - 2.86),
+        0.49,
+        i % 2 ? cream : oak,
+      )
+    }
+  }
   plant(k, 0, 1.2, 0, 0.55, cream)
   k.origin.set(0, 0, 0)
-  for (let slot = 0; slot < tableCapacity; slot++) {
+  for (let slot = 0; slot < table.capacity; slot++) {
     const { x, z, yaw } = tableSeat(table, slot)
     const look = members[slot]
     const station = new Kit()
@@ -366,28 +400,104 @@ function projectIsland(k: Kit, table: Layout['tables'][number], members: Look[],
     k.place(station, x, z, yaw)
   }
 }
+function platform(k: Kit, x: number, z: number, width: number, depth: number, finish: string) {
+  k.add('box', '#562f28', x, -0.48, z, width, 0.23, depth)
+  k.add('box', '#c08b55', x, -0.36, z, width, 0.055, depth)
+  k.add('box', '#78462f', x, -0.235, z, width, 0.215, depth)
+  k.add('box', finish, x, -0.075, z, width, 0.14, depth)
+}
+
+function annex(k: Kit, room: Layout) {
+  const { divider, workEnd, hallStart, tiers, across, meetingCount, loungeCount } = room
+  const bridge = hallStart - workEnd
+  const hall = '#829892'
+  platform(k, divider, workEnd + bridge / 2, hallWidth, bridge, hall)
+  for (const sign of [-1, 1]) {
+    const x = divider + sign * (hallWidth / 2 - 0.06)
+    k.add('box', oak, x, 0.42, workEnd + bridge / 2, 0.12, 0.84, bridge)
+    k.add('box', light, x, 0.89, workEnd + bridge / 2, 0.2, 0.1, bridge)
+    const edge = (sign * room.width) / 2
+    k.add('box', oak, (edge + x) / 2, 0.19, workEnd, Math.abs(edge - x), 0.38, 0.14)
+    k.add('box', light, (edge + x) / 2, 0.41, workEnd, Math.abs(edge - x), 0.08, 0.21)
+  }
+  for (let tier = 0; tier < tiers; tier++) {
+    const first = tier * across
+    const start = zoneStart(room, first)
+    const left = divider - hallWidth / 2 - Math.min(across, meetingCount - first) * meetingWidth
+    const right =
+      divider + hallWidth / 2 + Math.max(0, Math.min(across, loungeCount - first)) * loungeWidth
+    platform(k, (left + right) / 2, start - hallWidth / 2, right - left, hallWidth, hall)
+    platform(k, divider, start + sharedDepth / 2, hallWidth, sharedDepth, hall)
+    for (const side of [-1, 1]) {
+      k.add(
+        'box',
+        cream,
+        (left + right) / 2,
+        0.01,
+        start - hallWidth / 2 + side * 0.77,
+        right - left,
+        0.02,
+        0.055,
+      )
+      k.add(
+        'box',
+        cream,
+        divider + side * 0.77,
+        0.01,
+        start + sharedDepth / 2,
+        0.055,
+        0.02,
+        sharedDepth,
+      )
+    }
+  }
+  plant(k, divider, 0, room.end - 0.69, 0.9)
+  for (const rest of [false, true]) {
+    const w = rest ? loungeWidth : meetingWidth
+    const accent = rest ? '#48776b' : '#a65f46'
+    for (let i = 0; i < (rest ? loungeCount : meetingCount); i++) {
+      const z = zoneStart(room, i)
+      const x = rest ? loungeDoor(room, i) : meetingOffset(room, i) + meetingX
+      const door = rest ? loungeDoor(room, i) : meetingDoor(room, i)
+      platform(k, x, z + sharedDepth / 2, w, sharedDepth, rest ? '#e4ba84' : '#bd9676')
+      // Cutaway walls preserve the view into each room from the office overview.
+      for (const sign of [-1, 1]) {
+        const edge = x + (sign * w) / 2
+        const jamb = door + sign * 0.94
+        const span = Math.abs(jamb - edge)
+        k.add('box', accent, (edge + jamb) / 2, 1.35, z, span, 2.7, 0.14)
+        k.add('box', light, (edge + jamb) / 2, 2.72, z, span, 0.11, 0.21)
+        k.add('box', oak, jamb, 1.39, z, 0.16, 2.78, 0.23)
+        if (sign === (rest ? 1 : -1) || i % across === 0) {
+          k.add('box', accent, edge, 0.53, z + sharedDepth / 2, 0.14, 1.06, sharedDepth)
+          k.add('box', light, edge, 1.1, z + sharedDepth / 2, 0.2, 0.09, sharedDepth)
+        }
+      }
+      k.add('box', oak, door, 2.72, z, 2.04, 0.15, 0.22)
+      k.add('box', brass, door, 0.018, z, 1.74, 0.035, 0.24)
+      k.add('box', accent, x, 0.22, z + sharedDepth, w, 0.44, 0.14)
+      k.add('box', light, x, 0.47, z + sharedDepth, w, 0.08, 0.2)
+      if (rest) lounge(k, room, i)
+      else conference(k, room, i)
+    }
+  }
+}
+
 export function studio(desks: Look[], room: Layout) {
   const count = room.deskCount
-  const k = new Kit(),
-    end = room.end,
-    depth = end - back,
-    center = (end + back) / 2
-  k.add('box', '#562f28', 0, -0.48, center, width + 0.13, 0.23, depth + 0.13)
-  k.add('box', '#c08b55', 0, -0.36, center, width + 0.18, 0.055, depth + 0.18)
-  k.add('box', '#78462f', 0, -0.235, center, width + 0.21, 0.215, depth + 0.21)
-  k.add('box', light, 0, -0.075, center, width + 0.24, 0.14, depth + 0.24)
-  desks.slice(0, count).forEach((look, i) => desk(k, i, look))
+  const k = new Kit()
+  platform(k, 0, (room.workEnd + back) / 2, room.width, room.workEnd - back, light)
+  annex(k, room)
+  desks.slice(0, count).forEach((look, i) => desk(k, i, look, room))
   let start = count
   room.tables.forEach((table, index) => {
     projectIsland(k, table, desks.slice(start, start + table.size), index)
     start += table.size
   })
-  for (let row = 0; row < room.rows; row++) {
-    conference(k, room, row)
-    lounge(k, room, row)
+  for (const side of [-1, 1]) {
+    plant(k, side * (room.width / 2 - 0.96), 0, back + 1, 1.06, '#e77d52')
+    for (let x = 11; x < room.width / 2 - 2; x += 4) plant(k, side * x, 0, back + 0.8, 0.75, cream)
   }
-  plant(k, 8.89, 0, back + 0.96, 1.06, '#e77d52')
-  plant(k, -8.78, 0, back + 1, 1.16, '#d97649')
   if (count > 0 && count <= 7) {
     const { x, z } = seat(7)
     k.origin.set(x, 0, z)
@@ -401,7 +511,14 @@ export function studio(desks: Look[], room: Layout) {
     plant(k, -1.25, 1.15, -0.17, 0.38, '#cf794c')
     k.origin.set(0, 0, 0)
   }
-  // Coffee bar with a grinder, espresso machine and stacked cups.
+  k.add('soft', oak, -4.57, 0.59, back + 0.47, 3, 1.18, 0.86)
+  plant(k, -4.54, 1.18, back + 0.48, 0.62, cream)
+  return k
+}
+
+function coffeeBar() {
+  const k = new Kit()
+  k.origin.set(4.57, 0, -back)
   k.add('soft', '#97613c', -4.57, 0.6, back + 0.47, 2.9, 1.2, 0.85)
   for (let i = 0; i < 3; i++) {
     k.add('soft', '#cf925b', -5.51 + i * 0.94, 0.62, back + 0.91, 0.89, 1.05, 0.05)
@@ -418,13 +535,15 @@ export function studio(desks: Look[], room: Layout) {
   return k
 }
 
-export function rear() {
+export function rear(width: number) {
   const k = new Kit()
   k.add('box', '#eed7ae', 0, 2.09, back - 0.13, width + 0.24, 4.22, 0.26)
   k.add('box', light, 0, 4.23, back - 0.12, width + 0.44, 0.18, 0.44)
   k.add('box', oak, 0, 0.16, back + 0.03, width, 0.31, 0.12)
   for (const x of [-9.64, -6.94, -2.95, 2.95, 6.94, 9.64])
     k.add('box', oak, x, 2.1, back + 0.015, 0.18, 4.21, 0.23)
+  for (let x = 10.15; x < width / 2; x += 0.52)
+    for (const sign of [-1, 1]) k.add('box', oak, x * sign, 2.1, back + 0.015, 0.08, 4.18, 0.12)
   for (const x of [-8.29, 8.29]) {
     k.add('box', dark, x, 2.36, back + 0.05, 2.16, 2.58, 0.1)
     k.add('box', dark, x, 2.36, back + 0.16, 0.074, 2.47, 0.1)
@@ -492,7 +611,7 @@ export function rear() {
   return k
 }
 
-export function windows(end: number) {
+export function windows(end: number, width: number) {
   const k = new Kit(),
     x = -width / 2,
     depth = end - back,

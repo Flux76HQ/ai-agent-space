@@ -1,7 +1,16 @@
 import { day, ingest, type Profile, type SpaceEvent } from './events'
 import { t } from './nl'
 
-export const scenarios = ['live', 'walk', 'social', 'attention', 'busy', 'stale', 'outage'] as const
+export const scenarios = [
+  'live',
+  'walk',
+  'social',
+  'attention',
+  'busy',
+  'garden',
+  'stale',
+  'outage',
+] as const
 export type Scenario = (typeof scenarios)[number]
 const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -49,9 +58,21 @@ export function simulator(start: number, scenario: Scenario) {
     }
     const at = scenario === 'outage' && !warmup ? start - 90_000 : now
     send({ type: 'heartbeat', data: { observing: true } }, at)
-    const active = states.slice(0, scenario === 'busy' ? states.length : 7)
+    if (scenario === 'garden') {
+      for (let i = states.length; i < 40; i++) {
+        states.push({
+          kind:
+            i % 7 === 0 ? 'meeting' : i % 9 === 0 ? 'idle' : i % 4 === 0 ? 'thinking' : 'working',
+        })
+      }
+    }
+    const active = states.slice(0, scenario === 'busy' || scenario === 'garden' ? states.length : 7)
     active.forEach((status, i) => {
-      const [name, role, title] = t.fixtures[i]
+      const [base, role, title] = t.fixtures[i % t.fixtures.length]
+      const name =
+        i < t.fixtures.length
+          ? base
+          : `${t.demoPrefixes[Math.floor(i / t.fixtures.length) - 1]}-${base}`
       const state = warmup && status.kind !== 'offline' ? ({ kind: 'working' } as const) : status
       if (state.kind === 'tool' && state.tool === 'terminal') state.command = 'npm test'
       const task = ['offline', 'idle', 'unknown'].includes(state.kind) ? undefined : title

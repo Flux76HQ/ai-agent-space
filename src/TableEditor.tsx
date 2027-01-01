@@ -4,12 +4,16 @@ import type { Agent } from './events'
 import { t } from './nl'
 import {
   assignment,
+  isOutfit,
   look,
+  matchesProjectPrefix,
   maxLogoLength,
   maxProjects,
   moveMember,
   planOffice,
-  tableCapacity,
+  searchText,
+  defaultCapacity,
+  tableCapacities,
   type Project,
   type Wardrobe,
 } from './people'
@@ -52,6 +56,9 @@ export function TableEditor({
   const [error, report] = useState('')
   const [rename, setRename] = useState('')
   const [confirm, ask] = useState(false)
+  const [query, search] = useState('')
+  const [prefixFilter, filterPrefix] = useState('all')
+  const [assignmentFilter, filterAssignment] = useState('all')
   const project = projects.find((p) => p.id === selected)
   const team = selected === 'writer' ? 'writer' : 'security'
   const logo = project ? project.logo : draft.teamLogos?.[team]
@@ -59,13 +66,46 @@ export function TableEditor({
   const members =
     project?.members ??
     tables.filter((table) => table.team === team).flatMap((table) => table.members)
-  const full = members.length >= tableCapacity
+  const capacity = project?.capacity ?? defaultCapacity
+  const full = members.length >= capacity
   const byId = new Map(agents.map((a) => [a.id, a]))
+  const projectByMember = new Map(projects.flatMap((p) => p.members.map((id) => [id, p] as const)))
+  const prefix = project?.prefix?.trim() || project?.name || ''
+  const ids = project ? [...byId.keys(), ...members.filter((id) => !byId.has(id))] : members
+  const words = searchText(query).split(' ')
+  const visible = ids.flatMap((id) => {
+    const agent = byId.get(id)
+    const person = agent && assignment(draft, agent)
+    const assigned = projectByMember.get(id)
+    const checked = members.includes(id)
+    const match = agent && project && matchesProjectPrefix(agent, project)
+    if ((prefixFilter === 'with' && !match) || (prefixFilter === 'without' && match)) return []
+    if (
+      (assignmentFilter === 'here' && !checked) ||
+      (assignmentFilter === 'away' && checked) ||
+      (assignmentFilter === 'free' && assigned) ||
+      (assignmentFilter === 'other' && (!assigned || checked))
+    )
+      return []
+    const role =
+      person &&
+      (person.displayRole ??
+        (isOutfit(person.role) ? t.roleNames[person.role] : person.role.slice(7)))
+    const label = t.roleAtTable(role ?? t.role, assigned, assigned?.manager === id)
+    const name = agent?.name ?? t.missingMember
+    const text = searchText([name, agent?.role, label, assigned?.prefix].join(' '))
+    return words.every((word) => text.includes(word))
+      ? [{ id, name, person, label, checked, assigned }]
+      : []
+  })
   function choose(id: string) {
     select(id)
     setRename('')
     report('')
     ask(false)
+    search('')
+    filterPrefix('all')
+    filterAssignment('all')
   }
   function update(fields: Partial<Project>) {
     edit({ ...draft, projects: projects.map((p) => (p.id === selected ? { ...p, ...fields } : p)) })
@@ -152,7 +192,7 @@ export function TableEditor({
                 </small>
               </span>
               <small>
-                {p.members.length}/{tableCapacity}
+                {p.members.length}/{p.capacity ?? defaultCapacity}
               </small>
             </button>
           ))}
@@ -174,10 +214,29 @@ export function TableEditor({
             <h2>{project?.name ?? t.teamTables[team]}</h2>
             <small>
               {t.projectMembers} · {members.length}
-              {project && `/${tableCapacity}`}
+              {project && `/${capacity}`}
             </small>
           </div>
         </div>
+        {project && (
+          <label>
+            {t.tableSize}
+            <select
+              value={capacity}
+              onChange={(e) => {
+                const next = tableCapacities.find((n) => n === Number(e.target.value))
+                if (next && next >= members.length) update({ capacity: next })
+              }}
+            >
+              {tableCapacities.map((n) => (
+                <option key={n} value={n} disabled={n < members.length}>
+                  {t.tableSeats(n)}
+                </option>
+              ))}
+            </select>
+            {members.length > defaultCapacity && <small>{t.resizeHelp}</small>}
+          </label>
+        )}
         {project && (
           <form
             className="row"
@@ -233,30 +292,72 @@ export function TableEditor({
           </label>
         )}
         <h3>{t.projectMembers}</h3>
-        <small>{project ? t.projectHelp : t.teamHelp}</small>
+        <small>{project ? t.projectHelp(capacity) : t.teamHelp}</small>
+        {project && (
+          <label>
+            {t.projectPrefix}
+            <input
+              aria-label={t.projectPrefix}
+              value={project.prefix ?? ''}
+              placeholder={project.name}
+              maxLength={48}
+              onChange={(e) => update({ prefix: e.target.value || undefined })}
+            />
+            <small>{t.prefixHint}</small>
+          </label>
+        )}
+        <div className="member-filters">
+          <input
+            type="search"
+            aria-label={t.memberSearch}
+            placeholder={t.memberSearch}
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          {project && (
+            <>
+              <select
+                aria-label={t.filterPrefix}
+                value={prefixFilter}
+                onChange={(e) => filterPrefix(e.target.value)}
+              >
+                <option value="all">{t.allPrefixes}</option>
+                <option value="with">{t.withPrefix(prefix)}</option>
+                <option value="without">{t.withoutPrefix(prefix)}</option>
+              </select>
+              <select
+                aria-label={t.memberFilter}
+                value={assignmentFilter}
+                onChange={(e) => filterAssignment(e.target.value)}
+              >
+                <option value="all">{t.allAssignments}</option>
+                <option value="here">{t.atTable}</option>
+                <option value="away">{t.notAtTable}</option>
+                <option value="free">{t.noProject}</option>
+                <option value="other">{t.otherProject}</option>
+              </select>
+            </>
+          )}
+        </div>
+        <small role="status">
+          {visible.length ? t.matchingMembers(visible.length, ids.length) : t.noMatches}
+        </small>
         <div className="table-members">
-          {(project
-            ? [...agents.map((a) => a.id), ...members.filter((id) => !byId.has(id))]
-            : members
-          ).map((id) => {
-            const agent = byId.get(id)
-            const person = agent && assignment(draft, agent)
-            const checked = members.includes(id)
-            const other = projects.find((p) => p.id !== selected && p.members.includes(id))
+          {visible.map(({ id, name, person, label, checked, assigned }) => {
             return (
               <label key={id}>
                 {project && (
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={!checked && (full || !!other)}
+                    disabled={!checked && (full || !!assigned)}
                     onChange={() => edit(moveMember(draft, id, checked ? '' : selected))}
                   />
                 )}
                 {person && <Portrait appearance={look(id, person.style, person.grade)} />}
                 <span>
-                  {agent?.name ?? t.missingMember}
-                  <small>{other?.name ?? agent?.role}</small>
+                  {name}
+                  <small>{label}</small>
                 </span>
               </label>
             )

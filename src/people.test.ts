@@ -4,17 +4,28 @@ import {
   detectRole,
   emptyWardrobe,
   look,
+  matchesProjectPrefix,
   moveMember,
   planDesks,
   planOffice,
   presets,
   wardrobeSchema,
 } from './people'
-import { deskPlace, layout, seat, width } from './office/layout'
+import { deskPlace, layout, seat } from './office/layout'
 
 const names = { security: 'Security', writer: 'Documentatie' }
 const projectId = '5542bdea-683b-43c1-a187-467dc2c095bb'
 const project = { id: projectId, name: 'DiscVault', members: ['a', 'b'], manager: 'b' }
+
+it('matches complete project prefixes and PjM names, not similar names or membership', () => {
+  expect(matchesProjectPrefix({ name: 'DiscVault_coder' }, project)).toBe(true)
+  expect(matchesProjectPrefix({ name: 'pjm-discvault' }, project)).toBe(true)
+  expect(matchesProjectPrefix({ name: 'DiscVaultPlus-reviewer' }, project)).toBe(false)
+  expect(
+    matchesProjectPrefix({ name: 'Sam', role: 'DV · Developer' }, { ...project, prefix: 'dv-' }),
+  ).toBe(true)
+  expect(matchesProjectPrefix({ name: 'a', role: 'Reviewer' }, project)).toBe(false)
+})
 
 it('assigns exactly one seat, puts the project manager first, and restores home teams on release', () => {
   const roster = [
@@ -52,15 +63,32 @@ it('rejects conflicting projects, non-members as managers, remote logos and a ni
   ).toBe(true)
 })
 
+it('enforces each saved capacity including absent members and legacy eight-seat projects', () => {
+  const members = Array.from({ length: 17 }, (_, i) => `person-${i}`)
+  const parse = (capacity: number | undefined, n: number) =>
+    wardrobeSchema.safeParse({
+      ...emptyWardrobe,
+      projects: [{ ...project, capacity, members: members.slice(0, n), manager: members[n - 1] }],
+    })
+  for (const capacity of [undefined, 8, 12, 16]) {
+    const n = capacity ?? 8
+    const result = parse(capacity, n)
+    if (!result.success) throw result.error
+    expect(planOffice([], result.data, names).tables[0]).toMatchObject({ capacity: n, members: [] })
+    expect(parse(capacity, n + 1).success).toBe(false)
+  }
+  expect(parse(17, 1).success).toBe(false)
+})
+
 it('fits eight inward-facing seats per island and creates overflow home tables without overlaps', () => {
   const roster = Array.from({ length: 18 }, (_, i) => ({ id: String(i), name: 'writer' }))
   const plan = planOffice(roster, emptyWardrobe, names)
   const sizes = plan.tables.map((t) => t.members.length)
   expect(sizes).toEqual([8, 8, 2])
-  const room = layout(roster.length, 0, sizes)
+  const room = layout(roster.length, 0, plan.tables)
   for (const [i, station] of room.stations.entries()) {
     const table = room.tables[Math.floor(i / 8)]
-    expect(Math.abs(station.x) + 0.9).toBeLessThan(width / 2)
+    expect(Math.abs(station.x) + 0.9).toBeLessThan(room.width / 2)
     expect(station.z + 0.9).toBeLessThan(room.aisle)
     expect(deskPlace(room, i).path.at(-1)).toEqual({ x: station.x, z: station.z })
     expect(Math.atan2(table.x - station.x, table.z - station.z)).toBeCloseTo(station.yaw)
@@ -71,7 +99,7 @@ it('fits eight inward-facing seats per island and creates overflow home tables w
 
 it('keeps neighbouring desks together across the printer bay and additional rows', () => {
   const room = layout(17, 0)
-  const points = Array.from({ length: 17 }, (_, i) => seat(i))
+  const points = room.stations
   expect(new Set(points.map((p) => JSON.stringify(p))).size).toBe(points.length)
   for (const [i, current] of points.entries()) {
     expect(current.z).toBeLessThan(room.aisle)

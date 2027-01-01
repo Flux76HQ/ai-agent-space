@@ -69,6 +69,14 @@
 .table-scroll fieldset:not([hidden]) {
   overflow: visible;
 }
+@media (min-width: 721px) {
+  .table-scroll aside {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 68dvh;
+  }
+}
 .studio-options img {
   width: 32px;
   height: 32px;
@@ -110,6 +118,7 @@
   outline: 2px solid var(--cp-accent);
 }
 .table-editor select,
+.member-filters input,
 .table-editor input:not([type]) {
   min-width: 0;
   padding: 9px;
@@ -136,6 +145,15 @@
   color: var(--cp-accent);
   border-radius: 12px;
   font-size: 18px;
+}
+.member-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.member-filters input {
+  grid-column: 1 / -1;
 }
 .table-members {
   display: grid;
@@ -252,7 +270,7 @@
 }
 .seat-plan {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-x: auto;
   gap: 6px;
   margin: 18px 0;
 }
@@ -320,6 +338,9 @@
   width: 112px;
 }
 @media (max-width: 720px) {
+  .member-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .studio-editor fieldset:not([hidden]) {
     display: block;
   }

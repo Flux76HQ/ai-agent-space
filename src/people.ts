@@ -58,7 +58,8 @@ const roleKey = z
   .min(1)
   .max(150)
   .refine((k) => isOutfit(k) || /^custom:\S[^\p{C}]*$/u.test(k))
-export const tableCapacity = 8
+export const tableCapacities = [8, 12, 16] as const
+export const defaultCapacity = tableCapacities[0]
 export const maxProjects = 32
 export const maxLogoLength = 32768
 const logo = z
@@ -75,9 +76,17 @@ const project = z
       .max(48)
       .regex(/^[^\p{C}]+$/u),
     logo: logo.optional(),
-    members: z.array(z.string().min(1).max(96)).max(tableCapacity),
+    prefix: z
+      .string()
+      .trim()
+      .max(48)
+      .regex(/^[^\p{C}]*$/u)
+      .optional(),
+    capacity: z.literal(tableCapacities).optional(),
+    members: z.array(z.string().min(1).max(96)).max(16),
     manager: z.string().min(1).max(96).optional(),
   })
+  .refine((p) => p.members.length <= (p.capacity ?? defaultCapacity))
   .refine((p) => !p.manager || p.members.includes(p.manager))
 export type Project = z.infer<typeof project>
 export const wardrobeSchema = z
@@ -186,6 +195,20 @@ export function isOutfit(key: string): key is Outfit {
 }
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[-_]+/g, ' ')
+export const searchText = (value: string) =>
+  normalize(value)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+// An observed name is a search hint, never an assignment or a source of permissions.
+export function matchesProjectPrefix(person: Pick<Person, 'name' | 'role'>, project: Project) {
+  const prefix = searchText(project.prefix?.trim() || project.name)
+  if (!prefix) return false
+  return [person.name, person.role ?? ''].some((value) => {
+    const text = searchText(value)
+    return text === prefix || text.startsWith(`${prefix} `) || text === `pjm ${prefix}`
+  })
+}
 export function detectRole(role?: string, name = '') {
   const source = normalize(role || name)
   if (/\b(cyber\s*security|security|beveiliging|cyberveiligheid)/.test(source)) return 'security'
@@ -211,7 +234,13 @@ export function assignment(settings: Wardrobe, person: Person) {
     member?.grade ??
     grades.find((g) => words.split(/\s+/).includes(g)) ??
     (role === 'lead' ? 'lead' : 'medior')
-  return { role, grade, style: member?.style ?? roleStyle(settings, role), seat: member?.seat }
+  return {
+    role,
+    grade,
+    style: member?.style ?? roleStyle(settings, role),
+    seat: member?.seat,
+    displayRole: member?.role ? undefined : person.role,
+  }
 }
 
 // Stable identity details are independent of the order in the roster.
@@ -266,6 +295,7 @@ export function planDesks(agents: Person[], settings: Wardrobe) {
 
 export type Table = {
   id: string
+  capacity: (typeof tableCapacities)[number]
   team?: 'security' | 'writer'
   name: string
   logo?: string
@@ -285,7 +315,7 @@ export function planOffice(
       members.splice(members.indexOf(project.manager), 1)
       members.unshift(project.manager)
     }
-    return { ...project, members }
+    return { ...project, capacity: project.capacity ?? defaultCapacity, members }
   })
   const assigned = new Set(tables.flatMap((table) => table.members))
   const home = { security: [] as string[], writer: [] as string[] }
@@ -301,14 +331,15 @@ export function planOffice(
   for (const role of ['security', 'writer'] as const) {
     const ids = home[role].sort()
     if (!teams.has(role) && !settings.teamLogos?.[role]) continue
-    for (let i = 0; i < Math.max(1, ids.length); i += tableCapacity) {
-      const suffix = i ? ` ${i / tableCapacity + 1}` : ''
+    for (let i = 0; i < Math.max(1, ids.length); i += defaultCapacity) {
+      const suffix = i ? ` ${i / defaultCapacity + 1}` : ''
       tables.push({
         id: role + suffix,
+        capacity: defaultCapacity,
         team: role,
         name: names[role] + suffix,
         logo: settings.teamLogos?.[role],
-        members: ids.slice(i, i + tableCapacity),
+        members: ids.slice(i, i + defaultCapacity),
       })
     }
   }

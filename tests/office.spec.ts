@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { TOTP } from 'otpauth'
 import { buildApp } from '../server/app'
 import { config } from '../server/config'
@@ -969,6 +969,95 @@ test('shows a blocked task question without replacing the current task on mobile
   await expect(details).toContainText('Terminal')
   await expect(details).toContainText('Openstaande taakvragen')
   await expect(details).toContainText('review zelf plaatsen')
+})
+
+test('fits 40 agents, filters project prefixes independently of membership and saves larger tables', async ({
+  page,
+}) => {
+  test.setTimeout(180000)
+  await page.clock.setFixedTime(new Date())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const members = (start: number, n: number) => Array.from({ length: n }, (_, i) => `p${start + i}`)
+  const projects = [
+    { id: randomUUID(), name: 'Studio', capacity: 16, members: members(0, 15), manager: 'p1' },
+    { id: randomUUID(), name: 'Nova', capacity: 12, members: members(24, 12) },
+    { id: randomUUID(), name: 'Orion', members: members(16, 8) },
+  ]
+  const save = await page.request.post('/api/v1/wardrobe', {
+    headers: { origin: cfg.PUBLIC_ORIGIN },
+    data: { revision: 0, data: { roles: [], members: [], projects } },
+  })
+  expect(save.status()).toBe(200)
+  await page.goto('/')
+  await page.getByLabel('Simulatie').selectOption('garden')
+  await expect(page.locator('.tag')).toHaveCount(40)
+  const banners = page.locator('.table-banner')
+  await projected(banners.first())
+  await expect
+    .poll(() =>
+      banners.evaluateAll((nodes) =>
+        nodes.every((node) => {
+          const r = node.getBoundingClientRect()
+          return (
+            r.width > 0 &&
+            r.top >= 0 &&
+            r.bottom <= innerHeight &&
+            r.left >= 0 &&
+            r.right <= innerWidth
+          )
+        }),
+      ),
+    )
+    .toBe(true)
+  const click = async (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await click('Lijst')
+  await expect(page.locator('.identity').filter({ hasText: 'Atlas-Finn' })).toContainText(
+    'Ontwikkelaar · Studio',
+  )
+  const edit = async () => {
+    await click('Account')
+    await click('Kantoorindeling')
+    await click('Projecttafels')
+  }
+  await edit()
+  const capacity = page.getByLabel('Tafelgrootte')
+  await expect(capacity).toHaveValue('16')
+  await expect(capacity.locator('[value="12"]')).toBeDisabled()
+  await page.getByLabel('Projectprefix', { exact: true }).fill('atlas-')
+  const prefix = page.getByLabel('Filter op projectprefix')
+  const assigned = page.getByLabel('Filter op toewijzing')
+  const search = page.getByRole('searchbox')
+  const candidates = page.locator('.table-members label')
+  await prefix.selectOption('with')
+  await expect(candidates).toHaveCount(12)
+  await assigned.selectOption('away')
+  await expect(candidates).toHaveCount(9)
+  await search.fill('reviewer')
+  await expect(candidates.filter({ hasText: 'Atlas-Noor' })).toHaveCount(1)
+  await assigned.selectOption('free')
+  await expect(candidates).toHaveCount(1)
+  await candidates.getByRole('checkbox').click()
+  await expect(candidates).toHaveCount(0)
+  await search.fill('')
+  await assigned.selectOption('here')
+  await prefix.selectOption('without')
+  await expect(candidates).toHaveCount(12)
+  await expect(page.locator('.table-mark')).toContainText('16/16')
+  await page.locator('.table-scroll aside button').filter({ hasText: 'Nova' }).click()
+  await expect(capacity).toHaveValue('12')
+  await expect(capacity.locator('[value="8"]')).toBeDisabled()
+  await capacity.selectOption('16')
+  await expect(page.getByRole('checkbox', { name: /^Orion-Henk/ })).toBeEnabled()
+  await click('Opslaan')
+  await expect(page.getByText('Opgeslagen')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const stored = await (await page.request.get('/api/v1/wardrobe')).json()
+  expect(stored.data.projects[0]).toMatchObject({
+    prefix: 'atlas-',
+    manager: 'p1',
+    members: members(0, 16),
+  })
+  expect(stored.data.projects[1].capacity).toBe(16)
 })
 
 test('persists a full project table and logo, moves a manager and returns a specialist home', async ({

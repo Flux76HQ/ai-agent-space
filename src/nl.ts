@@ -268,8 +268,30 @@ export const t = {
   managerHelp:
     'Kies één van de tafelgenoten als PjM. Dit wijzigt geen profiel of rechten in Hermes.',
   projectMembers: 'Tafelgenoten',
-  projectHelp:
-    'Selecteer maximaal acht medewerkers, inclusief de PjM. Verplaats iemand van een ander project via Werkplekken.',
+  projectPrefix: 'Projectprefix',
+  prefixHint:
+    'Standaard de projectnaam. Vul bij een afkorting bijvoorbeeld dv- in. De prefix filtert op naam of functie en wijst niemand toe.',
+  memberSearch: 'Zoek op naam, functie of project',
+  filterPrefix: 'Filter op projectprefix',
+  allPrefixes: 'Alle prefixen',
+  withPrefix: (prefix: string) => `Met prefix: ${prefix}`,
+  withoutPrefix: (prefix: string) => `Zonder prefix: ${prefix}`,
+  memberFilter: 'Filter op toewijzing',
+  allAssignments: 'Alle medewerkers',
+  atTable: 'Aan deze tafel',
+  notAtTable: 'Niet aan deze tafel',
+  noProject: 'Zonder project',
+  otherProject: 'Ander project',
+  roleAtTable: (role: string, table?: { name: string }, manager = false) =>
+    table ? `${role} · ${table.name}${manager ? ' · PjM' : ''}` : role,
+  matchingMembers: (n: number, total: number) => `${n} van ${total} medewerkers`,
+  tableSize: 'Tafelgrootte',
+  breakRoom: 'Pauzeruimte',
+  meetingRoom: 'Vergaderkamer',
+  tableSeats: (n: number) => `${n} zitplaatsen`,
+  resizeHelp: 'Verplaats eerst tafelgenoten als de kleinere tafel te weinig plaatsen heeft.',
+  projectHelp: (n: number) =>
+    `Selecteer maximaal ${n} medewerkers, inclusief de PjM. Verplaats iemand van een ander project via Werkplekken.`,
   teamHelp:
     'Deze thuistafel volgt de rol. Een projecttafel of vast bureau gaat voor. Vanaf negen medewerkers komt er een tafel bij.',
   tableLogo: 'Logo kiezen',
@@ -292,7 +314,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Ronde projecttafels voor acht medewerkers met een eigen logo en PjM. Security en Documentatie hebben een eigen thuistafel.',
+    'Kies 8, 12 of 16 zitplaatsen en zoek tafelgenoten op naam, functie, project of prefix. Een gang verbindt de kantoortuin met de pauzeruimte en vergaderkamers.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
@@ -485,6 +507,7 @@ export const t = {
   scenario: 'Simulatie',
   live: 'Werkdag',
   busy: '12 agenten',
+  garden: '40 agenten',
   outage: 'Verbinding weg',
   walk: 'Overdracht',
   social: 'Overleg en pauze',
@@ -501,6 +524,7 @@ export const t = {
   handoff: (name: string) => `Naar ${name}`,
   role: 'Agent',
   desk: 'Werkplek',
+  demoPrefixes: ['Atlas', 'Nova', 'Orion'],
   fixtures: [
     ['Henk', 'Coördinator', 'Sprintplanning verdelen'],
     ['Mila', 'Projectmanager', 'Releaseplanning nakijken'],
