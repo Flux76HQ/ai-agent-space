@@ -6,11 +6,13 @@
 
 **See who's working, who's stuck and who needs you.**
 
-A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com/docs). Follow a task from a project table to a handoff, or switch to a compact list on your phone. The interface is in Dutch.
+A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com/docs). Follow a task from a project table to a handoff, or switch to a compact list on your phone.
+
+🇬🇧 **English** · 🇳🇱 [Nederlands](README.nl.md)
 
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20PWA-blue)](#getting-started)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2496ED?logo=docker&logoColor=white)](#installation-self-hosted)
-[![Interface](https://img.shields.io/badge/interface-NL-lightgrey)](#features)
+[![Interface](https://img.shields.io/badge/interface-NL%20%7C%20EN-lightgrey)](#language)
 [![Images](https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-375B68)](#stable-and-beta)
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-flux76-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/flux76)
@@ -18,7 +20,7 @@ A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com
 
 [User and operator guide](GUIDE.md) · [Set up Hermes](GUIDE.md#set-up-hermes-on-ubuntu) · [Connect the collector](collector/README.md) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Flux76HQ/ai-agent-space/issues/new)
 
-<img src="https://github.com/user-attachments/assets/b3f512a1-262d-47ac-90e9-2a5a2f35b3ef" alt="AI Agent Space with 40 simulated agents, three project tables, two specialist tables and a corridor to the meeting rooms and lounges" width="960">
+<img src="docs/screenshots/office-en.webp" alt="AI Agent Space with 40 simulated agents, three project tables, two specialist tables and a corridor to the meeting rooms and lounges" width="960">
 
 <sub>DEMO · 40 simulated agents. The projects and seating assignments are examples.</sub>
 
@@ -30,7 +32,7 @@ A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com
 
 - [Why AI Agent Space?](#why-ai-agent-space)
 - [Features](#features) · [Screenshots](#screenshots)
-- [Getting started](#getting-started) · [Configuration](#configuration)
+- [Getting started](#getting-started) · [Language](#language) · [Configuration](#configuration)
 - [Running it](#running-it) · [Data and backups](#data-and-backups)
 - [Architecture](#architecture) · [Stable and beta](#stable-and-beta)
 - [Contributing](#contributing) · [Privacy and security](#privacy-and-security)
@@ -38,27 +40,33 @@ A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com
 
 ## Why AI Agent Space?
 
-A developer can be running a tool while a different task is waiting for your answer. Open **Jij bent nodig** to see confirmed requests in order of urgency, then select one to find the agent and the work behind it. A possible Discord question stays separate from a confirmed blocker.
+A developer can be running a tool while a different task is waiting for your answer. Open **Needs you** to see confirmed requests in order of urgency, then select one to find the agent and the work behind it. A possible Discord question stays separate from a confirmed blocker.
 
 The office shows what the collector observed. If an observation is more than 60 seconds old, the app marks it as stale. Silence does not mean that an agent has finished, gone offline or taken a break.
 
 ## Features
 
-- **Kantoor** — Rotate the office, zoom in or select a robot to inspect its work. Visitors represent temporary subagents. Agents walk through the corridor to a lounge or meeting room when the corresponding state is observed. The wall display and lighting follow Europe/Amsterdam time.
-- **Projecttafels** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `atlas-` with **Niet aan deze tafel** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
-- **Lijst** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
-- **Takenbord, Activiteit and Planning** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
+- **Office** — Rotate the office, zoom in or select a robot to inspect its work. Visitors represent temporary subagents. Agents walk through the corridor to a lounge or meeting room when the corresponding state is observed. The wall display and lighting follow Europe/Amsterdam time.
+- **Project tables** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `atlas-` with **Not at this table** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
+- **List** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
+- **Task board, Activity and Schedule** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
 - **Optional extras** — Install the web app, enable private alerts per device or connect [owner chat](GUIDE.md#optional-chat-with-henk). The [wiki integration](GUIDE.md#wiki) requires access to a specific repository. Monitoring works without any of these extras.
 
 ## Screenshots
 
 | Project tables | Finding tablemates | On a phone |
 |:---:|:---:|:---:|
-| <img src="https://github.com/user-attachments/assets/d3e9f08b-b6c5-4f3b-831c-f71f927b60a9" alt="A 16-seat table beside a 12-seat table, with project banners and managers" width="410"> | <img src="https://github.com/user-attachments/assets/88114606-825d-4838-a8f9-9c485057cf0a" alt="Filtering 40 simulated profiles by prefix and reading each member's role and project" width="410"> | <img src="https://github.com/user-attachments/assets/e4228273-fb2b-4214-bdb0-904a8f7e762b" alt="Mobile search and assignment filters above the list of tablemates" width="155"> |
+| <img src="docs/screenshots/tables-en.webp" alt="A 16-seat table beside a 12-seat table, with project banners and managers" width="410"> | <img src="docs/screenshots/members-en.webp" alt="Filtering 40 simulated profiles by prefix and reading each member's role and project" width="410"> | <img src="docs/screenshots/phone-en.webp" alt="Mobile search and assignment filters above the list of tablemates" width="155"> |
 
 All screenshots use the simulator. [Explore the seating controls](GUIDE.md#project-and-specialist-tables).
 
 ## Getting started
+
+### Language
+
+The app follows the first supported language in your browser preferences and uses English if neither Dutch nor English is listed. Choose **Nederlands** or **English** at sign-in or under [Account → Language](docs/screenshots/language-en.webp). The choice is saved in that browser. Choose **Automatic (browser)** to follow the browser again. In the local design preview, use the selector in the header.
+
+Built-in labels, sample data and notifications follow your choice. Your own names, tasks, messages and wiki articles stay in their original language. The office clock stays on Amsterdam time.
 
 ### Try the office without Hermes
 
@@ -69,7 +77,7 @@ npm ci
 npm run dev
 ```
 
-Open the loopback URL printed by Vite. Select **Simulatie → Overleg en pauze** to watch agents change rooms, or **40 agenten** to see a larger team. Press `Ctrl+C` to stop. This local preview has no login or live connection. Do not expose it on a network. To save settings or try sign-in, use the Docker deployment with `OFFICE_MODE=demo`.
+Open the loopback URL printed by Vite. Select **Simulation → Meetings and breaks** to watch agents change rooms, or **40 agents** to see a larger team. Press `Ctrl+C` to stop. This local preview has no login or live connection. Do not expose it on a network. To save settings or try sign-in, use the Docker deployment with `OFFICE_MODE=demo`.
 
 ### Installation (self-hosted)
 
@@ -96,7 +104,7 @@ The [Ubuntu walkthrough](GUIDE.md#set-up-hermes-on-ubuntu) covers the model prov
 
 ### Install as an app
 
-Choose **Account → App installeren** in a supported browser. On iPhone or iPad, use Safari → Share → Add to Home Screen. Sign in to the installed app separately. [Notifications are optional](GUIDE.md#install-the-app-and-enable-notifications). Without WebGL 2, the app opens **Lijst** instead of the office.
+Choose **Account → Install app** in a supported browser. On iPhone or iPad, use Safari → Share → Add to Home Screen. Sign in to the installed app separately. [Notifications are optional](GUIDE.md#install-the-app-and-enable-notifications). Without WebGL 2, the app opens **List** instead of the office.
 
 ## Configuration
 
@@ -119,7 +127,7 @@ Choose **Account → App installeren** in a supported browser. On iPhone or iPad
 | Check live data | Sign in and verify a fresh observation. A healthy database does not prove the collector is connected. |
 | Inspect logs | `docker compose logs --tail=100 space` |
 | Stop | `docker compose down` |
-| Update | Take a stopped backup, then `docker compose pull` and `docker compose up -d`. Check health, sign in and choose **Nu verversen** if offered. |
+| Update | Take a stopped backup, then `docker compose pull` and `docker compose up -d`. Check health, sign in and choose **Refresh now** if offered. |
 
 ### Nginx Proxy Manager and isolated network
 

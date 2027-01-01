@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brain, ClipboardList, Terminal, X } from 'lucide-react'
 import { zone, type Agent, type OfficeView } from './events'
-import { activityText, describe, t } from './nl'
-import { duration, stamp } from './clock'
+import { useLanguage } from './i18n'
+import { duration } from './clock'
 import { Status } from './Status'
 import { Portrait } from './Portrait'
 import type { Look } from './people'
 
 export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle', 'wiki'] as const
 export type Page = (typeof pages)[number]
-
-const tools = { ...t.tools, ...t.taskTool }
 
 function TaskDetails({
   task,
@@ -23,6 +21,7 @@ function TaskDetails({
   close: () => void
   open: (id: string) => void
 }) {
+  const { t, tools, stamp } = useLanguage()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     dialog.current?.showModal()
@@ -121,6 +120,7 @@ function PlanningAction({
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const { t, stamp } = useLanguage()
   const [changes, change] = useState('')
   const [error, fail] = useState(false)
   const title = action === 'edit' ? t.editJob : t.deleteJob
@@ -149,17 +149,17 @@ function PlanningAction({
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          if (!job.id) {
+            fail(true)
+            return
+          }
           const text = [
-            action === 'edit'
-              ? 'Pas deze geplande Hermes-taak aan.'
-              : 'Verwijder deze geplande Hermes-taak definitief.',
-            `Agent: ${job.agent.name}. Naam: ${job.name}. Volgende uitvoering waargenomen: ${job.next}.`,
-            `Agentreferentie: ${job.agent.id}. Taakreferentie: ${job.id}.`,
-            'Deze referenties zijn de eerste 24 hextekens van SHA-256 van respectievelijk de canonieke profielnaam en de lokale cron job-id.',
-            'Controleer de actuele planning en identificeer exact deze taak in dit profiel. Bij een ontbrekende of onduidelijke match: niets wijzigen en om verduidelijking vragen.',
-            action === 'edit'
-              ? `Gewenste wijziging:\n${changes.trim()}`
-              : 'Verwijder alleen deze taak, geen andere taken.',
+            action === 'edit' ? t.jobEditPrompt : t.jobDeletePrompt,
+            t.jobSummary(job.agent.name, job.name, job.next),
+            t.jobReferences(job.agent.id, job.id),
+            t.jobReferenceInfo,
+            t.jobVerify,
+            action === 'edit' ? t.jobEditRequest(changes.trim()) : t.jobDeleteRequest,
           ].join('\n')
           if (!ask(text)) {
             fail(true)
@@ -183,7 +183,7 @@ function PlanningAction({
         ) : (
           <p className="notice">{t.jobDeleteConfirm}</p>
         )}
-        {error && <p role="alert">{t.jobDraftBusy}</p>}
+        {error && <p role="alert">{job.id ? t.jobDraftBusy : t.jobIdRequired}</p>}
         <div className="row">
           <button type="button" onClick={() => dialog.current?.close()}>
             {t.cancel}
@@ -212,13 +212,17 @@ export function Views({
   open: (id: string) => void
   ask?: (text: string) => boolean
 }) {
+  const { t, locale, stamp, activityText, describe } = useLanguage()
   const [agentId, agent] = useState(''),
     [role, setRole] = useState(''),
     [kind, filter] = useState(''),
     [query, search] = useState('')
   const roles = Array.from(new Set(data.agents.map((a) => a.role ?? t.role))).sort((a, b) =>
-    a.localeCompare(b, 'nl'),
+    a.localeCompare(b, locale),
   )
+  useEffect(() => {
+    if (role && !roles.includes(role)) setRole('')
+  }, [role, roles])
   const agents = data.agents.filter(
     (a) => (!agentId || a.id === agentId) && (!role || (a.role ?? t.role) === role),
   )
@@ -385,7 +389,7 @@ export function Views({
                     <strong>{name}</strong>
                   </button>
                   <time>
-                    {new Date(next).toLocaleString('nl-NL', {
+                    {new Date(next).toLocaleString(locale, {
                       timeZone: zone,
                       dateStyle: 'short',
                       timeStyle: 'short',

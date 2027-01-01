@@ -1,9 +1,15 @@
 # Connect Hermes 1.1.1 to AI Agent Space
 
+[English](README.md) · [Nederlands](README.nl.md)
+
 New to Hermes? Start with [the Ubuntu setup guide](../GUIDE.md#set-up-hermes-on-ubuntu)
 for the model, profiles and optional Discord gateway. If you are already
 connected, [verify live data](../GUIDE.md#verify-the-first-live-observation)
 before changing anything.
+
+Choose a language at sign-in or under **Account → Language** (**Account → Taal**
+in Dutch). **Automatic (browser)** follows your browser preferences with English as the
+fallback. A manual choice is saved per browser, not on the Hermes VM.
 
 Install on **the Ubuntu VM running Hermes**, as its unprivileged service user.
 The small SDK plugin sends local nonblocking datagrams, not HTTP. A separate
@@ -142,7 +148,7 @@ servers reject `task.snapshot.data.steps`. The new server accepts older
 collectors. Use the [update steps](#update-rotate-stop-or-remove) including
 `refresh-plugins` to activate detailed task observations for new workers.
 
-- **Jij bent nodig** counts confirmed requests. An assigned
+- **Needs you** counts confirmed requests. An assigned
   `blocked` card with `block_kind=needs_input` remains visible while the
   collector can verify it on the board. The most recent block timestamp
   determines its age, or the first observation if no event time is available.
@@ -155,10 +161,10 @@ collectors. Use the [update steps](#update-rotate-stop-or-remove) including
   Keep reasons short and free of private details. The portal cannot infer
   that a card was superseded: its source status must change. A board request
   never overrides a meeting or current work. Only a live input prompt does.
-- **Niet meer bevestigd** shows a previously reported blocking prompt after
+- **No longer confirmed** shows a previously reported blocking prompt after
   60 seconds without a resolution. It no longer counts or raises a hand.
   A matching `input.resolved` clears it, including timeouts and withdrawals.
-- **Mogelijke vragen** shows an advisory when a Discord assistant reply
+- **Possible questions** shows an advisory when a Discord assistant reply
   ends in `?` after trimming trailing whitespace. The read-only `turn.reply_ready`
   observer examines the suffix locally; no reply, prompt or history is forwarded
   or logged. This is not delivery confirmation. A new model request for a
@@ -283,7 +289,7 @@ Discord remains separate and keeps working independently.
    systemctl --user is-active ai-agent-space-chat.service
    ```
 
-4. Reopen the portal. Select **Chat met Henk** and send a harmless question,
+4. Reopen the portal. Select **Chat with Henk** and send a harmless question,
    followed by a related one to verify continuity. If the service is offline,
    check `journalctl --user -u ai-agent-space-chat.service -n 20 --no-pager`.
    After updating keys or the bridge, repeat `bash setup.sh chat` and the
@@ -315,12 +321,12 @@ Deploy the 0.0.23 portal first. With an existing bridge, use the
 [chat-only update commands below](#chat-attachments) from the 0.0.23 package
 after draining the queue. There is no need to reinstall the 0.0.22 monitoring
 collector, refresh plugins, restart Hermes or change credentials. If still on
-an older collector, the [0.0.22 monitoring changes](#list-board-and-planning-update-0022)
+an older collector, the [0.0.22 monitoring changes](#list-task-board-and-schedule-update-0022)
 are independent of this chat update.
 
 Before transmission, the bridge can remove complete single-line assignments
 from a text-only reply, leaving a standalone `@space:redacted` line in a
-`partial` report. The portal displays it as `[AFGESCHERMD]`. No original
+`partial` report. The portal displays it as `[REDACTED]`. No original
 value is sent for that line. Ambiguous boundaries, repeated values in visible
 text, service keys, PEM blocks, sensitive answers with attachments or truncated
 output, and answers without useful text stay `withheld` (status only).
@@ -405,13 +411,15 @@ restart the gateway or reinstall the chat bridge for this change. Wait for a
 new observer signal after restart. For a downgrade, stop the new collector
 before restoring a matching pre-update database, outbox and portal.
 
-## List, board and planning update (0.0.22)
+<a id="list-board-and-planning-update-0022"></a>
+
+## List, Task board and Schedule update (0.0.22)
 
 Deploy the matching **0.0.22+ portal first**, then update the collector.
 The new optional fields are latest-session `usageSince`, total task
 `elapsedSeconds` from `task_runs`, and opaque cron job IDs. Zero session tokens
 are now reported instead of omitted. No prompt, run output or raw IDs are added.
-The monitoring service remains read-only. Planning edits/deletion use a
+The monitoring service remains read-only. Editing or deleting a scheduled job uses a
 reviewed request through the already configured optional owner chat.
 
 From the reviewed checkout in Windows PowerShell, replace `hermes@ubuntu-vm`
@@ -448,7 +456,7 @@ journalctl --user -u ai-agent-space.service -n 30 --no-pager
 
 No chat-bridge code or credentials change in this update. An already configured
 bridge does not need reinstalling. If chat is disabled, use the
-[optional owner chat setup](#optional-owner-chat) before using planning actions.
+[optional owner chat setup](#optional-owner-chat) before using actions in **Schedule**.
 The total time sums all recorded attempts, including retries, and excludes
 between-attempt waiting. Missing or inconsistent run metadata stays unknown.
 

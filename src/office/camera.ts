@@ -1,24 +1,25 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { t } from '../nl'
+import { useLanguage } from '../i18n'
 
 const key = 'space-office-camera'
 const vector = z.tuple([z.number(), z.number(), z.number()])
 const view = z.strictObject({ position: vector, target: vector, scale: z.number().positive() })
 export type CameraView = z.infer<typeof view>
 
-function readView() {
+function readView(errorMessage: string) {
   try {
     const stored = sessionStorage.getItem(key)
     if (stored) return view.parse(JSON.parse(stored))
   } catch {
-    console.warn(t.cameraStorage)
+    console.warn(errorMessage)
   }
 }
 
 export function useOfficeCamera() {
+  const { t } = useLanguage()
   // Survive canvas disposal without rerendering React or writing storage on every frame.
-  const [overview] = useState(() => ({ current: readView() }))
+  const [overview] = useState(() => ({ current: readView(t.cameraStorage) }))
   useEffect(() => {
     function save() {
       try {
@@ -33,6 +34,6 @@ export function useOfficeCamera() {
       window.removeEventListener('pagehide', save)
       save()
     }
-  }, [overview])
+  }, [overview, t])
   return overview
 }

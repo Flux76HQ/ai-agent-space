@@ -1,5 +1,7 @@
 # Credits
 
+[English](CREDITS.md) · [Nederlands](CREDITS.nl.md)
+
 All models, furniture, plants, characters, portraits, wall art and display textures
 were created for AI Agent Space. `src/office` builds the robot shells, articulated
 joints, curved visors, oak floor, prints and skyline from procedural geometry

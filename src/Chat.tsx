@@ -12,16 +12,15 @@ import { mdiChatOutline, mdiPaperclip, mdiDownload } from '@mdi/js'
 import { fileCount, fileLimit, fileTypes, mediaType, type Attachment } from './files'
 import { Mdi } from './Mdi'
 import { request, sessionHeaders, sessionUrl } from './request'
-import { t } from './nl'
-import { time } from './clock'
-import { zone } from './events'
+import { useLanguage } from './i18n'
+import type { Messages } from './nl'
 
 type Message = {
   id: string
   seq: number
   at: number
   text: string
-  status: keyof typeof t.chatStatus
+  status: keyof Messages['chatStatus']
   reply?: string
   unread: boolean
   files: Attachment[]
@@ -30,9 +29,9 @@ type Message = {
 type History = { online: boolean; fileSupport: boolean; more: boolean; messages: Message[] }
 const redaction = /^@space:redacted$/gm
 const route = '/api/v1/chat'
-const date = new Intl.DateTimeFormat('nl-NL', { timeZone: zone, day: 'numeric', month: 'short' })
 const accept = Array.from(fileTypes.keys(), (ext) => '.' + ext).join(',')
-const sizeLabel = (bytes: number) => `${Math.ceil(bytes / 1024).toLocaleString('nl-NL')} kB`
+const sizeLabel = (bytes: number, locale: string) =>
+  `${Math.ceil(bytes / 1024).toLocaleString(locale)} kB`
 
 function chatTarget(value: string) {
   const url = URL.parse(value, location.origin)
@@ -84,6 +83,7 @@ const ChatText = memo(function ChatText({ text }: { text: string }) {
 })
 
 function FileLinks({ items }: { items: Attachment[] }) {
+  const { locale } = useLanguage()
   return items.map(({ id, name, type, size }) => {
     const url = sessionUrl(`${route}/files/${id}`)
     return (
@@ -91,7 +91,7 @@ function FileLinks({ items }: { items: Attachment[] }) {
         {type.startsWith('image/') && <img src={url} alt="" loading="lazy" />}
         <span className="row">
           <Mdi path={mdiDownload} size={16} />
-          {name} · {sizeLabel(size)}
+          {name} · {sizeLabel(size, locale)}
         </span>
       </a>
     )
@@ -117,12 +117,15 @@ export function Chat({
   revision: number
   ref?: Ref<ChatHandle>
 }) {
+  const { t, locale, time, date } = useLanguage()
   const dialog = useRef<HTMLDialogElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [uploads, attach] = useState<File[]>([])
   const [dragging, drag] = useState(false)
-  const [fileError, fileWarning] = useState('')
+  const [fileError, fileWarning] = useState<
+    '' | 'chatFilesUpdate' | 'fileLimit' | 'fileFormat' | 'fileProxy'
+  >('')
   const log = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   const [history, setHistory] = useState<History>()
@@ -163,10 +166,10 @@ export function Chat({
   function add(items: FileList) {
     if (sending || !items.length) return
     const next = [...uploads, ...Array.from(items)]
-    if (!history?.fileSupport) return fileWarning(t.chatFilesUpdate)
+    if (!history?.fileSupport) return fileWarning('chatFilesUpdate')
     if (next.length > fileCount || next.reduce((sum, file) => sum + file.size, 0) > fileLimit)
-      return fileWarning(t.fileLimit)
-    if (next.some((file) => !mediaType(file.name) || !file.size)) return fileWarning(t.fileFormat)
+      return fileWarning('fileLimit')
+    if (next.some((file) => !mediaType(file.name) || !file.size)) return fileWarning('fileFormat')
     fileWarning('')
     pending(undefined)
     attach(next)
@@ -256,9 +259,9 @@ export function Chat({
         body: JSON.stringify({ id, text, files }),
       })
       if (!response.ok) {
-        if (response.status === 413) return fileWarning(t.fileProxy)
-        if (response.status === 400 && files) return fileWarning(t.fileFormat)
-        if (response.status === 409 && files) return fileWarning(t.chatFilesUpdate)
+        if (response.status === 413) return fileWarning('fileProxy')
+        if (response.status === 400 && files) return fileWarning('fileFormat')
+        if (response.status === 409 && files) return fileWarning('chatFilesUpdate')
         throw Error(`HTTP ${response.status}`)
       }
       write((value) => (value.trim() === text ? '' : value))
@@ -418,7 +421,7 @@ export function Chat({
             {history && !history.online && <p role="status">{t.chatOffline}</p>}
             {full && <p role="status">{t.queueFull}</p>}
             {uncertain && <p role="alert">{t.sendUnknown}</p>}
-            {fileError && <p role="alert">{fileError}</p>}
+            {fileError && <p role="alert">{t[fileError]}</p>}
             <div className="file-tray">
               {uploads.map((f, i) => (
                 <button
@@ -432,7 +435,7 @@ export function Chat({
                     fileWarning('')
                   }}
                 >
-                  {f.name} · {sizeLabel(f.size)} <X size={14} />
+                  {f.name} · {sizeLabel(f.size, locale)} <X size={14} />
                 </button>
               ))}
             </div>

@@ -1,5 +1,7 @@
 # AI Agent Space guide
 
+[English](GUIDE.md) · [Nederlands](GUIDE.nl.md)
+
 [Overview and quick start](README.md) · [Release notes](CHANGELOG.md) · [Ubuntu collector](collector/README.md)
 
 Start with [Unraid and Dockhand](#unraid-and-dockhand) for a hosted installation,
@@ -7,9 +9,13 @@ or [local design preview](#local-design-preview) for a simulator without real da
 The monitor is read-only. [Owner chat](#optional-chat-with-henk) is a separate,
 optional channel that can send instructions to the default agent.
 
+Choose **English** or **Nederlands** at sign-in or under **Account → Language**
+(**Account → Taal** in Dutch). **Automatic (browser)** follows your browser's language
+preferences and falls back to English. A manual choice is saved in that browser only.
+
 | I want to… | Go to |
 |---|---|
-| Find a blocked task or inspect a session | [List, activity, board and planning](#list-activity-board-and-planning) |
+| Find a blocked task or inspect a session | [List, Activity, Task board and Schedule](#list-activity-task-board-and-schedule) |
 | Set up Hermes or connect an existing VM | [Ubuntu walkthrough](#set-up-hermes-on-ubuntu) · [Existing installation](#connect-an-existing-installation) |
 | Talk to the coordinator through Discord | [Text and voice](#discord-text-and-voice-optional) |
 | Set up HTTPS, live updates or Authentik | [Proxy](#nginx-proxy-manager-and-isolated-network) · [Access policy](#access-policy) |
@@ -20,42 +26,44 @@ optional channel that can send instructions to the default agent.
 | Check an empty office or missing activity | [Safe diagnostics](#troubleshooting-without-sharing-private-data) |
 | Develop or contribute | [Architecture](#architecture) · [Checks and release boundaries](#checks-and-release-boundaries) |
 
-## List, activity, board and planning
+<a id="list-activity-board-and-planning"></a>
 
-In **Lijst**, toggle **Groeperen op rol** to group agents by their displayed
+## List, Activity, Task board and Schedule
+
+In **List**, toggle **Group by role** to group agents by their displayed
 role, including manual overrides. Each time grouping is enabled, all roles
 start collapsed with their agent counts visible. Expand roles independently;
 selecting a request opens the corresponding group and agent card.
 Select a card to expand its current work,
 activity, assigned tasks, recent sessions, requests, last error and schedule
 in place. Select it again or press Escape to collapse. The office keeps its
-overlay. **Actieve sessie** requires fresh observer evidence; **Laatste sessie**
+overlay. **Active session** requires fresh observer evidence; **Latest session**
 is historical, not proof of current work. Start time, model and token count
 refer to the indicated session, not the subscription period.
 
-In the list or office inspector, expand an entry under **Recente sessies**.
+In the list or office inspector, expand an entry under **Recent sessions**.
 The read-only log follows that agent and session, even if the agent starts
 another turn elsewhere. It shows up to 200 observed steps, newest first.
 This is not a conversation transcript. Missing observations are not recovered
 from Hermes. With a 0.0.24 collector only retained session-linked status
 changes can be shown. No approval, execution or messaging action is provided.
 
-**Activiteit** combines role, agent, status and text filters. Rows use the
+**Activity** combines role, agent, status and text filters. Rows use the
 task and session observed at that transition, not the agent's current task.
 They can include a safe command label, a blocking question, an error or a
 handoff target. Unknown information is not reconstructed from later work.
 
-**Takenbord** combines agent and group/role filters. Cards and task details show
+**Task board** combines agent and group/role filters. Cards and task details show
 total execution time across attempts as `hh:mm`, excluding waiting gaps.
 Unavailable metrics appear as a dash, never an invented zero.
 
-**Planning** offers **Taak aanpassen** and **Taak verwijderen** through the optional
+**Schedule** offers **Edit job** and **Delete job** through the optional
 live chat with Henk. Describe the change or review the deletion, select
-**Controleren in chat**, then explicitly send the draft. Existing chat drafts
+**Review in chat**, then explicitly send the draft. Existing chat drafts
 are never overwritten. Henk must resolve the exact profile/job reference against
 the current schedule and perform the operation using his existing permissions.
 An answer is not proof of a schedule change: only a new collector observation
-updates the planning cards. These controls are unavailable in demo mode or
+updates the schedule cards. These controls are unavailable in demo mode or
 without owner chat; older collectors without job IDs need an update.
 
 Deploy the **0.0.26+ app before the 0.0.26 monitoring collector**: earlier
@@ -267,10 +275,10 @@ A Discord conversation is not evidence of a meeting. For attendance, see
    Review any permission prompt. Reload active clients. If a gateway is
    running, wait until it is safe to interrupt work before using
    `hermes gateway restart` and `hermes gateway status`.
-6. Open **Account → Kantoorindeling → Projecttafels**, create `Atlas` and
+6. Open **Account → Office layout → Project tables**, create `Atlas` and
    filter by `atlas-`. Select the members, choose the PjM and save. The
    filter also recognises `pjm-atlas`; a display alias can hide the prefix.
-   Use **Alle prefixen** to find an agent by display name instead.
+   Use **All prefixes** to find an agent by display name instead.
 
 ### Verify the first live observation
 
@@ -283,9 +291,9 @@ systemctl --user is-active ai-agent-space.service
 
 Expect at least one discovered profile, a successful HTTPS token check
 and `active`. The check submits an empty batch; it does **not** prove
-that live events are accepted. Open **Kantoor** or **Lijst** and confirm
+that live events are accepted. Open **Office** or **List** and confirm
 there is no **DEMO** label. Send a harmless request to an observed profile
-via the CLI or Discord. Check **Activiteit** and **Recente sessies** for
+via the CLI or Discord. Check **Activity** and **Recent sessions** for
 a new observation from that profile. A short turn may finish before its
 animation is visible. No Hermes API server is needed for this check.
 
@@ -400,43 +408,43 @@ settings to disable OIDC; changes take effect on container replacement.
 
 ### Office settings
 
-Open **Account → Rollen & uiterlijk** to preview an outfit, change a role's
+Under **Account**, open **Roles & appearance** to preview an outfit, change a role's
 colours, accessories, department and desk, or add a custom role. **Per agent**
 overrides the role, seniority or design for one profile. Clear the personal
-outfit checkbox to inherit role changes again. **Kantoorindeling** groups
+outfit checkbox to inherit role changes again. **Office layout** groups
 unassigned seats by department and role; fixed desks take priority. If a
 fixed desk falls outside a smaller roster, the agent gets a temporary seat.
 The owner saves these settings in SQLite, separately for each source and
 demo/live mode. They do not change agent permissions or Hermes profiles.
-**Over deze app** shows the version, channel, CI build revision when available,
+**About this app** shows the version, channel, CI build revision when available,
 release notes, privacy information and component credits.
 
 #### Project and specialist tables
 
-In **Account → Kantoorindeling → Projecttafels**, enter a project name and
-press **+**. Choose **8, 12 or 16** seats under **Tafelgrootte**. Existing
+In **Account → Office layout → Project tables**, enter a project name and
+press **+**. Choose **8, 12 or 16** seats under **Table size**. Existing
 tables keep eight seats by default. The optional project manager occupies
 one seat. A smaller size is unavailable while it would displace members,
 including profiles currently missing from the feed. Choose a logo and save.
 The banner above the round table displays the project and manager; zoom in
-for full labels. Select Security or Documentatie to set a team logo.
+for full labels. Select Security or Documentation to set a team logo.
 PNG, JPEG and WebP images
 up to 5 MiB are resized locally to a small PNG before saving in the same
 owner-only settings. Without a logo the banner uses the first two characters.
 No remote image URLs are loaded. The wardrobe POST accepts at most 2 MiB;
 allow at least that much at the proxy for installations with many logos.
 
-In **Tafelgenoten**, search by name, role or assigned project. **Projectprefix**
+In **Table members**, search by name, role or assigned project. **Project prefix**
 defaults to the table name; set an abbreviation such as `dv-` if needed.
-Combine the prefix filter with **Niet aan deze tafel** to find potential
-members, or **Zonder project** for agents still available. Matching uses the
+Combine the prefix filter with **Not at this table** to find potential
+members, or **No project** for agents still available. Matching uses the
 visible name or role, ignores case and accents, and recognizes separated
 names such as `dv-coder`, `DV_reviewer` and `pjm-dv`. An alias can hide a
 prefix; the browser cannot recover it from an opaque ID. A match never
 assigns a seat. The project beside a role reflects the actual assignment,
 not a naming convention, and role grouping stays independent of projects.
 
-**Werkplekken** moves an agent between projects or back home. Each agent has
+**Workstations** moves an agent between projects or back home. Each agent has
 one project seat at most. A project assignment takes precedence over a saved
 desk, which takes precedence over an automatic specialist seat. Unpinned
 security reviewers and writers have separate home tables, adding another
@@ -449,7 +457,7 @@ handoffs, meetings and offline states retain their normal behaviour.
 The 3D floor expands in both directions for larger teams. A connecting
 hallway leads to a separate wing with meeting rooms and lounges. Agents
 use the corridor and doorways during observed meetings and breaks; their
-usual seats stay reserved. In demo mode choose **Simulatie → 40 agenten**
+usual seats stay reserved. In demo mode choose **Simulation → 40 agents**
 to try the layout with a larger roster without connecting a collector.
 
 **Example:** keep the default agent as the cross-project coordinator and use
@@ -457,10 +465,10 @@ a separate `pjm-<project>` profile for each project's planning, milestones,
 dependencies and escalations. Assign `pjm-atlas` to Atlas and `pjm-nova` to Nova. Give each
 only the context and access appropriate to that project. Shared specialists
 remain independent. After the collector discovers a profile, assign it to
-the matching table and select it as **Projectmanager (PjM)**. Selecting a
+the matching table and select it as **Project manager (PjM)**. Selecting a
 manager is a display setting; the portal never creates profiles or grants access.
 
-On desktop the office spans the full workspace behind **Jij bent nodig**
+On desktop the office spans the full workspace behind **Needs you**
 and **Team**. The panels stay clickable and the space below them remains
 available for camera gestures. Drag with one finger to rotate the office.
 Pinch around the midpoint of two fingers or use the wheel or trackpad over
@@ -468,7 +476,7 @@ the office. Only the 3D camera zooms,
 without preset limits; navigation, dialogs and panels stay at their original
 size and position. The overview's orientation, target and relative zoom survive
 navigation and temporary agent close-ups. Only the camera coordinates and zoom
-are saved in session storage for reloads in the same tab. **Hele kantoor**
+are saved in session storage for reloads in the same tab. **Whole office**
 clears the manual view and restores the initial framing.
 
 ### Wiki
@@ -484,9 +492,9 @@ to disk. Allow outbound HTTPS to api.github.com and codeload.github.com.
 
 Open **Wiki** or `/#wiki/home.md` and search titles, paths, descriptions and full
 Markdown text. All search words must match, in any order and regardless of case.
-Search uses the in-memory snapshot without calling GitHub. Use **Vernieuwen**
+Search uses the in-memory snapshot without calling GitHub. Use **Refresh**
 after a merge. Reading does not require chat. With live owner chat enabled,
-**Vraag Henk om een wijziging** prepares a draft with the document, revision,
+**Ask Henk for a change** prepares a draft with the document, revision,
 optional section and request. Review it in chat before sending. Henk is asked to
 check the current document, involve `writer` and return a PR link to the owner.
 That handoff requires the agents to be configured separately; the portal cannot
@@ -494,7 +502,7 @@ create or merge wiki changes.
 
 ### Optional chat with Henk
 
-The default deployment remains read-only. To enable **Chat met Henk** alongside
+The default deployment remains read-only. To enable **Chat with Henk** alongside
 Discord, use the [separate bridge instructions](collector/README.md#optional-owner-chat).
 Only enable it if the portal and its operator are trusted to send instructions
 to your default agent. The normal Hermes API tool and approval policies apply;
@@ -514,10 +522,10 @@ Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
 the configured agent wiki, Wiki.js, `#wiki/` or `agent-wiki/` open in the
 portal's Wiki tab instead, showing the current version. Chat HTML remains text.
 
-With the 0.0.23 bridge, a reply can show **[AFGESCHERMD]** in place of a
+With the 0.0.23 bridge, a reply can show **[REDACTED]** in place of a
 complete sensitive configuration line. Ambiguous cases remain blocked. For
-either outcome, **Vraag veilig antwoord opnieuw** prepares a text-only request
-for a safe summary. Review it and choose **Versturen**. It does not copy the
+either outcome, **Request a safe reply** prepares a text-only request
+for a safe summary. Review it and choose **Send**. It does not copy the
 original command, files or hidden content, or replace an existing draft.
 The same option works for earlier blocked replies, but it cannot recover
 the original text. Henk must still have enough context in the conversation.
@@ -563,27 +571,27 @@ manifest, icons and scripts through the proxy. Do not cache authenticated
 responses. Offline navigation shows a connection message, never a cached
 office, old requests, chat history or an offline command queue.
 
-After signing in, choose **App installeren** in the banner or under Account.
+After signing in, choose **Install app** in the banner or under Account.
 Dismissal snoozes the banner for seven days. Chrome and Edge can supply a
 native install prompt; the browser decides when it is available. On iPhone,
 open in Safari, choose Share, Add to Home Screen, then open the installed app.
 On Android use Chrome's Add to Home screen / Install; on Windows use the
 install icon in Edge or Chrome. Mobile navigation uses six icon-only tabs
 with accessible names and safe-area spacing. Pinch controls the office
-camera, not page scale. **Team** and **Jij bent nodig** start collapsed
+camera, not page scale. **Team** and **Needs you** start collapsed
 with counts visible. Expand the latter to see requests; a request notification
-opens it directly. Under **Takenbord**, open any task for its own dated steps.
+opens it directly. Under **Task board**, open any task for its own dated steps.
 
 Open tabs and installed apps compare the loaded build with the existing
 uncached session check every 30 seconds while visible, on return and on
-reconnection. A changed version or CI commit shows **Nu verversen** at the
+reconnection. A changed version or CI commit shows **Refresh now** at the
 top instead of reloading automatically. A container restart still ends
 in-memory sessions, so the banner can also appear above login. The first
 deployment introducing this feature needs a manual refresh in older clients.
 Build and run with the same `VERSION` and `SPACE_COMMIT` (the Dockerfile
 uses the `GIT_COMMIT` build argument for both stages).
 
-In live mode choose **Account → Meldingen inschakelen** separately on each
+In live mode choose **Account → Enable notifications** separately on each
 device. Notification permission is requested only from that action. The
 server generates and stores its VAPID pair and device subscriptions encrypted
 in the existing SQLite database. No new secret, inbound VM port or third-party
@@ -646,7 +654,7 @@ Select a name, desk, character or request to focus it. Use Tab and Enter to reac
 same operations without a mouse. Escape closes the inspector. Drag to orbit, scroll to
 zoom, or use the camera buttons. With a desk label or camera button focused, use
 arrow keys to orbit and tilt, and +/− to zoom. Reset returns to the whole room.
-The office opens on desktop and phones. **Lijst** remains available and
+The office opens on desktop and phones. **List** remains available and
 replaces the canvas without WebGL 2. Reduced motion skips camera flights
 and character animation. The clock and lighting use Amsterdam time (day: 07:00–19:00).
 
@@ -655,14 +663,14 @@ The same design appears in the lightweight roster and inspector, even after the
 roster changes.
 
 The scenario selector offers the working day, a handoff, meetings and breaks,
-12 or 40 agents, old observations and a lost connection. Select **Overleg en pauze**
+12 or 40 agents, old observations and a lost connection. Select **Meetings and breaks**
 to see four agents at the meeting table and three on the sofa, then a shared
 break after 15 seconds and the return to desks after 30 seconds. The office
 reserves individual seats and expands the shared area for larger teams.
 For live meetings, use a [gateway-hosted Hermes Group Chat](collector/README.md#live-meetings)
 with the updated collector and observer. Ordinary task delegation is not a meeting.
-**Vragen en verzoeken** shows an agent using a tool while a different task
-needs input. **Jij bent nodig** counts confirmed task questions and live
+**Questions and requests** shows an agent using a tool while a different task
+needs input. **Needs you** counts confirmed task questions and live
 blocking prompts separately. Only a live blocking prompt raises a hand.
 Discord hints and unconfirmed prompts do not count. See
 [requests and Discord questions](collector/README.md#requests-and-discord-questions).
@@ -674,7 +682,9 @@ test fixtures. Names, requests and summaries are not real user data.
 
 `src/simulator.ts` produces [v1 events](EVENTS.md). `src/events.ts` validates them,
 keeps bounded history and derives fresh state. The React roster, inspector and lazy
-Three.js scene read only this projection. Dutch copy and sample text live in `src/nl.ts`.
+Three.js scene read only this projection. The English and Dutch interface and
+simulator text live in `src/en.ts` and `src/nl.ts`. The app translates built-in
+captions, not the names, task descriptions or messages you supply.
 There are no remote assets or analytics. The install reminder uses a local
 timestamp. The browser manages its own push subscription. See [credits](CREDITS.md).
 

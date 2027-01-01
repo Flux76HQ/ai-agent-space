@@ -16,7 +16,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CircleAlert, Hand, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
 import { look, type Look, type Table, type Uniform } from '../people'
-import { describe, t } from '../nl'
+import { useLanguage } from '../i18n'
 import { Status } from '../Status'
 import { Board, Monitor } from './Screens'
 import { City, Floor, Prints } from './Interior'
@@ -411,6 +411,7 @@ function Room(props: CameraProps) {
 }
 
 export default function Office(props: Props) {
+  const { t, describe } = useLanguage()
   const { data, selected, onSelect, onClose, reduced, onFail } = props
   const deskCount =
     data.agents.length - props.tables.reduce((sum, table) => sum + table.members.length, 0)

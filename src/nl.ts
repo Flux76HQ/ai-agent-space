@@ -1,39 +1,39 @@
-import type { Activity, Agent, State } from './events'
-
 const discordQuestion = 'Vraag in Discord'
 const clarification = 'Verduidelijking gevraagd'
-const captions = new Map<string, string>([
-  ['agent', 'Agent'],
-  ['visitor', 'Subagent'],
-  ['discussion', 'Groepsgesprek'],
-  ['discord-question', discordQuestion],
-  ['session', 'Sessie zonder titel'],
-  ['job', 'Geplande taak'],
-  ['task', 'Taak zonder titel'],
-  ['input', 'Je reactie is nodig'],
-  ['clarify', clarification],
-  ['approval', 'Goedkeuring nodig'],
-  ['sudo', 'Bevestiging nodig op de server'],
-  ['failed', 'Uitvoering mislukt'],
-  ['tool', 'Toolaanroep mislukt'],
-  ['rate_limit', 'Aanvraaglimiet bereikt'],
-  ['billing', 'Factureringsprobleem bij de aanbieder'],
-  ['timeout', 'Time-out bij de aanbieder'],
-  ['server_error', 'Serverfout bij de aanbieder'],
-  ['overloaded', 'Aanbieder overbelast'],
-])
-
-export function localizeCaption(key: string, value: string): string
-export function localizeCaption(key: string, value: unknown): unknown
-export function localizeCaption(key: string, value: unknown) {
-  if (typeof value !== 'string' || !value.startsWith('@space:')) return value
-  if (!['name', 'role', 'title', 'task', 'request', 'reason', 'lastError', 'label'].includes(key))
-    return value
-  return captions.get(value.slice(7)) ?? value
-}
-
-export const t = {
+export const nlNotifications = {
   title: 'AI Agent Space',
+  languageStorage: 'De taalkeuze kon niet worden opgeslagen.',
+  badgeError: 'Het app-icoon kon niet worden bijgewerkt.',
+  offline:
+    'Geen verbinding. Maak opnieuw verbinding en laad de app opnieuw om actuele gegevens te zien.',
+  pushChat: 'Er is een nieuw bericht in je gesprek.',
+  pushRequest: 'Er staat een nieuw verzoek voor je klaar.',
+}
+export const nl = {
+  ...nlNotifications,
+  captions: {
+    agent: 'Agent',
+    visitor: 'Subagent',
+    discussion: 'Groepsgesprek',
+    'discord-question': discordQuestion,
+    session: 'Sessie zonder titel',
+    job: 'Geplande taak',
+    task: 'Taak zonder titel',
+    input: 'Je reactie is nodig',
+    clarify: clarification,
+    approval: 'Goedkeuring nodig',
+    sudo: 'Bevestiging nodig op de server',
+    failed: 'Uitvoering mislukt',
+    tool: 'Toolaanroep mislukt',
+    rate_limit: 'Aanvraaglimiet bereikt',
+    billing: 'Factureringsprobleem bij de aanbieder',
+    timeout: 'Time-out bij de aanbieder',
+    server_error: 'Serverfout bij de aanbieder',
+    overloaded: 'Aanbieder overbelast',
+  },
+  language: 'Taal',
+  browserLanguage: 'Automatisch (browser)',
+  publicDomain: 'Publiek domein',
   updateAvailable: 'Er is een nieuwe versie beschikbaar.',
   refreshApp: 'Nu verversen',
   cameraStorage: 'De camerastand is alleen beschikbaar zolang de app open is.',
@@ -54,18 +54,13 @@ export const t = {
   pushUnavailable:
     'Pushmeldingen zijn hier niet beschikbaar. Open op iPhone of iPad de geïnstalleerde app.',
   pushError: 'Meldingen konden niet worden ingesteld. Controleer je verbinding en browserrechten.',
-  badgeError: 'Het app-icoon kon niet worden bijgewerkt.',
-  offline:
-    'Geen verbinding. Maak opnieuw verbinding en laad de app opnieuw om actuele gegevens te zien.',
-  pushChat: 'Er is een nieuw bericht in je gesprek.',
-  pushRequest: 'Er staat een nieuw verzoek voor je klaar.',
   chatUnread: (n: number) => `Chat met Henk · ${n} ongelezen`,
   beta: 'BÈTA',
   liveData: 'Live',
   setup: 'Eerste eigenaar instellen',
   setupKey: 'Installatiesleutel',
   setupHelp:
-    'Gebruik de installatiesleutel uit Dockhand om dit apparaat als eerste beheerder in te richten.',
+    'Gebruik de installatiesleutel uit de serverinstellingen om de eerste eigenaar in te stellen.',
   choose: 'Kies een inlogmethode',
   signIn: 'Inloggen',
   continue: 'Verder',
@@ -235,6 +230,18 @@ export const t = {
   jobChatRequired: 'Aanpassen en verwijderen vereist de live chat met Henk.',
   jobIdRequired: 'Werk de collector bij om deze geplande taak te kunnen aanpassen of verwijderen.',
   jobDraftBusy: 'Er staat al een concept of verzending open in de chat. Rond die eerst af.',
+  jobEditPrompt: 'Pas deze geplande Hermes-taak aan.',
+  jobDeletePrompt: 'Verwijder deze geplande Hermes-taak definitief.',
+  jobSummary: (agent: string, name: string, next: string) =>
+    `Agent: ${agent}. Naam: ${name}. Volgende uitvoering waargenomen: ${next}.`,
+  jobReferences: (agent: string, job: string) =>
+    `Agentreferentie: ${agent}. Taakreferentie: ${job}.`,
+  jobReferenceInfo:
+    'Deze referenties zijn de eerste 24 hextekens van SHA-256 van respectievelijk de canonieke profielnaam en de lokale cron job-id.',
+  jobVerify:
+    'Controleer de actuele planning en identificeer exact deze taak in dit profiel. Bij een ontbrekende of onduidelijke match: niets wijzigen en om verduidelijking vragen.',
+  jobEditRequest: (changes: string) => `Gewenste wijziging:\n${changes}`,
+  jobDeleteRequest: 'Verwijder alleen deze taak, geen andere taken.',
   individual: 'Per agent',
   newRole: 'Nieuwe rol',
   createRole: 'Toevoegen',
@@ -314,7 +321,7 @@ export const t = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'Kies 8, 12 of 16 zitplaatsen en zoek tafelgenoten op naam, functie, project of prefix. Een gang verbindt de kantoortuin met de pauzeruimte en vergaderkamers.',
+    'AI Agent Space is nu beschikbaar in het Nederlands en Engels. De app volgt je browsertaal. Kies zelf een taal bij het inloggen of via Account → Taal.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
@@ -349,6 +356,11 @@ export const t = {
   wikiPreview: 'Controleren in chat',
   wikiDraft: 'Rond eerst je bestaande bericht aan Henk af of maak het concept leeg.',
   wikiLength: 'Maak je verzoek korter. Het chatbericht mag maximaal 4000 tekens bevatten.',
+  wikiInstruction:
+    'Henk, controleer de actuele versie en vraag writer om een pull request in Flux76HQ/wiki-for-agents. Stuur de PR-link terug ter beoordeling door de eigenaar. Niet zelf samenvoegen.',
+  wikiDocument: 'Document',
+  wikiRevision: 'Gelezen versie',
+  wikiRequest: 'Verzoek',
   timeline: 'Activiteit',
   jobsTitle: 'Planning',
   filters: 'Filters',
@@ -546,24 +558,6 @@ export const t = {
   session: 'Dagstart',
   job: 'Ochtendoverzicht',
   reports: 'Weekrapport',
-} as const
-
-export function describe(state: State) {
-  return state.kind === 'tool' ? t.tools[state.tool] : t.state[state.kind]
 }
 
-export function activityText(item: Activity, agents: Agent[]) {
-  const { state, task, sessionTitle, sessionId } = item
-  const detail =
-    state.kind === 'waiting'
-      ? state.request
-      : state.kind === 'error'
-        ? state.reason
-        : state.kind === 'handoff'
-          ? t.handoff(agents.find((a) => a.id === state.target)?.name ?? t.unavailable)
-          : state.kind === 'tool'
-            ? state.command
-            : undefined
-  const session = sessionTitle ?? (sessionId ? t.sessionRef(sessionId) : undefined)
-  return [...new Set([task, detail, session].filter(Boolean))].join(' · ')
-}
+export type Messages = typeof nl

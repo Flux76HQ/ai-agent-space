@@ -54,6 +54,28 @@
   width: 100%;
   margin-top: 6px;
 }
+.language-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.language-picker select {
+  padding: 9px 12px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--cp-surface-soft);
+  color: var(--cp-text);
+  border: 1px solid var(--cp-border);
+  border-radius: 10px;
+}
+.actions .language-picker span {
+  display: none;
+}
+.actions .language-picker select {
+  width: min(170px, 22vw);
+}
 .account fieldset button.primary {
   background: var(--cp-accent);
   color: var(--cp-accent-fg);

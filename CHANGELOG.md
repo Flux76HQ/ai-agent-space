@@ -1,6 +1,32 @@
 # Changelog
 
-Release notes are in English, followed by Dutch. The first entry covers the full application since the initial README on `main`. The [release history](#included-prs-and-commits--opgenomen-prs-en-commits) lists the beta changes behind both versions of the notes.
+[English](#english) · [Nederlands](#nederlands)
+
+Each version has notes in both languages. For the first promotion from beta, include the changes below and the [full application overview](#v0029).
+
+Elke versie heeft toelichting in beide talen. Neem bij de eerste promotie van beta ook het [volledige appoverzicht](#v0029) mee.
+
+## v0.0.30
+
+### English
+
+**Choose Dutch or English without reloading the office.**
+
+- The app follows the first supported browser language, with English as the fallback. Choose a language at sign-in or under **Account → Language**. **Automatic (browser)** clears your override.
+- The office signs, demo scenarios, task board, session history, chat controls, wiki controls, notifications and offline message follow the selected language. Names, live task descriptions, messages and wiki articles stay as supplied. The clock still shows Amsterdam time.
+- Both [READMEs](README.md), the [operator guide](GUIDE.md), [Hermes setup](GUIDE.md#set-up-hermes-on-ubuntu), [collector instructions](collector/README.md) and technical references now link to their other language. Screenshots use local demo data.
+
+**Upgrade:** update the portal and refresh open clients. No database migration, Hermes update, new secret or collector change is needed. The language preference is local to the browser.
+
+### Nederlands
+
+**Kies Nederlands of Engels zonder het kantoor opnieuw te laden.**
+
+- De app volgt de eerste ondersteunde browsertaal en valt terug op Engels. Kies een taal bij het inloggen of via **Account → Taal**. Met **Automatisch (browser)** verwijder je de handmatige keuze.
+- De borden in het kantoor, demo's, het takenbord, de sessiegeschiedenis, de bediening van chat en wiki, meldingen en het offlinescherm volgen de gekozen taal. Namen, live taakbeschrijvingen, berichten en wikiartikelen blijven zoals ze zijn aangeleverd. De klok blijft op Amsterdamse tijd staan.
+- Beide [README's](README.nl.md), de [handleiding](GUIDE.nl.md), de [Hermes-installatie](GUIDE.nl.md#hermes-instellen-op-ubuntu), de [collectorinstructies](collector/README.nl.md) en de technische documentatie verwijzen naar de andere taalversie. De schermafbeeldingen tonen lokale demogegevens.
+
+**Bijwerken:** werk het portaal bij en ververs openstaande schermen. Er is geen databasemigratie, Hermes-update, nieuwe sleutel of aanpassing van de collector nodig. De taalkeuze wordt in de browser bewaard.
 
 ## v0.0.29
 
@@ -68,13 +94,13 @@ Open **Jij bent nodig** om te zien wie op je antwoord wacht. Kies een verzoek om
 
 #### Documentatie en beheer
 
-De [handleiding](GUIDE.md) behandelt Docker Compose, Unraid, Dockhand, livegegevens via HTTPS, inloggen en herstel. De [collectorhandleiding](collector/README.md) beschrijft Hermes 1.1.1 op Ubuntu. Er zijn containerimages voor Linux op amd64 en arm64.
+De [handleiding](GUIDE.nl.md) behandelt Docker Compose, Unraid, Dockhand, livegegevens via HTTPS, inloggen en herstel. De [collectorhandleiding](collector/README.nl.md) beschrijft Hermes 1.1.1 op Ubuntu. Er zijn containerimages voor Linux op amd64 en arm64.
 
 #### Bijwerken
 
-1. **Nieuwe installatie:** volg de [snelstart](README.md#getting-started). Kies `OFFICE_MODE=demo` om de app uit te proberen. Gebruik voor elke installatie een eigen permanente gegevensmap.
+1. **Nieuwe installatie:** volg de [snelstart](README.nl.md#aan-de-slag). Kies `OFFICE_MODE=demo` om de app uit te proberen. Gebruik voor elke installatie een eigen permanente gegevensmap.
 2. **Bestaande beta:** stop de stack en maak een back-up van de volledige map `DATA_PATH` en de afgeschermde instellingen. Bewaar de bijbehorende `APP_KEY`. Werk eerst het portaal bij, controleer of `/healthz` HTTP 204 geeft, log in en controleer of er actuele gegevens binnenkomen. Bestaande projecttafels houden acht plaatsen. Zet bij terugkeer naar een ouder portaal de bijbehorende back-up terug: oudere versies accepteren de nieuwe tafelinstellingen niet.
-3. **Hermes-VM:** een bestaande monitoringcollector op 0.0.26 hoeft niet te worden aangepast. Oudere collectors leveren mogelijk geen sessiestappen. [Werk de collector zo nodig bij](collector/README.md#session-history-0026) na het portaal. De optionele [chatbridge](collector/README.md#protected-replies-0023) staat hier los van.
+3. **Hermes-VM:** een bestaande monitoringcollector op 0.0.26 hoeft niet te worden aangepast. Oudere collectors leveren mogelijk geen sessiestappen. [Werk de collector zo nodig bij](collector/README.nl.md#sessiegeschiedenis-0026) na het portaal. De optionele [chatbridge](collector/README.nl.md#afgeschermde-antwoorden-0023) staat hier los van.
 
 #### Versie
 

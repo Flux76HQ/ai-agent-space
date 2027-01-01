@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { mdiBellOutline, mdiBellOffOutline, mdiCellphoneArrowDown } from '@mdi/js'
 import { Mdi } from './Mdi'
-import { t } from './nl'
+import { useLanguage } from './i18n'
+import { messages } from './language'
 import { installedMode, request } from './request'
 import workerUrl from './sw.ts?worker&url'
 
@@ -16,11 +17,12 @@ export const ios =
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 let pendingInstall: InstallPrompt | undefined
 const reminderKey = 'space-install-after'
+const currentText = () => (document.documentElement.lang === 'nl' ? messages.nl : messages.en)
 function remindAfter(value: number) {
   try {
     localStorage.setItem(reminderKey, String(value))
   } catch {
-    console.warn(t.reminderStorage)
+    console.warn(currentText().reminderStorage)
   }
 }
 function reminderDue() {
@@ -49,7 +51,7 @@ const worker =
         .register(workerUrl, { scope: '/', updateViaCache: 'none' })
         .then(() => navigator.serviceWorker.ready)
         .catch(() => {
-          console.warn(t.pushError)
+          console.warn(currentText().pushError)
           return undefined
         })
     : undefined
@@ -58,6 +60,7 @@ navigator.serviceWorker?.addEventListener('message', ({ data }) => {
 })
 
 export function useBadge(requests: number, unread: number) {
+  const { t } = useLanguage()
   useEffect(() => {
     const count = requests + unread
     function sync() {
@@ -84,7 +87,7 @@ export function useBadge(requests: number, unread: number) {
       document.removeEventListener('visibilitychange', sync)
       document.title = t.title
     }
-  }, [requests, unread])
+  }, [requests, unread, t])
 }
 
 export async function clearDevice() {
@@ -95,12 +98,13 @@ export async function clearDevice() {
     await subscription?.unsubscribe()
     for (const notification of (await registration?.getNotifications()) ?? []) notification.close()
   } catch {
-    console.warn(t.pushError)
+    console.warn(currentText().pushError)
   }
 }
 
 const route = '/api/v1/push'
 export function InstallOffer({ banner = false }: { banner?: boolean }) {
+  const { t } = useLanguage()
   const [installed, setInstalled] = useState(installedMode)
   const [prompt, setPrompt] = useState(pendingInstall)
   const [show, setShow] = useState(reminderDue)
@@ -162,6 +166,7 @@ export function InstallOffer({ banner = false }: { banner?: boolean }) {
 }
 
 export function AppOptions({ demo }: { demo: boolean }) {
+  const { t } = useLanguage()
   const [subscription, setSubscription] = useState<PushSubscription | null>(null)
   const [publicKey, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -216,7 +221,9 @@ export function AppOptions({ demo }: { demo: boolean }) {
         (supported ? (
           <>
             <button
-              disabled={!publicKey || busy || (!subscription && Notification.permission === 'denied')}
+              disabled={
+                !publicKey || busy || (!subscription && Notification.permission === 'denied')
+              }
               onClick={() => void toggle()}
             >
               <Mdi path={subscription ? mdiBellOffOutline : mdiBellOutline} />

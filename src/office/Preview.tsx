@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Portrait } from '../Portrait'
-import { t } from '../nl'
+import { useLanguage } from '../i18n'
 import type { Look } from '../people'
 import { Figure } from './Figure'
 
 const place = { path: [{ x: 0, z: 0 }], yaw: 0, seated: false }
 
 export default function Preview({ appearance }: { appearance: Look }) {
+  const { t } = useLanguage()
   const [supported] = useState(() => {
     const context = document.createElement('canvas').getContext('webgl2')
     context?.getExtension('WEBGL_lose_context')?.loseContext()

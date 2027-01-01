@@ -10,7 +10,7 @@ import {
 } from '@mdi/js'
 import { Mdi } from './Mdi'
 import { request } from './request'
-import { t } from './nl'
+import { useLanguage } from './i18n'
 
 type Build = {
   version: string
@@ -19,31 +19,32 @@ type Build = {
   components: Record<string, string>
 }
 const repository = 'https://github.com/Flux76HQ/ai-agent-space'
-const links = [
-  [mdiBookOpenPageVariantOutline, t.supportDocs, `${repository}/blob/beta/README.md`],
-  [mdiBugOutline, t.feedback, `${repository}/issues/new`],
-  [mdiGithub, t.sourceCode, repository],
-  [mdiApps, t.moreApps, 'https://flux76.app'],
-  [mdiCoffeeOutline, t.coffee, 'https://buymeacoffee.com/flux76'],
-] as const
-
 export function About({ back, close }: { back: () => void; close: () => void }) {
+  const { t, language } = useLanguage()
+  const ext = language === 'nl' ? '.nl.md' : '.md'
+  const links = [
+    [mdiBookOpenPageVariantOutline, t.supportDocs, `${repository}/blob/beta/README${ext}`],
+    [mdiBugOutline, t.feedback, `${repository}/issues/new`],
+    [mdiGithub, t.sourceCode, repository],
+    [mdiApps, t.moreApps, 'https://flux76.app'],
+    [mdiCoffeeOutline, t.coffee, 'https://buymeacoffee.com/flux76'],
+  ] as const
   const [info, setInfo] = useState<Build>()
-  const [message, report] = useState('')
+  const [message, report] = useState<'' | 'aboutLoadError' | 'copied' | 'shareFailed'>('')
   useEffect(() => {
     void request<Build>('/api/version')
       .then(setInfo)
-      .catch(() => report(t.aboutLoadError))
+      .catch(() => report('aboutLoadError'))
   }, [])
   async function share() {
     try {
       if (navigator.share) await navigator.share({ title: t.title, url: repository })
       else {
         await navigator.clipboard.writeText(repository)
-        report(t.copied)
+        report('copied')
       }
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) report(t.shareFailed)
+      if (!(e instanceof DOMException && e.name === 'AbortError')) report('shareFailed')
     }
   }
   return (
@@ -73,7 +74,7 @@ export function About({ back, close }: { back: () => void; close: () => void }) 
         )}
         <small>{t.developed}</small>
       </section>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{t[message]}</p>}
       <details>
         <summary>{t.releaseNotes}</summary>
         <p>{t.releaseText}</p>
@@ -101,7 +102,7 @@ export function About({ back, close }: { back: () => void; close: () => void }) 
               <small>
                 {version} ·{' '}
                 {name === 'SQLite'
-                  ? 'Public domain'
+                  ? t.publicDomain
                   : name === 'Web Push'
                     ? 'MPL-2.0'
                     : name === 'Material Design Icons'
@@ -110,7 +111,7 @@ export function About({ back, close }: { back: () => void; close: () => void }) 
               </small>
             </div>
           ))}
-          <a href={`${repository}/blob/beta/CREDITS.md`} target="_blank" rel="noreferrer">
+          <a href={`${repository}/blob/beta/CREDITS${ext}`} target="_blank" rel="noreferrer">
             {t.credits}
           </a>
         </details>

@@ -1,5 +1,7 @@
 # Office events v1
 
+[English](EVENTS.md) · [Nederlands](EVENTS.nl.md)
+
 The executable contract is `eventSchema` in `src/events.ts`. A source sends one
 strict object per observation. Unknown keys fail validation, including in nested
 objects. This is an allowlist, **not** a free-text secret scrubber. Collectors must

@@ -1,5 +1,5 @@
 import { day, ingest, type Profile, type SpaceEvent } from './events'
-import { t } from './nl'
+import { nl, type Messages } from './nl'
 
 export const scenarios = [
   'live',
@@ -14,7 +14,7 @@ export const scenarios = [
 export type Scenario = (typeof scenarios)[number]
 const iso = (ms: number) => new Date(ms).toISOString()
 
-export function simulator(start: number, scenario: Scenario) {
+export function simulator(start: number, scenario: Scenario, t: Messages = nl) {
   let sequence = 0
   let space: Parameters<typeof ingest>[0] = { agents: new Map() }
   const send = (payload: Pick<SpaceEvent, 'type' | 'data'> & { agentId?: string }, at: number) => {

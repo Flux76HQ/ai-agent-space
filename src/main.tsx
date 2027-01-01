@@ -35,8 +35,9 @@ import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
 import { Status } from './Status'
 import { SessionHistory } from './SessionHistory'
-import { activityText, t } from './nl'
-import { duration, hour, stamp, time } from './clock'
+import { LanguageProvider, LanguagePicker, useLanguage } from './i18n'
+import type { Messages } from './nl'
+import { duration, hour } from './clock'
 import { Portrait } from './Portrait'
 import {
   assignment,
@@ -90,6 +91,7 @@ function TeamToggle({
   expanded: boolean
   toggle: () => void
 }) {
+  const { t } = useLanguage()
   const active = data.agents.filter((a) => activeStates.has(a.state.kind)).length
   const waiting = data.agents.filter((a) => a.state.kind === 'waiting').length
   const errors = data.agents.filter((a) => a.state.kind === 'error').length
@@ -116,6 +118,7 @@ function TeamToggle({
 }
 
 function Summary({ data }: { data: OfficeView }) {
+  const { t } = useLanguage()
   const s = data.totals
   return (
     <div className="summary" aria-label={t.today}>
@@ -138,6 +141,7 @@ function NoticeList({
   items: OfficeView['questions']
   open: (id: string) => void
 }) {
+  const { t, time } = useLanguage()
   if (!items.length) return null
   return (
     <div className="notice-list">
@@ -162,7 +166,7 @@ function NoticeList({
   )
 }
 
-function sessionInfo(a: Agent) {
+function sessionInfo(a: Agent, t: Messages) {
   const active = a.activeSessionId
   const session = active ? a.sessions.find((s) => s.id === active) : a.sessions[0]
   const latest = !active || active === a.sessions[0]?.id
@@ -187,6 +191,7 @@ function Details({
   appearance: Look
   table?: Table
 }) {
+  const { t } = useLanguage()
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     exit.current?.focus()
@@ -209,8 +214,9 @@ function Details({
 }
 
 function AgentInfo({ a, data, table }: { a: Agent; data: OfficeView; table?: Table }) {
+  const { t, time, stamp, locale, activityText } = useLanguage()
   const { state } = a
-  const session = sessionInfo(a)
+  const session = sessionInfo(a, t)
   const target = state.kind === 'handoff' && data.agents.find((other) => other.id === state.target)
   const requests = data.needs.filter(({ agent, title }) => agent.id === a.id && title)
   const tasks = data.tasks
@@ -274,7 +280,7 @@ function AgentInfo({ a, data, table }: { a: Agent; data: OfficeView; table?: Tab
           </div>
           <div>
             {t.tokens}
-            <strong>{session.tokens?.toLocaleString('nl-NL') ?? '—'}</strong>
+            <strong>{session.tokens?.toLocaleString(locale) ?? '—'}</strong>
           </div>
         </div>
       </section>
@@ -385,7 +391,8 @@ function AgentCard({
       button.current?.closest('article')?.scrollIntoView({ block: 'nearest' })
     }
   }, [expanded])
-  const session = sessionInfo(a)
+  const { t, stamp, locale } = useLanguage()
+  const session = sessionInfo(a, t)
   const previous = a.activity.find((item) => item.task)
   const task = a.task ?? (previous ? `${t.previousWork}: ${previous.task}` : undefined)
   const panelId = useId()
@@ -416,7 +423,7 @@ function AgentCard({
         <span className="agent-usage">
           <small>
             {t.model}: {session.model ?? t.unavailable} · {t.tokens}:{' '}
-            {session.tokens?.toLocaleString('nl-NL') ?? '—'}
+            {session.tokens?.toLocaleString(locale) ?? '—'}
           </small>
           {session.at && (
             <small>
@@ -450,6 +457,7 @@ function useMedia(query: string) {
 }
 
 function App({ session }: { session?: Session }) {
+  const { t, time, locale } = useLanguage()
   const [scenario, setScenario] = useState<Scenario>('live')
   const demo = session ? !!session.demo : import.meta.env.DEV
   const { data: feed, now, disconnected, chat } = useFeed(demo, scenario)
@@ -488,7 +496,7 @@ function App({ session }: { session?: Session }) {
       }),
     )
     return { ids, tables, people, desks: ids.map((id) => people.get(id)!.appearance) }
-  }, [roster, wardrobe])
+  }, [roster, wardrobe, t])
   const data = {
     ...feed,
     agents: feed.agents.map((a) => ({ ...a, role: team.people.get(a.id)!.label })),
@@ -575,7 +583,7 @@ function App({ session }: { session?: Session }) {
   const DayIcon = hour(now) >= 7 && hour(now) < 19 ? Sun : Moon
   const listGroups = groupRoles
     ? Array.from(new Set(data.agents.map((a) => a.role ?? t.role)))
-        .sort((a, b) => a.localeCompare(b, 'nl'))
+        .sort((a, b) => a.localeCompare(b, locale))
         .map((role) => ({
           role,
           agents: data.agents.filter((a) => (a.role ?? t.role) === role),
@@ -617,6 +625,7 @@ function App({ session }: { session?: Session }) {
             <b>{time(now)}</b>
           </div>
           {session?.chat && !demo && <Chat ref={chatRef} {...chat} />}
+          {!session && <LanguagePicker />}
           {session && (
             <button
               className="icon"
@@ -894,7 +903,8 @@ function App({ session }: { session?: Session }) {
     </main>
   )
 }
-document.title = t.title
 createRoot(document.getElementById('root')!).render(
-  import.meta.env.DEV ? <App /> : <Access>{(session) => <App session={session} />}</Access>,
+  <LanguageProvider>
+    {import.meta.env.DEV ? <App /> : <Access>{(session) => <App session={session} />}</Access>}
+  </LanguageProvider>,
 )

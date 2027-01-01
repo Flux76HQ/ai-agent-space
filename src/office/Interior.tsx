@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
-import { t } from '../nl'
+import { useLanguage } from '../i18n'
 import {
   back,
   meetingX,
@@ -293,6 +293,7 @@ function floorShading(room: Layout, night: boolean) {
 }
 
 function RoomSigns({ room, rest }: { room: Layout; rest: boolean }) {
+  const { t } = useLanguage()
   const texture = useMemo(() => {
     const { ctx, map } = surface(480, 96)
     ctx.fillStyle = '#fff1d9'
@@ -302,7 +303,7 @@ function RoomSigns({ room, rest }: { room: Layout; rest: boolean }) {
     ctx.fillStyle = rest ? '#305447' : '#743c2d'
     ctx.fillText(rest ? t.breakRoom : t.meetingRoom, 240, 65, 444)
     return map
-  }, [rest])
+  }, [rest, t])
   useEffect(() => () => texture.dispose(), [texture])
   return Array.from({ length: rest ? room.loungeCount : room.meetingCount }, (_, i) => (
     <mesh
