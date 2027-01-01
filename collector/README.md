@@ -28,7 +28,7 @@ flowchart LR
 2. Allow outbound TCP 443 (or the chosen HTTPS port) **from this VM to the
    proxy only**. No port forwarding towards Hermes, remote SQLite access,
    shared volume, or additional Docker network. Keep DNS and time sync working.
-   See the [connection table and NPM settings](../README.md#nginx-proxy-manager-and-isolated-network).
+   See the [connection table and NPM settings](../GUIDE.md#nginx-proxy-manager-and-isolated-network).
    Only the exact event POST bypasses proxy browser login; **do not** disable
    token authentication or TLS verification. Do not send the token to Authentik.
 3. From the VM, substitute the actual origin including any non-standard port:
@@ -57,8 +57,8 @@ sudo loginctl enable-linger "$(id -un)"
 hermes profile list
 ```
 
-Get the reviewed `collector/` directory from the private repository. For example,
-after merge, using an already authorized Git checkout:
+Get the reviewed `collector/` directory from the repository. For a beta
+installation, using an already authorized Git account:
 
 ```bash
 git clone --branch beta --single-branch https://github.com/Flux76HQ/ai-agent-space.git
@@ -66,6 +66,10 @@ cd ai-agent-space/collector
 bash setup.sh install
 nano ~/.config/ai-agent-space/config.ini
 ```
+
+For a stable installation, replace `beta` in the clone command with the
+published `vX.Y.Z` tag that matches the portal. An existing 0.0.26 monitoring
+collector needs no update for the 0.0.29 project tables.
 
 Set `origin` to `SPACE_URL`'s literal value (no path) and `source_id` to the
 same value as `SOURCE_ID`. Defaults: `hermes_home = ~/.hermes` and the board at
@@ -323,7 +327,7 @@ not a technical tool restriction. The bridge never retries model execution.
 
 ### Chat attachments
 
-Start with the **0.0.15 portal** and [proxy upload limits](../README.md#optional-chat-with-henk).
+Start with the **0.0.15 or newer portal** and [proxy upload limits](../GUIDE.md#optional-chat-with-henk).
 When upgrading from the 0.0.13 bridge, wait for an empty queue, then run
 only the following from the new `collector` directory as the Hermes user:
 
