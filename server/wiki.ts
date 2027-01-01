@@ -2,8 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { unzipSync } from 'fflate'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { wikiLinks, type Config } from './config.ts'
 
-const repo = 'https://api.github.com/repos/Flux76HQ/wiki-for-agents'
 const images = new Map([
   ['png', 'image/png'],
   ['jpg', 'image/jpeg'],
@@ -74,14 +74,16 @@ function snapshot(revision: string, zip: Uint8Array) {
 
 export function installWiki(
   app: FastifyInstance,
-  token: string,
+  cfg: Config,
   owner: (req: FastifyRequest) => boolean,
 ) {
+  const wiki = wikiLinks(cfg)
   let cached: ReturnType<typeof snapshot> | undefined
   let pending: Promise<ReturnType<typeof snapshot>> | undefined
   async function github(path: string) {
-    const response = await fetch(repo + path, {
-      headers: { Authorization: `Bearer ${token}` },
+    if (!wiki) throw Error('Wiki disabled')
+    const response = await fetch(`https://api.github.com/repos/${wiki.repository}${path}`, {
+      headers: { Authorization: `Bearer ${cfg.WIKI_GITHUB_TOKEN}` },
       signal: AbortSignal.timeout(20000),
     })
     if (!response.ok) throw Error(`GitHub HTTP ${response.status}`)
@@ -108,7 +110,7 @@ export function installWiki(
     '/api/v1/wiki',
     async (req, res) => {
       if (!owner(req)) return res.code(401).send()
-      if (!token) return res.code(503).send({ error: 'wiki_disabled' })
+      if (!wiki) return res.code(503).send({ error: 'wiki_disabled' })
       const { path = 'home.md', revision } = req.query
       if (typeof path !== 'string') return res.code(400).send()
       const mime = images.get(path.split('.').pop()!.toLowerCase())
@@ -124,10 +126,10 @@ export function installWiki(
         pending ??= load().finally(() => {
           pending = undefined
         })
-        const wiki = await pending
-        const page = wiki.pages.get(path)
+        const current = await pending
+        const page = current.pages.get(path)
         if (!page) return res.code(404).send()
-        return { revision: wiki.revision, index: wiki.index, ...page }
+        return { revision: current.revision, index: current.index, ...page }
       } catch (error) {
         console.error('Wiki unavailable:', error instanceof Error ? error.name : 'UnknownError')
         return res.code(502).send({ error: 'wiki_unavailable' })

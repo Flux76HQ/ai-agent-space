@@ -50,7 +50,7 @@ The office shows what the collector observed. If an observation is more than 60 
 - **Project tables** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `atlas-` with **Not at this table** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
 - **List** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
 - **Task board, Activity and Schedule** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
-- **Optional extras** — Install the web app, enable private alerts per device or connect [owner chat](GUIDE.md#optional-chat-with-henk). The [wiki integration](GUIDE.md#wiki) requires access to a specific repository. Monitoring works without any of these extras.
+- **Optional extras** — Install the web app, enable private alerts per device, connect [owner chat](GUIDE.md#optional-chat-with-henk) or read the [wiki](GUIDE.md#wiki) from your own GitHub repository. Monitoring works without any of these extras.
 
 ## Screenshots
 
@@ -116,7 +116,9 @@ Choose **Account → Install app** in a supported browser. On iPhone or iPad, us
 | `APP_KEY`, `SETUP_KEY` | Persistent encryption key and temporary owner enrollment key. Back up the former separately and clear the latter after setup. |
 | `OFFICE_MODE`, `SOURCE_ID`, `COLLECTOR_TOKEN` | `live` or `demo`, one source ID (default `office`) and a dedicated ingestion token. Match the source and token on the VM. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Optional. Set all three for [Authentik](GUIDE.md#access-policy); register the exact callback at `/auth/callback` on your origin. |
-| `CHAT_BRIDGE_TOKEN`, `WIKI_GITHUB_TOKEN` | Optional, independent credentials for [chat](GUIDE.md#optional-chat-with-henk) and [wiki access](GUIDE.md#wiki). Leave blank to disable. |
+| `CHAT_BRIDGE_TOKEN` | Optional, independent token for [owner chat](GUIDE.md#optional-chat-with-henk). Leave blank to disable. |
+| `WIKI_GITHUB_REPOSITORY`, `WIKI_GITHUB_TOKEN` | Optional [wiki](GUIDE.md#wiki). Set both the GitHub `owner/repository` and a read-only token, including when upgrading from a token-only setup. |
+| `WIKI_JS_ORIGIN` | Optional HTTPS origin for recognising Wiki.js links in chat, e.g. `https://wiki.example.org`. |
 
 ## Running it
 

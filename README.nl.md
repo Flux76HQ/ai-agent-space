@@ -50,7 +50,7 @@ Het kantoor laat zien wat de collector heeft waargenomen. Na 60 seconden zonder 
 - **Projecttafels** — Kies 8, 12 of 16 plaatsen, voeg een logo toe en kies een projectmanager uit de tafelgenoten. Zoek op naam, functie of project. Combineer bijvoorbeeld `atlas-` met **Niet aan deze tafel** om ontbrekende collega's te vinden. Alleen een expliciete toewijzing verandert hun plek.
 - **Lijst** — Groepeer agenten op rol en klap alleen de groepen open die je nodig hebt. Elke kaart toont het toegewezen project, het huidige werk, recente sessies, het model, gemeld tokenverbruik, fouten en geplande taken. Per sessie zie je maximaal 200 waargenomen stappen, geen transcript of kostenschatting.
 - **Takenbord, Activiteit en Planning** — Volg een taak over meerdere pogingen, bekijk de gemeten uitvoeringstijd, filter de tijdlijn en controleer de volgende uitvoering en het laatste resultaat van een geplande taak.
-- **Naar keuze** — Installeer de webapp, schakel privémeldingen per apparaat in of koppel de [chat voor de eigenaar](GUIDE.nl.md#optionele-chat-met-henk). Voor de [wiki](GUIDE.nl.md#wiki) heb je toegang tot een specifieke repository nodig. De monitor werkt ook zonder deze extra's.
+- **Naar keuze** — Installeer de webapp, schakel privémeldingen per apparaat in, koppel de [chat voor de eigenaar](GUIDE.nl.md#optionele-chat-met-henk) of lees de [wiki](GUIDE.nl.md#wiki) uit je eigen GitHub-repository. De monitor werkt ook zonder deze extra's.
 
 ## Zo ziet het eruit
 
@@ -116,7 +116,9 @@ Kies **Account → App installeren** in een ondersteunde browser. Gebruik op een
 | `APP_KEY`, `SETUP_KEY` | Permanente encryptiesleutel en tijdelijke sleutel voor de eerste eigenaar. Bewaar de eerste apart bij je back-ups en maak de tweede na het instellen leeg. |
 | `OFFICE_MODE`, `SOURCE_ID`, `COLLECTOR_TOKEN` | `live` of `demo`, één bron-ID (standaard `office`) en een apart token voor de collector. Gebruik dezelfde bron-ID en hetzelfde token op de VM. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Optioneel. Vul voor [Authentik](GUIDE.nl.md#toegangsbeleid) alle drie in. Registreer het exacte terugkeeradres `/auth/callback` op je eigen domein. |
-| `CHAT_BRIDGE_TOKEN`, `WIKI_GITHUB_TOKEN` | Afzonderlijke, optionele tokens voor [chat](GUIDE.nl.md#optionele-chat-met-henk) en [wiki](GUIDE.nl.md#wiki). Laat leeg om uit te schakelen. |
+| `CHAT_BRIDGE_TOKEN` | Apart, optioneel token voor [chat](GUIDE.nl.md#optionele-chat-met-henk). Laat leeg om uit te schakelen. |
+| `WIKI_GITHUB_REPOSITORY`, `WIKI_GITHUB_TOKEN` | Optionele [wiki](GUIDE.nl.md#wiki). Vul zowel `eigenaar/repository` als een token met alleen leesrechten in, ook als je eerder alleen een token gebruikte. |
+| `WIKI_JS_ORIGIN` | Optioneel HTTPS-adres voor herkenning van Wiki.js-links in de chat, bijvoorbeeld `https://wiki.example.org`. |
 
 ## Beheer
 

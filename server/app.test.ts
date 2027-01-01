@@ -102,8 +102,57 @@ it.each([false, true])('renews only standalone owner sessions on open (PWA: %s)'
   }
 })
 
-it('restricts wiki reads to the owner and caches only the current wiki revision', async () => {
+it('accepts only a GitHub repository name and a bare HTTPS origin for wiki links', () => {
+  const settings = {
+    ...cfg,
+    WIKI_GITHUB_REPOSITORY: 'example/docs.v1',
+    WIKI_GITHUB_TOKEN: secret(),
+    WIKI_JS_ORIGIN: 'https://wiki.example.org:8443',
+  }
+  expect(config(settings)).toMatchObject(settings)
+  for (const repository of [
+    'https://example.org/docs',
+    'example/..',
+    'example/docs?ref=main',
+    'owner/path/wiki',
+  ]) {
+    expect(() => config({ ...settings, WIKI_GITHUB_REPOSITORY: repository })).toThrow(
+      /WIKI_GITHUB_REPOSITORY/,
+    )
+  }
+  for (const origin of [
+    'http://wiki.example.org',
+    'https://wiki.example.org/pages',
+    'https://user@wiki.example.org',
+  ]) {
+    expect(() => config({ ...settings, WIKI_JS_ORIGIN: origin })).toThrow(/WIKI_JS_ORIGIN/)
+  }
+})
+
+it('keeps the portal available without sending a legacy wiki token to a default destination', async () => {
   const { app, post, jar } = await create({ ...cfg, WIKI_GITHUB_TOKEN: secret() })
+  const github = vi.fn()
+  vi.stubGlobal('fetch', github)
+  await post('setup', { key: cfg.SETUP_KEY })
+  const entry = await post('password', { username: 'owner', password: secret() })
+  await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  expect((await app.inject({ url: '/auth/status', cookies: jar })).json().wiki).toBeUndefined()
+  const response = await app.inject({ url: '/api/v1/wiki', cookies: jar })
+  expect(response.statusCode).toBe(503)
+  expect(response.json()).toEqual({ error: 'wiki_disabled' })
+  expect(github).not.toHaveBeenCalled()
+})
+
+it('restricts wiki reads to the owner and caches only the current wiki revision', async () => {
+  const repository = 'example/guide'
+  const wikiOrigin = 'https://wiki.example.org'
+  const token = secret()
+  const { app, post, jar } = await create({
+    ...cfg,
+    WIKI_GITHUB_TOKEN: token,
+    WIKI_GITHUB_REPOSITORY: repository,
+    WIKI_JS_ORIGIN: wikiOrigin,
+  })
   const url = '/api/v1/wiki'
   const read = (path: string) => app.inject({ url: url + path, cookies: jar })
   const search = (query: string) =>
@@ -132,12 +181,16 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
     )
   })
   vi.stubGlobal('fetch', github)
+  expect((await app.inject('/auth/status')).json()).not.toHaveProperty('wiki')
   expect((await read('')).statusCode).toBe(401)
   expect((await search('database')).statusCode).toBe(401)
   expect(github).not.toHaveBeenCalled()
   await post('setup', { key: cfg.SETUP_KEY })
   const entry = await post('password', { username: 'owner', password: secret() })
   await post('confirm', { code: new TOTP({ secret: entry.json().secret }).generate() })
+  const status = await app.inject({ url: '/auth/status', cookies: jar })
+  expect(status.json().wiki).toEqual({ repository, origin: wikiOrigin })
+  expect(status.body).not.toContain(token)
   expect((await read('')).json()).toEqual({
     revision: sha,
     title: 'Home',
@@ -148,6 +201,10 @@ it('restricts wiki reads to the owner and caches only the current wiki revision'
       { path: 'a/overzicht.md', title: 'overzicht' },
     ],
   })
+  expect(github.mock.calls.map(([url]) => url)).toEqual([
+    `https://api.github.com/repos/${repository}/commits/main`,
+    `https://api.github.com/repos/${repository}/zipball/${sha}`,
+  ])
   const calls = github.mock.calls.length
   expect((await search('KOPIE  a/overzicht database')).json()).toMatchObject([
     { path: 'a/overzicht.md', snippet: expect.stringContaining('Herstel de database') },

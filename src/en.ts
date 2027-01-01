@@ -320,7 +320,7 @@ export const en: Messages = {
   madeBy: (year) => `© ${year} Flux76, Netherlands 🇳🇱`,
   releaseNotes: "What's new?",
   releaseText:
-    'AI Agent Space is now available in Dutch and English. The app follows your browser language. Choose a language at sign-in or under Account → Language.',
+    'You can now choose the GitHub repository for the wiki. Existing installations also need WIKI_GITHUB_REPOSITORY on the server.',
   supportDocs: 'Guide & support',
   feedback: 'Send feedback or report an issue',
   moreApps: 'More apps from Flux76',
@@ -344,7 +344,8 @@ export const en: Messages = {
   wikiMatches: (count) => `${count} ${count === 1 ? 'result' : 'results'}`,
   wikiEmpty: 'No pages found.',
   wikiMissing: 'This page no longer exists or the link is incorrect.',
-  wikiDisabled: 'The wiki is not connected. Set WIKI_GITHUB_TOKEN on the server.',
+  wikiDisabled:
+    'The wiki is not connected. Set WIKI_GITHUB_REPOSITORY and WIKI_GITHUB_TOKEN on the server.',
   wikiFailed: 'Could not load the wiki.',
   wikiRefresh: 'Refresh',
   wikiContents: 'On this page',
@@ -355,8 +356,8 @@ export const en: Messages = {
   wikiPreview: 'Review in chat',
   wikiDraft: 'Finish or clear your existing message to Henk first.',
   wikiLength: 'Shorten your request. Chat messages can contain up to 4,000 characters.',
-  wikiInstruction:
-    'Henk, check the current version and ask writer to open a pull request in Flux76HQ/wiki-for-agents. Return the PR link for the owner to review. Do not merge it yourself.',
+  wikiInstruction: (repository) =>
+    `Henk, check the current version and ask writer to open a pull request in ${repository}. Return the PR link for the owner to review. Do not merge it yourself.`,
   wikiDocument: 'Document',
   wikiRevision: 'Revision viewed',
   wikiRequest: 'Request',

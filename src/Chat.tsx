@@ -14,6 +14,7 @@ import { Mdi } from './Mdi'
 import { request, sessionHeaders, sessionUrl } from './request'
 import { useLanguage } from './i18n'
 import type { Messages } from './nl'
+import type { Session } from './Account'
 
 type Message = {
   id: string
@@ -33,31 +34,38 @@ const accept = Array.from(fileTypes.keys(), (ext) => '.' + ext).join(',')
 const sizeLabel = (bytes: number, locale: string) =>
   `${Math.ceil(bytes / 1024).toLocaleString(locale)} kB`
 
-function chatTarget(value: string) {
+function chatTarget(value: string, links: Session['wiki']) {
   const url = URL.parse(value, location.origin)
-  if (!url || !['https:', 'http:'].includes(url.protocol)) return
+  if (!url || url.username || url.password || !['https:', 'http:'].includes(url.protocol)) return
   if (url.origin === location.origin && url.pathname === '/' && url.hash.startsWith('#wiki/'))
     return url.hash
-  const wikiJs = url.hostname === 'wiki.zbonline.nl'
+  const wikiJs = url.origin === links?.origin
   let path: string | undefined
-  if (wikiJs) path = url.pathname.match(/^\/(?:nl\/)?agent-wiki\/(.+)$/)?.[1]
-  else if (url.hostname === 'github.com')
-    path = url.pathname.match(/^\/Flux76HQ\/wiki-for-agents\/blob\/[^/]+\/agent-wiki\/(.+)$/i)?.[1]
-  else if (url.origin === location.origin)
+  if (wikiJs) path = url.pathname.match(/^\/(?:(?:nl|en)\/)?agent-wiki\/(.+)$/)?.[1]
+  else if (links && url.origin === 'https://github.com') {
+    const match = url.pathname.match(/^\/([^/]+\/[^/]+)\/blob\/[^/]+\/agent-wiki\/(.+)$/i)
+    if (match && match[1].toLowerCase() === links.repository.toLowerCase()) path = match[2]
+  } else if (url.origin === location.origin)
     path = url.pathname.match(/^\/agent-wiki\/(.+)$/)?.[1] ?? url.pathname.slice(1)
   if (path && wikiJs && !path.split('/').at(-1)?.includes('.')) path += '.md'
   if (path?.endsWith('.md')) return `#wiki/${path}${url.hash}`
   if (/^https?:\/\//i.test(value)) return url.href
 }
 
-const ChatText = memo(function ChatText({ text }: { text: string }) {
+const ChatText = memo(function ChatText({
+  text,
+  wikiLinks,
+}: {
+  text: string
+  wikiLinks: Session['wiki']
+}) {
   const parts: ReactNode[] = []
   const links =
     /\[([^\]\n]+)\]\(([^()\s]+)\)|(?:\bhttps?:\/\/|\/?#wiki\/|\bagent-wiki\/)[^\s<>"'`]+/gi
   let offset = 0
   for (const match of text.matchAll(links)) {
     const raw = match[2] ?? match[0].replace(/[),.!?:;\]]+$/, '')
-    const href = chatTarget(raw)
+    const href = chatTarget(raw, wikiLinks)
     if (!href) continue
     const wiki = href.startsWith('#wiki/')
     parts.push(
@@ -111,10 +119,12 @@ export type ChatHandle = { prepare: (text: string) => boolean }
 export function Chat({
   unread,
   revision,
+  wikiLinks,
   ref,
 }: {
   unread: number
   revision: number
+  wikiLinks: Session['wiki']
   ref?: Ref<ChatHandle>
 }) {
   const { t, locale, time, date } = useLanguage()
@@ -362,13 +372,13 @@ export function Chat({
                   <small>
                     {t.you} · {date.format(m.at)} · {time(m.at)}
                   </small>
-                  {m.text && <ChatText text={m.text} />}
+                  {m.text && <ChatText text={m.text} wikiLinks={wikiLinks} />}
                   <FileLinks items={m.files} />
                 </div>
                 {(m.reply || m.replyFiles.length > 0) && (
                   <div className="bubble" data-unread={m.unread ? m.id : undefined}>
                     <strong>{t.henk}</strong>
-                    {reply && <ChatText text={reply} />}
+                    {reply && <ChatText text={reply} wikiLinks={wikiLinks} />}
                     <FileLinks items={m.replyFiles} />
                   </div>
                 )}
