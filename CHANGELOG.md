@@ -6,6 +6,20 @@ Each version has notes in both languages. For the first promotion from beta, inc
 
 Elke versie heeft toelichting in beide talen. Neem bij de eerste promotie van beta ook het [volledige appoverzicht](#v0029) mee.
 
+## v0.0.32
+
+### English
+
+Pull request checks and container builds now run on GitHub-hosted Ubuntu 24.04 runners. They no longer wait for a private runner. The beta and stable image tags are unchanged.
+
+**Upgrade:** no action is needed for the runner change. If you use the wiki and are upgrading from 0.0.30 or earlier, follow the [wiki setup instructions](GUIDE.md#wiki).
+
+### Nederlands
+
+De controles van pull requests en het bouwen van containerimages draaien nu op Ubuntu 24.04-runners van GitHub. Ze hoeven niet meer op een eigen runner te wachten. De imagetags voor beta en stabiel blijven gelijk.
+
+**Bijwerken:** voor de runnerwissel hoef je niets aan te passen. Gebruik je de wiki en kom je van 0.0.30 of ouder, volg dan de [wiki-instructies](GUIDE.nl.md#wiki).
+
 ## v0.0.31
 
 ### English
