@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Plus, X } from 'lucide-react'
 import type { Agent } from './events'
 import { t } from './nl'
 import { Portrait } from './Portrait'
+import { TableEditor } from './TableEditor'
 import { request } from './request'
 import { deskOrder } from './office/layout'
 import {
@@ -17,7 +18,9 @@ import {
   isOutfit,
   look,
   outfits,
-  planDesks,
+  planOffice,
+  moveMember,
+  tableCapacity,
   presets,
   roleStyle,
   variations,
@@ -79,6 +82,8 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
   const [role, setRole] = useState<string>('lead')
   const [person, setPerson] = useState('')
   const seating = section === 'seating'
+  const [tablesOpen, showTables] = useState(false)
+  const [uploading, busy] = useState(false)
   const [individual, choose] = useState(seating)
   const keys = [
     ...new Set([
@@ -89,12 +94,17 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
     ]),
   ]
   const labels = Object.fromEntries(keys.map((k) => [k, title(k)]))
-  const order = planDesks(agents, draft)
+  const { desks: order, tables } = planOffice(agents, draft, t.teamTables)
   const current = individual ? (agents.find((a) => a.id === person) ?? agents[0]) : undefined
+  const project = draft.projects?.find((p) => current && p.members.includes(current.id))
   const assigned = current ? assignment(draft, current) : undefined
   const selected = assigned?.role ?? role
   const sample = current ?? agents.find((a) => assignment(draft, a).role === role)
   const member = draft.members.find((m) => m.id === current?.id)
+  const deskChoices = Math.max(
+    order.length + (current && !order.includes(current.id) ? 1 : 0),
+    (member?.seat ?? -1) + 1,
+  )
   const style = assigned?.style ?? roleStyle(draft, role)
   const grade = assigned?.grade ?? (role === 'lead' ? 'lead' : 'medior')
   const model = useMemo(
@@ -160,7 +170,24 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
           <X />
         </button>
       </div>
-      <fieldset disabled={status === 'saving'}>
+      {seating && (
+        <div className="row editor-tabs seating-tabs">
+          <button disabled={uploading} aria-pressed={!tablesOpen} onClick={() => showTables(false)}>
+            {t.employeeSettings}
+          </button>
+          <button disabled={uploading} aria-pressed={tablesOpen} onClick={() => showTables(true)}>
+            {t.tableSettings}
+          </button>
+        </div>
+      )}
+      {tablesOpen && (
+        <div className="table-scroll">
+          <fieldset disabled={status === 'saving' || uploading}>
+            <TableEditor agents={agents} draft={draft} edit={edit} busy={busy} />
+          </fieldset>
+        </div>
+      )}
+      <fieldset disabled={status === 'saving'} hidden={tablesOpen}>
         <aside>
           {!seating && (
             <div className="row editor-tabs">
@@ -176,6 +203,7 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
             {individual
               ? agents.map((a) => {
                   const item = assignment(draft, a)
+                  const table = tables.find((table) => table.members.includes(a.id))
                   return (
                     <button
                       className="row"
@@ -187,7 +215,8 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
                       <span className="grow">
                         {a.name}
                         <small>
-                          {title(item.role)} · {t.deskNumber(order.indexOf(a.id))}
+                          {title(item.role)} · {table?.name ?? t.deskNumber(order.indexOf(a.id))}
+                          {table?.manager === a.id && ` · ${t.pjm}`}
                         </small>
                       </span>
                     </button>
@@ -303,30 +332,54 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
                     </select>
                   </label>
                   {seating ? (
-                    <label>
-                      {t.fixedDesk}
-                      <select
-                        value={member?.seat ?? ''}
-                        onChange={(e) =>
-                          editMember({
-                            seat: e.target.value === '' ? undefined : Number(e.target.value),
-                          })
-                        }
-                      >
-                        <option value="">{t.auto}</option>
-                        {order.map((_, i) => (
-                          <option
-                            key={i}
-                            value={i}
-                            disabled={draft.members.some(
-                              (m) => m.id !== current.id && m.seat === i,
-                            )}
-                          >
-                            {t.deskNumber(i)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <>
+                      <label>
+                        {t.projectTable}
+                        <select
+                          value={project?.id ?? ''}
+                          onChange={(e) => edit(moveMember(draft, current.id, e.target.value))}
+                        >
+                          <option value="">{t.homeTable}</option>
+                          {draft.projects?.map((p) => (
+                            <option
+                              key={p.id}
+                              value={p.id}
+                              disabled={p.id !== project?.id && p.members.length >= tableCapacity}
+                            >
+                              {p.name} · {p.members.length}/{tableCapacity}
+                              {p.members.length >= tableCapacity && ` · ${t.tableFull}`}
+                            </option>
+                          ))}
+                        </select>
+                        {!draft.projects?.length && <small>{t.noTable}</small>}
+                      </label>
+                      <label>
+                        {t.fixedDesk}
+                        <select
+                          disabled={!!project}
+                          value={member?.seat ?? ''}
+                          onChange={(e) =>
+                            editMember({
+                              seat: e.target.value === '' ? undefined : Number(e.target.value),
+                            })
+                          }
+                        >
+                          <option value="">{t.auto}</option>
+                          {Array.from({ length: deskChoices }, (_, i) => (
+                            <option
+                              key={i}
+                              value={i}
+                              disabled={draft.members.some(
+                                (m) => m.id !== current.id && m.seat === i,
+                              )}
+                            >
+                              {t.deskNumber(i)}
+                            </option>
+                          ))}
+                        </select>
+                        {project && member?.seat !== undefined && <small>{t.deskReserved}</small>}
+                      </label>
+                    </>
                   ) : (
                     <>
                       <Choice
@@ -358,7 +411,11 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
                     names={t.outfitNames}
                     value={style.outfit}
                     select={(key) =>
-                      outfit({ ...presets[key], department: style.department, desk: style.desk })
+                      outfit({
+                        ...presets[key],
+                        department: style.department,
+                        desk: style.desk,
+                      })
                     }
                   />
                   <Choice
@@ -438,11 +495,17 @@ export function WardrobeEditor({ agents, section, initial, update, close, back }
       </fieldset>
       <div className="row editor-bottom">
         <span className="grow" role="status">
-          {status === 'failed' ? t.saveFailed : status === 'saved' ? t.saved : ''}
+          {uploading
+            ? t.logoLoading
+            : status === 'failed'
+              ? t.saveFailed
+              : status === 'saved'
+                ? t.saved
+                : ''}
         </span>
         <button
           className="row"
-          disabled={status === 'saving' || status === 'saved'}
+          disabled={uploading || status === 'saving' || status === 'saved'}
           onClick={() => void save()}
         >
           <Check size={17} />

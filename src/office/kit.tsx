@@ -135,6 +135,7 @@ const geometry = {
   leaf: new SphereGeometry(0.5, 8, 5),
   ball: new SphereGeometry(0.5, 12, 8),
   rod: new CylinderGeometry(0.5, 0.5, 1, 16),
+  round: new CylinderGeometry(0.5, 0.5, 1, 64),
   pot: new CylinderGeometry(0.5, 0.37, 1, 16),
   ring: new TorusGeometry(0.44, 0.06, 6, 20),
 }
@@ -143,6 +144,15 @@ type Part = { matrix: Matrix4; color: Color }
 export class Kit {
   parts = new Map<Shape, Part[]>()
   origin = new Vector3()
+  place(kit: Kit, x: number, z: number, yaw: number) {
+    const transform = new Matrix4().makeRotationY(yaw).setPosition(x, 0, z)
+    for (const [shape, parts] of kit.parts) {
+      const batch = this.parts.get(shape) ?? []
+      for (const part of parts)
+        batch.push({ matrix: transform.clone().multiply(part.matrix), color: part.color })
+      this.parts.set(shape, batch)
+    }
+  }
   add(
     shape: Shape,
     paint: string,

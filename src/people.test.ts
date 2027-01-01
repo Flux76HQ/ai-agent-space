@@ -4,11 +4,70 @@ import {
   detectRole,
   emptyWardrobe,
   look,
+  moveMember,
   planDesks,
+  planOffice,
   presets,
   wardrobeSchema,
 } from './people'
-import { layout, seat } from './office/layout'
+import { deskPlace, layout, seat, width } from './office/layout'
+
+const names = { security: 'Security', writer: 'Documentatie' }
+const projectId = '5542bdea-683b-43c1-a187-467dc2c095bb'
+const project = { id: projectId, name: 'DiscVault', members: ['a', 'b'], manager: 'b' }
+
+it('assigns exactly one seat, puts the project manager first, and restores home teams on release', () => {
+  const roster = [
+    { id: 'a', name: 'writer' },
+    { id: 'b', name: 'pjm-discvault' },
+    { id: 'c', name: 'security reviewer' },
+    { id: 'd', name: 'developer' },
+  ]
+  const settings = { ...emptyWardrobe, projects: [project] }
+  const plan = planOffice(roster, settings, names)
+  expect(plan.ids).toEqual(['d', 'b', 'a', 'c'])
+  expect(planOffice([...roster].reverse(), settings, names)).toEqual(plan)
+  expect(plan.tables.map((t) => t.members)).toEqual([['b', 'a'], ['c'], []])
+  expect(planOffice(roster, moveMember(settings, 'a', ''), names).tables[2].members).toEqual(['a'])
+  expect(moveMember(settings, 'b', '').projects?.[0].manager).toBeUndefined()
+  expect(detectRole(undefined, 'pjm-discvault')).toBe('manager')
+})
+
+it('rejects conflicting projects, non-members as managers, remote logos and a ninth colleague', () => {
+  const second = { ...project, id: 'b33c3722-c4be-4d2c-804a-009a777183bb', name: 'Marktkraam' }
+  for (const projects of [
+    [project, second],
+    [project, { ...second, members: [], manager: undefined, name: 'discvault' }],
+    [{ ...project, manager: 'outside' }],
+    [{ ...project, logo: 'https://example.org/logo.png' }],
+    [{ ...project, logo: 'data:image/svg+xml;base64,AAAA' }],
+    [{ ...project, members: Array.from('abcdefghi') }],
+  ])
+    expect(wardrobeSchema.safeParse({ ...emptyWardrobe, projects }).success).toBe(false)
+  expect(
+    wardrobeSchema.safeParse({
+      ...emptyWardrobe,
+      projects: [{ ...project, members: Array.from('abcdefgh') }],
+    }).success,
+  ).toBe(true)
+})
+
+it('fits eight inward-facing seats per island and creates overflow home tables without overlaps', () => {
+  const roster = Array.from({ length: 18 }, (_, i) => ({ id: String(i), name: 'writer' }))
+  const plan = planOffice(roster, emptyWardrobe, names)
+  const sizes = plan.tables.map((t) => t.members.length)
+  expect(sizes).toEqual([8, 8, 2])
+  const room = layout(roster.length, 0, sizes)
+  for (const [i, station] of room.stations.entries()) {
+    const table = room.tables[Math.floor(i / 8)]
+    expect(Math.abs(station.x) + 0.9).toBeLessThan(width / 2)
+    expect(station.z + 0.9).toBeLessThan(room.aisle)
+    expect(deskPlace(room, i).path.at(-1)).toEqual({ x: station.x, z: station.z })
+    expect(Math.atan2(table.x - station.x, table.z - station.z)).toBeCloseTo(station.yaw)
+    for (const other of room.stations.slice(i + 1))
+      expect(Math.hypot(other.x - station.x, other.z - station.z)).toBeGreaterThan(2)
+  }
+})
 
 it('keeps neighbouring desks together across the printer bay and additional rows', () => {
   const room = layout(17, 0)

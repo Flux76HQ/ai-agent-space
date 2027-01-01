@@ -43,9 +43,10 @@ import {
   emptyWardrobe,
   isOutfit,
   look,
-  planDesks,
+  planOffice,
   roleStyle,
   type Look,
+  type Table,
   type Wardrobe,
 } from './people'
 import { request } from './request'
@@ -178,11 +179,13 @@ function Details({
   data,
   close,
   appearance,
+  table,
 }: {
   a: Agent
   data: OfficeView
   close: () => void
   appearance: Look
+  table?: Table
 }) {
   const exit = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -200,12 +203,12 @@ function Details({
           <X />
         </button>
       </div>
-      <AgentInfo a={a} data={data} />
+      <AgentInfo a={a} data={data} table={table} />
     </aside>
   )
 }
 
-function AgentInfo({ a, data }: { a: Agent; data: OfficeView }) {
+function AgentInfo({ a, data, table }: { a: Agent; data: OfficeView; table?: Table }) {
   const { state } = a
   const session = sessionInfo(a)
   const target = state.kind === 'handoff' && data.agents.find((other) => other.id === state.target)
@@ -216,6 +219,18 @@ function AgentInfo({ a, data }: { a: Agent; data: OfficeView }) {
   return (
     <div className="agent-info">
       <section>
+        {table && (
+          <div className="row assigned-table">
+            {table.logo && <img src={table.logo} alt="" />}
+            <strong>{table.name}</strong>
+            {table.manager && (
+              <span>
+                {t.pjm} ·{' '}
+                {data.agents.find((agent) => agent.id === table.manager)?.name ?? t.missingMember}
+              </span>
+            )}
+          </div>
+        )}
         <h3>{t.task}</h3>
         <strong>{a.task ?? (state.kind === 'idle' ? t.none : t.unavailable)}</strong>
         <div className="row">
@@ -352,12 +367,14 @@ function AgentCard({
   a,
   data,
   appearance,
+  table,
   expanded,
   toggle,
 }: {
   a: Agent
   data: OfficeView
   appearance: Look
+  table?: Table
   expanded: boolean
   toggle: () => void
 }) {
@@ -384,7 +401,11 @@ function AgentCard({
         <Portrait appearance={appearance} />
         <span className="identity">
           <strong>{a.name}</strong>
-          <small>{a.role ?? t.role}</small>
+          <small>
+            {a.role ?? t.role}
+            {table && ` · ${table.name}`}
+            {table?.manager === a.id && ` · ${t.pjm}`}
+          </small>
         </span>
         <Status state={a.state} />
         <span className="agent-work">
@@ -415,7 +436,7 @@ function AgentCard({
         {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
       </button>
       <div hidden={!expanded} id={panelId}>
-        {expanded && <AgentInfo a={a} data={data} />}
+        {expanded && <AgentInfo a={a} data={data} table={table} />}
       </div>
     </article>
   )
@@ -457,17 +478,18 @@ function App({ session }: { session?: Session }) {
   const wardrobe = config?.revision ? config.data : emptyWardrobe
   const roster = JSON.stringify(feed.agents.map(({ id, name, role }) => [id, name, role]))
   const team = useMemo(() => {
-    const ids = planDesks(feed.agents, wardrobe)
+    const { ids, tables } = planOffice(feed.agents, wardrobe, t.teamTables)
     const people = new Map(
       feed.agents.map((person) => {
         const { role, grade, style } = assignment(wardrobe, person)
         const manual = wardrobe.members.find((m) => m.id === person.id)?.role
         const label =
           !manual && person.role ? person.role : isOutfit(role) ? t.roleNames[role] : role.slice(7)
-        return [person.id, { label, appearance: look(person.id, style, grade) }] as const
+        const table = tables.find((table) => table.members.includes(person.id))
+        return [person.id, { label, table, appearance: look(person.id, style, grade) }] as const
       }),
     )
-    return { ids, people, desks: ids.map((id) => people.get(id)!.appearance) }
+    return { ids, tables, people, desks: ids.map((id) => people.get(id)!.appearance) }
   }, [roster, wardrobe])
   const data = {
     ...feed,
@@ -819,6 +841,7 @@ function App({ session }: { session?: Session }) {
                             data={data}
                             key={a.id}
                             appearance={team.people.get(a.id)!.appearance}
+                            table={team.people.get(a.id)!.table}
                             expanded={selected?.id === a.id}
                             toggle={() => (selected?.id === a.id ? select(undefined) : open(a.id))}
                           />
@@ -838,6 +861,7 @@ function App({ session }: { session?: Session }) {
               overview={overview}
               data={{ ...data, agents: team.ids.map((id) => byId.get(id)!) }}
               desks={team.desks}
+              tables={team.tables}
               visitor={roleStyle(wardrobe, 'visitor')}
               selected={selected}
               onSelect={open}
@@ -853,6 +877,7 @@ function App({ session }: { session?: Session }) {
             key={selected.id}
             a={selected}
             appearance={team.people.get(selected.id)!.appearance}
+            table={team.people.get(selected.id)!.table}
             data={data}
             close={close}
           />

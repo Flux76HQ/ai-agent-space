@@ -971,6 +971,83 @@ test('shows a blocked task question without replacing the current task on mobile
   await expect(details).toContainText('review zelf plaatsen')
 })
 
+test('persists a full project table and logo, moves a manager and returns a specialist home', async ({
+  page,
+}) => {
+  test.setTimeout(120000)
+  await page.clock.setFixedTime(new Date())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const click = async (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const tables = async () => {
+    await click('Account')
+    await click('Kantoorindeling')
+    await click('Projecttafels')
+  }
+  const add = async (name: string) => {
+    await page.getByLabel('Nieuwe projectnaam').fill(name)
+    await click('Tafel toevoegen')
+  }
+  const save = async () => {
+    await click('Opslaan')
+    await expect(page.getByText('Opgeslagen')).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+  await page.getByLabel('Simulatie').selectOption('busy')
+  await expect(page.locator('.table-banner').filter({ hasText: 'Security' })).toBeVisible({
+    timeout: 45000,
+  })
+  await tables()
+  await add('DiscVault')
+  for (const name of ['Mila', 'Finn', 'Noor', 'Sam', 'Tess', 'Olivier', 'Zoë', 'Yara'])
+    await page.getByRole('checkbox', { name: new RegExp(name) }).check()
+  await expect(page.getByRole('checkbox', { name: /Henk/ })).toBeDisabled()
+  await page.getByLabel('Projectmanager (PjM)').selectOption({ label: 'Mila' })
+  await page.getByLabel('Logo kiezen').setInputFiles('public/icon-192.png')
+  await expect(page.locator('.table-mark img')).toBeVisible()
+  await add('Marktkraam')
+  await expect(page.getByRole('checkbox', { name: /Mila/ })).toBeDisabled()
+  await save()
+  const banner = page.locator('.table-banner').filter({ hasText: 'DiscVault' })
+  await expect(banner).toContainText('PjM · Mila')
+  await expect(banner.locator('img')).toBeVisible()
+  await page.reload()
+  await expect(banner).toBeVisible({ timeout: 45000 })
+  await expect
+    .poll(() =>
+      banner
+        .locator('img')
+        .evaluate((image) => image instanceof HTMLImageElement && image.naturalWidth > 0),
+    )
+    .toBe(true)
+  await click('Lijst')
+  const manager = page.locator('.agent-summary').filter({ hasText: 'Mila' })
+  await expect(manager).toContainText('DiscVault · PjM')
+  await manager.click()
+  await expect(page.locator('.assigned-table')).toContainText('PjM · Mila')
+  await tables()
+  await page.getByRole('checkbox', { name: /Tess/ }).uncheck()
+  await click('Werkplekken')
+  await expect(page.locator('.studio-options button').filter({ hasText: 'Tess' })).toContainText(
+    'Security',
+  )
+  await page.locator('.studio-options button').filter({ hasText: 'Mila' }).click()
+  await page
+    .getByRole('combobox', { name: 'Projecttafel', exact: true })
+    .selectOption({ label: 'Marktkraam · 0/8' })
+  await save()
+  await expect(manager).toContainText('Marktkraam')
+  await expect(manager).not.toContainText('PjM')
+  await tables()
+  await expect(page.getByLabel('Projectmanager (PjM)')).toHaveValue('')
+  await click('Tafel verwijderen')
+  await click('Tafel verwijderen')
+  await save()
+  await tables()
+  await expect(page.locator('.table-mark')).toContainText('Marktkraam')
+  await expect(page.locator('.table-scroll .studio-options')).not.toContainText('DiscVault')
+})
+
 test('edits a role, pins a desk and reopens the saved design and About page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() =>

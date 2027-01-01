@@ -9,6 +9,8 @@ packs, downloaded textures, screenshot assets or web fonts are used.
 - Role outfits, accessories and department furniture are original procedural
   designs. The About screen uses the publisher's Flux76 wordmarks, bundled
   locally as `public/flux76-light.png` and `public/flux76-dark.png`.
+- Round tables, chair layouts and laptops are original procedural designs.
+  Project and team logos are owner-supplied, not bundled with the app.
 
 - [Three.js](https://github.com/mrdoob/three.js) — MIT, including RoundedBoxGeometry,
   BufferGeometryUtils and the procedural RoomEnvironment for reflections.

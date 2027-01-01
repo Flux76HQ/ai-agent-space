@@ -58,8 +58,32 @@ const roleKey = z
   .min(1)
   .max(150)
   .refine((k) => isOutfit(k) || /^custom:\S[^\p{C}]*$/u.test(k))
+export const tableCapacity = 8
+export const maxProjects = 32
+export const maxLogoLength = 32768
+const logo = z
+  .string()
+  .max(maxLogoLength)
+  .regex(/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/)
+const project = z
+  .strictObject({
+    id: z.uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(48)
+      .regex(/^[^\p{C}]+$/u),
+    logo: logo.optional(),
+    members: z.array(z.string().min(1).max(96)).max(tableCapacity),
+    manager: z.string().min(1).max(96).optional(),
+  })
+  .refine((p) => !p.manager || p.members.includes(p.manager))
+export type Project = z.infer<typeof project>
 export const wardrobeSchema = z
   .strictObject({
+    projects: z.array(project).max(maxProjects).optional(),
+    teamLogos: z.strictObject({ security: logo.optional(), writer: logo.optional() }).optional(),
     roles: z.array(z.strictObject({ key: roleKey, style: uniform })).max(256),
     members: z
       .array(
@@ -73,9 +97,13 @@ export const wardrobeSchema = z
       )
       .max(500),
   })
-  .refine(({ roles, members }) => {
+  .refine(({ roles, members, projects = [] }) => {
     const seats = members.flatMap((m) => (m.seat === undefined ? [] : [m.seat]))
+    const assigned = projects.flatMap((p) => p.members)
     return (
+      new Set(projects.map((p) => p.id)).size === projects.length &&
+      new Set(projects.map((p) => p.name.toLocaleLowerCase('nl'))).size === projects.length &&
+      new Set(assigned).size === assigned.length &&
       new Set(roles.map((r) => r.key)).size === roles.length &&
       new Set(members.map((m) => m.id)).size === members.length &&
       new Set(seats).size === seats.length
@@ -83,6 +111,23 @@ export const wardrobeSchema = z
   })
 export type Wardrobe = z.infer<typeof wardrobeSchema>
 export const emptyWardrobe: Wardrobe = { roles: [], members: [] }
+export function moveMember(settings: Wardrobe, agentId: string, tableId: string) {
+  return {
+    ...settings,
+    projects: settings.projects?.map((project) => {
+      if (project.id === tableId)
+        return project.members.includes(agentId)
+          ? project
+          : { ...project, members: [...project.members, agentId] }
+      if (!project.members.includes(agentId)) return project
+      return {
+        ...project,
+        members: project.members.filter((id) => id !== agentId),
+        manager: project.manager === agentId ? undefined : project.manager,
+      }
+    }),
+  }
+}
 export const graphite = '#263341'
 export const alloy = '#85959e'
 
@@ -144,7 +189,7 @@ const normalize = (value: string) =>
 export function detectRole(role?: string, name = '') {
   const source = normalize(role || name)
   if (/\b(cyber\s*security|security|beveiliging|cyberveiligheid)/.test(source)) return 'security'
-  if (/\b(project\s*(manager|leider)|planner|scrum\s*master)/.test(source)) return 'manager'
+  if (/\b(project\s*(manager|leider)|pjm\b|planner|scrum\s*master)/.test(source)) return 'manager'
   if (/\b(coordinator|directeur|director|executive|orchestrator)\b/.test(source)) return 'lead'
   if (/\b(reviewer|review|tester|qa|controleur|quality)/.test(source)) return 'review'
   if (/\b(coder|developer|ontwikkelaar|programmeur|software engineer)/.test(source)) return 'coder'
@@ -217,4 +262,56 @@ export function planDesks(agents: Person[], settings: Wardrobe) {
   )
   let next = 0
   return result.map((id) => id || free[next++].id)
+}
+
+export type Table = {
+  id: string
+  team?: 'security' | 'writer'
+  name: string
+  logo?: string
+  members: string[]
+  manager?: string
+}
+
+export function planOffice(
+  agents: Person[],
+  settings: Wardrobe,
+  names: Record<'security' | 'writer', string>,
+) {
+  const present = new Set(agents.map((a) => a.id))
+  const tables: Table[] = (settings.projects ?? []).map((project) => {
+    const members = project.members.filter((id) => present.has(id))
+    if (project.manager && members.includes(project.manager)) {
+      members.splice(members.indexOf(project.manager), 1)
+      members.unshift(project.manager)
+    }
+    return { ...project, members }
+  })
+  const assigned = new Set(tables.flatMap((table) => table.members))
+  const home = { security: [] as string[], writer: [] as string[] }
+  const teams = new Set<string>()
+  const general = agents.filter((a) => {
+    const { role, seat } = assignment(settings, a)
+    teams.add(role)
+    if (assigned.has(a.id)) return false
+    if (seat !== undefined || (role !== 'security' && role !== 'writer')) return true
+    home[role].push(a.id)
+    return false
+  })
+  for (const role of ['security', 'writer'] as const) {
+    const ids = home[role].sort()
+    if (!teams.has(role) && !settings.teamLogos?.[role]) continue
+    for (let i = 0; i < Math.max(1, ids.length); i += tableCapacity) {
+      const suffix = i ? ` ${i / tableCapacity + 1}` : ''
+      tables.push({
+        id: role + suffix,
+        team: role,
+        name: names[role] + suffix,
+        logo: settings.teamLogos?.[role],
+        members: ids.slice(i, i + tableCapacity),
+      })
+    }
+  }
+  const desks = planDesks(general, settings)
+  return { desks, tables, ids: [...desks, ...tables.flatMap((table) => table.members)] }
 }

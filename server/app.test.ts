@@ -479,7 +479,14 @@ it('preserves state on disk across replacement, rejects replay, bounds transitio
 it('guards and persists the wardrobe with optimistic revision checks', async () => {
   const { app, jar, post } = await create()
   const url = '/api/v1/wardrobe'
-  const data = { roles: [{ key: 'coder', style: presets.writer }], members: [{ id: 'a', seat: 1 }] }
+  const data = {
+    roles: [{ key: 'coder', style: presets.writer }],
+    members: [{ id: 'a', seat: 1 }],
+    projects: [{ id: randomUUID(), name: 'Studio', members: ['a', 'b'], manager: 'b' }],
+    teamLogos: {
+      security: `data:image/png;base64,${readFileSync('public/icon-192.png').toString('base64')}`,
+    },
+  }
   const save = (revision: number) =>
     app.inject({
       method: 'POST',

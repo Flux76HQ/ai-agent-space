@@ -138,24 +138,34 @@ export async function buildApp(cfg: Config, file: string) {
       ? { revision: row.revision, data: wardrobeSchema.parse(JSON.parse(String(row.body))) }
       : { revision: 0, data: emptyWardrobe }
   })
-  app.post('/api/v1/wardrobe', async (req, res) => {
-    if (!authenticated(req)) return res.code(401).send()
-    const input = z
-      .strictObject({ revision: z.int().nonnegative(), data: wardrobeSchema })
-      .safeParse(req.body)
-    if (!input.success) return res.code(400).send()
-    const { revision, data } = input.data
-    const saved =
-      revision === 0
-        ? store.db
-            .prepare('INSERT OR IGNORE INTO wardrobes VALUES (?,1,?)')
-            .run(scope, JSON.stringify(data))
-        : store.db
-            .prepare('UPDATE wardrobes SET revision=revision+1,body=? WHERE scope=? AND revision=?')
-            .run(JSON.stringify(data), scope, revision)
-    if (!saved.changes) return res.code(409).send()
-    return { revision: revision + 1, data }
-  })
+  app.post(
+    '/api/v1/wardrobe',
+    {
+      bodyLimit: 2 * 1024 * 1024,
+      onRequest: async (req, res) => {
+        if (!authenticated(req)) return res.code(401).send()
+      },
+    },
+    async (req, res) => {
+      const input = z
+        .strictObject({ revision: z.int().nonnegative(), data: wardrobeSchema })
+        .safeParse(req.body)
+      if (!input.success) return res.code(400).send()
+      const { revision, data } = input.data
+      const saved =
+        revision === 0
+          ? store.db
+              .prepare('INSERT OR IGNORE INTO wardrobes VALUES (?,1,?)')
+              .run(scope, JSON.stringify(data))
+          : store.db
+              .prepare(
+                'UPDATE wardrobes SET revision=revision+1,body=? WHERE scope=? AND revision=?',
+              )
+              .run(JSON.stringify(data), scope, revision)
+      if (!saved.changes) return res.code(409).send()
+      return { revision: revision + 1, data }
+    },
+  )
   app.get('/api/v1/live', async (req, res) => {
     if (!authenticated(req)) return res.code(401).send()
     if (cfg.OFFICE_MODE !== 'live') return res.code(409).send()

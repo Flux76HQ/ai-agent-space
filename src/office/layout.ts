@@ -1,3 +1,5 @@
+import { tableCapacity } from '../people'
+
 export const width = 19.6
 export const back = -7.25
 export const meetingX = -5.6
@@ -24,10 +26,47 @@ export function seat(index: number): Point {
   return { x: ((i % 4) - 1.5) * column, z: rowZ(Math.floor(i / 4)) }
 }
 
-export function layout(count: number, meetings: number) {
-  const aisle = rowZ(Math.max(1, Math.ceil(count / 4) - 1)) + 2.05
+export type Station = Point & { yaw: number; round: boolean }
+export const tableSpacing = 9.4
+const chairRadius = 3.14
+export function tableSeat(center: Point, slot: number): Station {
+  // Fill the far side first, alternating left and right of the centre line.
+  const yaw = ((slot % 2 ? -1 : 1) * (Math.floor(slot / 2) + 0.5) * 2 * Math.PI) / tableCapacity
+  return {
+    x: center.x - chairRadius * Math.sin(yaw),
+    z: center.z - chairRadius * Math.cos(yaw),
+    yaw,
+    round: true,
+  }
+}
+
+export function layout(count: number, meetings: number, tableSizes: number[] = []) {
+  const deskCount = count - tableSizes.reduce((total, n) => total + n, 0)
+  const crosswalk = deskCount ? rowZ(Math.max(1, Math.ceil(deskCount / 4) - 1)) + 2.05 : back + 1.55
+  const tables = tableSizes.map((size, i) => ({
+    x: tableSizes.length === 1 ? 0 : ((i % 2 ? 1 : -1) * tableSpacing) / 2,
+    z: crosswalk + (Math.floor(i / 2) + 0.5) * tableSpacing,
+    size,
+  }))
+  const stations: Station[] = Array.from({ length: deskCount }, (_, i) => ({
+    ...seat(i),
+    yaw: 0,
+    round: false,
+  }))
+  for (const table of tables) {
+    for (let i = 0; i < table.size; i++) stations.push(tableSeat(table, i))
+  }
+  const aisle = crosswalk + Math.ceil(tables.length / 2) * tableSpacing
   const rows = Math.max(1, Math.ceil(count / 12), Math.ceil(meetings / 6))
-  return { aisle, rows, end: aisle + sharedDepth * rows - 0.35 }
+  return {
+    aisle,
+    rows,
+    end: aisle + sharedDepth * rows - 0.35,
+    stations,
+    tables,
+    deskCount,
+    crosswalk,
+  }
 }
 
 export type Layout = ReturnType<typeof layout>
@@ -51,12 +90,41 @@ export function reserve(ids: string[], previous: Map<string, number>, capacity: 
 }
 
 export function deskPlace(room: Layout, index: number, visit = false): Place {
-  const { x, z } = seat(index)
+  const { x, z, yaw, round } = room.stations[index]
+  const spine = room.tables.length === 1 ? -tableSpacing / 2 : 0
+  if (round) {
+    const dx = Math.sin(yaw),
+      dz = Math.cos(yaw)
+    const outside = { x: x - 1.05 * dx, z: z - 1.05 * dz }
+    const lane = z + chairRadius * dz - (Math.sign(dz) * tableSpacing) / 2
+    return {
+      path: [
+        { x: spine, z: room.aisle },
+        { x: spine, z: lane },
+        { x: outside.x, z: lane },
+        outside,
+        ...(visit
+          ? []
+          : [
+              { x, z: outside.z },
+              { x, z },
+            ]),
+      ],
+      yaw,
+      seated: !visit,
+    }
+  }
   const side = x < 0 ? 1 : -1
   const lane = x + (side * column) / 2
   return {
     path: [
-      { x: lane, z: room.aisle },
+      ...(room.tables.length
+        ? [
+            { x: spine, z: room.aisle },
+            { x: spine, z: room.crosswalk },
+          ]
+        : []),
+      { x: lane, z: room.crosswalk },
       { x: lane, z: z - 0.7 },
       { x: x + 0.24 + (visit ? side * 1.48 : 0), z: z - 0.7 },
     ],
