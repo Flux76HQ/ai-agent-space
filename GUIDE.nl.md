@@ -792,9 +792,9 @@ npm run test:browser
 ```
 
 De browsertests stellen de gebouwde app beschikbaar via een tijdelijke Node-server.
-De [CI-workflow](.github/workflows/checks.yml) gebruikt zelfbeheerde Linux x64-runners
-en voert applicatiecontroles alleen uit voor branches in dezelfde repository. In de
-workflow staan de vereisten voor Docker en Python. De browsertests draaien in de
+De [CI-workflow](.github/workflows/checks.yml) en de [containerpublicatie](.github/workflows/publish.yml)
+gebruiken standaard Ubuntu 24.04-runners van GitHub. De applicatiecontroles draaien
+alleen voor branches in dezelfde repository. De browsertests draaien in de
 bijpassende officiële Playwright-container, zonder extern netwerk of afhankelijkheid
 van Chromium op de host. CI bouwt ook de image en voert `node scripts/check-container.mjs <image>`
 uit met een afgeschermde bind mount voor tests. `npm ci` stelt `.githooks` in voor

@@ -7,16 +7,16 @@ permissions:
   contents: read
 jobs:
   only-from-beta:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     steps:
       - if: github.event.pull_request.head.repo.full_name != github.repository
-        run: echo "::error::Self-hosted CI requires a reviewed branch in this repository. Do not run fork code on these runners." && exit 1
+        run: echo "::error::CI requires a branch in this repository. Ask a maintainer to review the fork and open a same-repository PR targeting beta." && exit 1
       - if: github.base_ref == 'main' && (github.head_ref != 'beta' || github.event.pull_request.head.repo.full_name != github.repository)
         run: echo "::error::Target beta instead. Only this repository's beta branch can be promoted to main." && exit 1
       - run: echo "Valid integration target."
   application:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
