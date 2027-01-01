@@ -1,454 +1,176 @@
+<div align="center">
+
+<img src="public/icon-192.png" alt="AI Agent Space robot" width="128">
+
 # AI Agent Space
 
-Read-only agent monitor with a separate, opt-in owner chat. One Node 24 container serves React, authentication,
-an authenticated event stream and a local SQLite store. The optional simulator
-is separate from live ingestion. See the [Ubuntu collector guide](collector/README.md)
-to connect Hermes 1.1.1 from an isolated VM without opening an inbound port.
+**See who's working, who's stuck and who needs you.**
 
-## List, activity, board and planning
+A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com/docs). Follow a task from a project table to a handoff, or switch to a compact list on your phone. The interface is in Dutch.
 
-In **Lijst**, toggle **Groeperen op rol** to group agents by their displayed
-role, including manual overrides. Each time grouping is enabled, all roles
-start collapsed with their agent counts visible. Expand roles independently;
-selecting a request opens the corresponding group and agent card.
-Select a card to expand its current work,
-activity, assigned tasks, recent sessions, requests, last error and schedule
-in place. Select it again or press Escape to collapse. The office keeps its
-overlay. **Actieve sessie** requires fresh observer evidence; **Laatste sessie**
-is historical, not proof of current work. Start time, model and token count
-refer to the indicated session, not the subscription period.
+[![Platform](https://img.shields.io/badge/platform-Web%20%7C%20PWA-blue)](#getting-started)
+[![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2496ED?logo=docker&logoColor=white)](#installation-self-hosted)
+[![Interface](https://img.shields.io/badge/interface-NL-lightgrey)](#features)
+[![Images](https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-375B68)](#stable-and-beta)
 
-In the list or office inspector, expand an entry under **Recente sessies**.
-The read-only log follows that agent and session, even if the agent starts
-another turn elsewhere. It shows up to 200 observed steps, newest first.
-This is not a conversation transcript. Missing observations are not recovered
-from Hermes. With a 0.0.24 collector only retained session-linked status
-changes can be shown. No approval, execution or messaging action is provided.
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-flux76-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/flux76)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-flux76-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/flux76)
 
-**Activiteit** combines role, agent, status and text filters. Rows use the
-task and session observed at that transition, not the agent's current task.
-They can include a safe command label, a blocking question, an error or a
-handoff target. Unknown information is not reconstructed from later work.
+[User and operator guide](GUIDE.md) · [Connect Hermes](collector/README.md) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Flux76HQ/ai-agent-space/issues/new)
 
-**Takenbord** combines agent and group/role filters. Cards and task details show
-total execution time across attempts as `hh:mm`, excluding waiting gaps.
-Unavailable metrics appear as a dash, never an invented zero.
+<img src="https://github.com/user-attachments/assets/b3f512a1-262d-47ac-90e9-2a5a2f35b3ef" alt="AI Agent Space with 40 simulated agents, three project tables, two specialist tables and a corridor to the meeting rooms and lounges" width="960">
 
-**Planning** offers **Taak aanpassen** and **Taak verwijderen** through the optional
-live chat with Henk. Describe the change or review the deletion, select
-**Controleren in chat**, then explicitly send the draft. Existing chat drafts
-are never overwritten. Henk must resolve the exact profile/job reference against
-the current schedule and perform the operation using his existing permissions.
-An answer is not proof of a schedule change: only a new collector observation
-updates the planning cards. These controls are unavailable in demo mode or
-without owner chat; older collectors without job IDs need an update.
+<sub>DEMO · 40 simulated agents. The projects and seating assignments are examples.</sub>
 
-Deploy the **0.0.26+ app before the matching monitoring collector**: earlier
-strict servers reject the new optional fields. Older collectors still work
-with the new app but cannot identify the active session. See the
-[Windows/Ubuntu update commands](collector/README.md#session-history-0026).
+</div>
 
-## Unraid and Dockhand
+---
 
-1. Create a dedicated folder on the Unraid pool or array, for example
-   `/mnt/user/appdata/ai-agent-space-beta`. Give the container UID/GID write
-   access (default `99:100`). Do not use `./data`, `/appdata`, `/tmp` or `/data`
-   as a host location. Avoid network filesystems. The directory must already exist.
-2. In Dockhand create a stack with [docker-compose.yml](docker-compose.yml)
-   and copy [.env.example](.env.example) into its environment editor. Use
-   `DATA_PATH=/mnt/user/appdata/ai-agent-space-beta` for this example. This is
-   the **Docker host** path, not a path inside Dockhand. The only bind mount
-   maps that folder to `/data`; SQLite stores `space.sqlite` and journal files
-   there. Container replacement does not delete them. No named volumes.
-3. Select `AI_AGENT_SPACE_TAG=beta` after the first beta image is published.
-   Use a different folder for stable. Configure a GHCR registry credential
-   with package read access in Dockhand if the package is private. Never put
-   registry credentials into the Compose file.
-4. Set `PUBLIC_ORIGIN` to the exact browser origin, e.g. `https://agents.example.org`
-   without a trailing slash. Set `WEB_PORT` to a free host port. Generate three
-   independent values with `openssl rand -hex 32` for `APP_KEY`, `SETUP_KEY`
-   and `COLLECTOR_TOKEN`. Keep them out of git. Back up `APP_KEY` separately:
-   changing it breaks access to existing encrypted TOTP factors, chat history and push keys.
-5. Choose `OFFICE_MODE=demo` for a logged-in visual trial, or `live` to start
-   with an empty office until a collector connects. `SOURCE_ID` identifies the
-   only permitted source. Demo mode refuses nonempty ingestion batches.
-6. Deploy in Dockhand, configure the proxy below and open the public origin.
-   Enter `SETUP_KEY` once and finish one sign-in method. Clear `SETUP_KEY`
-   in Dockhand and redeploy. Add an independent recovery method under Account.
+## Contents
 
-For a local Docker build before publication, run `docker build -t
-ghcr.io/flux76hq/ai-agent-space:local .` and use `AI_AGENT_SPACE_TAG=local`
-with `docker compose up -d --pull never`. Use `docker compose down` to stop.
-On the Docker host `curl -i http://127.0.0.1:3080/healthz` returns 204 with no
-application data (substitute the configured port). Only the login shell,
-public assets, authentication handshake and this health probe are public.
-`/api/version` and the live feed require an owner session.
+- [Why AI Agent Space?](#why-ai-agent-space)
+- [Features](#features) · [Screenshots](#screenshots)
+- [Getting started](#getting-started) · [Configuration](#configuration)
+- [Running it](#running-it) · [Data and backups](#data-and-backups)
+- [Architecture](#architecture) · [Stable and beta](#stable-and-beta)
+- [Contributing](#contributing) · [Privacy and security](#privacy-and-security)
+- [Support AI Agent Space](#support-ai-agent-space) · [License](#license)
 
-### Nginx Proxy Manager and isolated network
+## Why AI Agent Space?
 
-| Source | Destination | TCP | Purpose |
-|---|---|---|---|
-| Hermes VM | Proxy only | 443 outbound | Verified HTTPS event delivery and optional chat polling; no inbound VM rule |
-| Browser | Proxy | 443 | HTTPS and SSE |
-| Proxy | Unraid | `WEB_PORT` | HTTP on an isolated trusted link; restrict access to the proxy |
-| Browser and app | Authentik | 443 outbound | OIDC, when enabled |
+A developer can be running a tool while a different task is waiting for your answer. Open **Jij bent nodig** to see confirmed requests in order of urgency, then select one to find the agent and the work behind it. A possible Discord question stays separate from a confirmed blocker.
 
-Set a valid certificate, force HTTPS, preserve `Host` and `Authorization`,
-and disable caching. The app handles login. If forward auth is also configured,
-exclude **only exact POST `/api/v1/events`** from browser auth for monitoring. This endpoint
-always requires `Authorization: Bearer <COLLECTOR_TOKEN>`, even with a valid
-session. Keep tokens and callback query strings out of proxy logs. For the
-authenticated `/api/v1/live` location use HTTP/1.1, `proxy_buffering off;`,
-`proxy_cache off;`, `gzip off;` and `proxy_read_timeout 90s;`. The stream
-sends keepalives every 15 seconds. No WebSocket upgrade or shared network,
-filesystem or database with the VM is needed.
+The office shows what the collector observed. If an observation is more than 60 seconds old, the app marks it as stale. Silence does not mean that an agent has finished, gone offline or taken a break.
 
-Before installing the collector, set `SPACE_URL` on the VM to the HTTPS origin.
-An anonymous probe should return **401**, not a redirect or success:
+## Features
 
-```sh
-curl --proto '=https' --connect-timeout 5 --max-time 10 -sS -o /dev/null \
-  -w 'HTTP %{http_code}\n' -H 'Content-Type: application/json' -d '[]' \
-  "${SPACE_URL%/}/api/v1/events"
-```
+- **Kantoor** — Rotate the office, zoom in or select a robot to inspect its work. Visitors represent temporary subagents. Agents walk through the corridor to a lounge or meeting room when the corresponding state is observed. The wall display and lighting follow Europe/Amsterdam time.
+- **Projecttafels** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `dv-` with **Niet aan deze tafel** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
+- **Lijst** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
+- **Takenbord, Activiteit and Planning** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
+- **Optional extras** — Install the web app, enable private alerts per device, search the [agent wiki](GUIDE.md#wiki) or connect [owner chat](GUIDE.md#optional-chat-with-henk). Monitoring works without any of them.
 
-An authenticated empty batch returns 204 without writing. Accept up to 100
-events / 524,288 bytes per POST. To rotate, replace the collector token in
-Dockhand, recreate the container and update the collector; the old token
-stops working. The server never calls Hermes.
+## Screenshots
 
-### Access policy
+| Project tables | Finding tablemates | On a phone |
+|:---:|:---:|:---:|
+| <img src="https://github.com/user-attachments/assets/d3e9f08b-b6c5-4f3b-831c-f71f927b60a9" alt="A 16-seat table beside a 12-seat table, with project banners and managers" width="410"> | <img src="https://github.com/user-attachments/assets/88114606-825d-4838-a8f9-9c485057cf0a" alt="Filtering 40 simulated profiles by prefix and reading each member's role and project" width="410"> | <img src="https://github.com/user-attachments/assets/e4228273-fb2b-4214-bdb0-904a8f7e762b" alt="Mobile search and assignment filters above the list of tablemates" width="155"> |
 
-One owner, no registration, invitations, agent management controls or email matching.
-All three methods use an eight-hour browser session. The installed standalone
-PWA signs in separately and gets 14 days from sign-in or the last time it was
-opened or brought to the foreground. Polling does not renew it. Standalone mode
-is reported by the client, not proof of installation. Both sessions are opaque
-and in memory: a server restart requires sign-in again. Logout ends the current
-mode's session. Renewal does not count as fresh authentication.
-Enrollment and credential changes require a five-minute setup grant
-or recent authentication. Password sign-in always requires a second factor.
-The server uses Argon2, encrypted TOTP and one-time confirmation; no recovery
-codes. The owner can disable password login only with a registered passkey or
-linked configured OIDC identity. Test that alternative first.
+All screenshots use the simulator. [Explore the seating controls](GUIDE.md#project-and-specialist-tables).
 
-For Authentik, set `OIDC_ISSUER` to the exact discovery issuer (including its
-trailing slash if present), `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` together.
-Use a confidential client with code flow, PKCE, a signing key and exact redirect
-`<PUBLIC_ORIGIN>/auth/callback`. The validated issuer and subject, not email,
-identify the owner. Only the initial setup grant or recently signed-in owner
-can link an identity. Configure provider MFA in Authentik. Empty all three
-settings to disable OIDC; changes take effect on container replacement.
+## Getting started
 
-### Office settings
+### Try the office without Hermes
 
-Open **Account → Rollen & uiterlijk** to preview an outfit, change a role's
-colours, accessories, department and desk, or add a custom role. **Per agent**
-overrides the role, seniority or design for one profile. Clear the personal
-outfit checkbox to inherit role changes again. **Kantoorindeling** groups
-unassigned seats by department and role; fixed desks take priority. If a
-fixed desk falls outside a smaller roster, the agent gets a temporary seat.
-The owner saves these settings in SQLite, separately for each source and
-demo/live mode. They do not change agent permissions or Hermes profiles.
-**Over deze app** shows the version, channel, CI build revision when available,
-release notes, privacy information and component credits.
-
-#### Project and specialist tables
-
-In **Account → Kantoorindeling → Projecttafels**, enter a project name and
-press **+**. Choose **8, 12 or 16** seats under **Tafelgrootte**. Existing
-tables keep eight seats by default. The optional project manager occupies
-one seat. A smaller size is unavailable while it would displace members,
-including profiles currently missing from the feed. Choose a logo and save.
-The banner above the round
-table displays the project and manager; zoom in for full labels. Select the
-Security or Documentatie entry to set a team logo. PNG, JPEG and WebP images
-up to 5 MiB are resized locally to a small PNG before saving in the same
-owner-only settings. Without a logo the banner uses the first two characters.
-No remote image URLs are loaded. The wardrobe POST accepts at most 2 MiB;
-allow at least that much at the proxy for installations with many logos.
-
-In **Tafelgenoten**, search by name, role or assigned project. **Projectprefix**
-defaults to the table name; set an abbreviation such as `dv-` if needed.
-Combine the prefix filter with **Niet aan deze tafel** to find potential
-members, or **Zonder project** for agents still available. Matching uses the
-visible name or role, ignores case and accents, and recognizes separated
-names such as `dv-coder`, `DV_reviewer` and `pjm-dv`. An alias can hide a
-prefix; the browser cannot recover it from an opaque ID. A match never
-assigns a seat. The project beside a role reflects the actual assignment,
-not a naming convention, and role grouping stays independent of projects.
-
-**Werkplekken** moves an agent between projects or back home. Each agent has
-one project seat at most. A project assignment takes precedence over a saved
-desk, which takes precedence over an automatic specialist seat. Unpinned
-security reviewers and writers have separate home tables, adding another
-table for every eight specialists. Other agents keep their individual desks.
-Moving a manager out clears the designation. Removing a table returns its
-members home without deleting agents or altering their roles. The assignment
-is a home location, not evidence of work, attendance or a meeting: breaks,
-handoffs, meetings and offline states retain their normal behaviour.
-
-The 3D floor expands in both directions for larger teams. A connecting
-hallway leads to a separate wing with meeting rooms and lounges. Agents
-use the corridor and doorways during observed meetings and breaks; their
-usual seats stay reserved. In demo mode choose **Simulatie → 40 agenten**
-to try the layout with a larger roster without connecting a collector.
-
-**Proposed Hermes profiles (not provisioned):** keep Henk as the cross-project
-coordinator and use a separate `pjm-<project>` profile for each project's
-planning, milestones, dependencies and escalations. For example, assign
-`pjm-discvault` to DiscVault and `pjm-marktkraam` to Marktkraam. Give each
-only the context and access appropriate to that project. Shared specialists
-remain independent. After the collector discovers a profile, assign it to
-the matching table and select it as **Projectmanager (PjM)**. Selecting a
-manager is a display setting; the portal never creates profiles or grants access.
-
-On desktop the office spans the full workspace behind **Jij bent nodig**
-and **Team**. The panels stay clickable and the space below them remains
-available for camera gestures. Drag with one finger to rotate the office.
-Pinch around the midpoint of two fingers or use the wheel or trackpad over
-the office. Only the 3D camera zooms,
-without preset limits; navigation, dialogs and panels stay at their original
-size and position. The overview's orientation, target and relative zoom survive
-navigation and temporary agent close-ups. Only the camera coordinates and zoom
-are saved in session storage for reloads in the same tab. **Hele kantoor**
-clears the manual view and restores the initial framing.
-
-### Wiki
-
-Set `WIKI_GITHUB_TOKEN` in the server environment (and update the Compose stack)
-to a fine-grained token limited to **Contents: read-only** on
-`Flux76HQ/wiki-for-agents`. Leave it empty to disable access. Only the signed-in
-owner can read `/api/v1/wiki`. The server checks `main` when opening or refreshing
-a page and caches a revision in memory. It downloads one ZIP per revision, keeps
-Markdown and images under `agent-wiki/` only (64 MiB combined), and writes nothing
-to disk. Allow outbound HTTPS to api.github.com and codeload.github.com.
-
-Open **Wiki** or `/#wiki/home.md` and search titles, paths, descriptions and full
-Markdown text. All search words must match, in any order and regardless of case.
-Search uses the in-memory snapshot without calling GitHub. Use **Vernieuwen**
-after a merge. Reading does not require chat. With live owner chat enabled,
-**Vraag Henk om een wijziging** prepares a draft with the document, revision,
-optional section and request. Review it in chat before sending. Henk is asked to
-check the current document, involve `writer` and return a PR link for Helmer.
-That handoff requires the agents to be configured separately; the portal cannot
-create or merge wiki changes.
-
-### Optional chat with Henk
-
-The default deployment remains read-only. To enable **Chat met Henk** alongside
-Discord, use the [separate bridge instructions](collector/README.md#optional-owner-chat).
-Only enable it if the portal and its operator are trusted to send instructions
-to your default agent. The normal Hermes API tool and approval policies apply;
-these can differ from Discord. There is no approval, start, stop or direct
-board mutation endpoint. This is not a way to answer a pending Discord prompt.
-
-Set `CHAT_BRIDGE_TOKEN` only in live mode, using a new `openssl rand -hex 32`
-value. Keep `API_SERVER_KEY` solely on the VM. Update the Compose definition
-as well as Dockhand's environment. If using proxy-level login, exempt only
-exact `POST /api/v1/chat/bridge` in addition to the ingestion exception.
-The two endpoints require different bearer tokens. Never exempt `/api/v1/chat`
-from owner authentication. Do not log request/response bodies.
-
-The browser reads and posts text and optional attachments at `/api/v1/chat` with an owner session.
-Send with Enter (Shift+Enter inserts a line break) or the send button.
-Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
-`Flux76HQ/wiki-for-agents`, Wiki.js, `#wiki/` or `agent-wiki/` open in the
-portal's Wiki tab instead, showing the current version. Chat HTML remains text.
-
-With the 0.0.23 bridge, a reply can show **[AFGESCHERMD]** in place of a
-complete sensitive configuration line. Ambiguous cases remain blocked. For
-either outcome, **Vraag veilig antwoord opnieuw** prepares a text-only request
-for a safe summary. Review it and choose **Versturen**. It does not copy the
-original command, files or hidden content, or replace an existing draft.
-The same option works for earlier blocked replies, but it cannot recover
-the original text. Henk must still have enough context in the conversation.
-The request asks Henk not to use tools or repeat the work; it does not change
-Hermes permissions.
-
-Drop files anywhere in the open chat, paste a screenshot or use the paperclip.
-Remove pending files before sending; sending without a caption is supported.
-Both directions allow **8 files, 20 MiB total per message**: PNG, JPEG, WebP,
-GIF, PDF, DOCX, XLSX, PPTX and UTF-8 TXT, MD, LOG, CSV or JSON. File names
-must start with a letter or digit; use letters, numbers, spaces, dots,
-parentheses, hyphens or underscores. Type checks are not malware scanning.
-Only share trusted content suitable for the agent and its model provider.
-
-For Nginx Proxy Manager, set `client_max_body_size 30m;` for the portal host
-or both chat POST locations, including `/api/v1/chat/bridge`. The extra room
-covers base64 and JSON; the server caps these requests at 29 MiB. HTTP 413
-can indicate a lower limit on an upstream proxy. Do not expose file downloads
-through a public location. `/api/v1/chat/files/:id` requires an owner session.
-File names and content are encrypted in the same database and expire with
-the parent message. Allow for larger backups and disk use.
-
-You can queue up to ten follow-ups without waiting for a reply. Henk
-processes them in order in the same conversation. Follow-ups do not
-interrupt an ongoing turn. The bridge waits for new work and the portal
-refreshes on server events; this reduces transport delay, not inference time.
-If an instruction fails or its outcome is uncertain, remaining queued
-instructions expire rather than running with missing context. Also check
-for expiration after a portal restart or a 15-minute queue delay.
-The app stores encrypted messages and replies in SQLite, separately from the
-office feed. It removes exchanges seven days after submission (on access,
-startup and every minute while running); history pages contain up to 50 exchanges.
-Keep backup retention consistent with this policy. Hermes has independent
-session and memory retention. Clearing the token and recreating the container
-disables the channel; it does not cancel work or erase Hermes conversations.
-
-### Install the app and enable notifications
-
-Use the HTTPS origin at the root of the site. The production build includes
-a standalone manifest, locally drawn icons, and a service worker. Keep the
-`Service-Worker-Allowed: /` header on the hashed worker script and allow the
-manifest, icons and scripts through the proxy. Do not cache authenticated
-responses. Offline navigation shows a connection message, never a cached
-office, old requests, chat history or an offline command queue.
-
-After signing in, choose **App installeren** in the banner or under Account.
-Dismissal snoozes the banner for seven days. Chrome and Edge can supply a
-native install prompt; the browser decides when it is available. On iPhone,
-open in Safari, choose Share, Add to Home Screen, then open the installed app.
-On Android use Chrome's Add to Home screen / Install; on Windows use the
-install icon in Edge or Chrome. Mobile navigation uses six icon-only tabs
-with accessible names and safe-area spacing. Pinch controls the office
-camera, not page scale. **Team** and **Jij bent nodig** start collapsed
-with counts visible. Expand the latter to see requests; a request notification
-opens it directly. Under **Takenbord**, open any task for its own dated steps.
-
-Open tabs and installed apps compare the loaded build with the existing
-uncached session check every 30 seconds while visible, on return and on
-reconnection. A changed version or CI commit shows **Nu verversen** at the
-top instead of reloading automatically. A container restart still ends
-in-memory sessions, so the banner can also appear above login. The first
-deployment introducing this feature needs a manual refresh in older clients.
-Build and run with the same `VERSION` and `SPACE_COMMIT` (the Dockerfile
-uses the `GIT_COMMIT` build argument for both stages).
-
-In live mode choose **Account → Meldingen inschakelen** separately on each
-device. Notification permission is requested only from that action. The
-server generates and stores its VAPID pair and device subscriptions encrypted
-in the existing SQLite database. No new secret, inbound VM port or third-party
-SDK is required. The server needs outbound HTTPS to the device browser's push
-service (Apple, Google, Mozilla or Microsoft). Push is optional; the live
-portal and in-app counters work without it. Preserve `APP_KEY` and the database
-across container updates. The device registration is removed on explicit
-logout, opt-out, owner reset or a permanent endpoint rejection; it expires
-after a year. An opted-in device can get generic alerts even while signed
-out by session timeout. Opening any details still requires login.
-
-The icon count combines fresh confirmed requests with unread portal replies
-from Henk. A visible chat clears only replies brought into view. No Discord
-transcript, agent name, task title, prompt or answer is placed in the push
-payload. Repeated snapshots, unconfirmed prompts, advisory questions and
-demo events do not generate push. iOS/iPadOS 16.4+ requires an installed
-Home Screen app and notification permission. Where numeric badges aren't
-supported (including many Android launchers), the OS may show a notification
-dot instead. The title and chat button also show counts. Closed apps update
-on visible pushes, not silent background refreshes; reopening reconciles counts.
-
-Upgrade the app **before** the [0.0.23 chat bridge](collector/README.md#protected-replies-0023).
-The 0.0.22 monitoring collector and observer need no change for this update.
-Older bridges still support text but cannot selectively mask replies. Back up SQLite before
-upgrading; restore that backup and matching old collector for a downgrade.
-
-### Upgrade, backup, migration and recovery
-
-Stop the stack and back up the complete `DATA_PATH` folder and the protected
-Dockhand settings separately before an update. Pull and recreate with the same
-path, check `/healthz`, then sign in. For restoration stop the stack, restore
-the folder with its original permissions, restore the matching `APP_KEY` and
-image tag and start it again. To move data, stop first, copy the entire folder
-to a new empty persistent directory, compare the copies, change `DATA_PATH`,
-then deploy. Keep the original until verified. Changing the variable alone
-does **not** move data. The first demo had no database to migrate.
-
-If all login methods are lost, a trusted host operator can stop the stack,
-back it up, set a new `SETUP_KEY` in its environment, and run
-`docker compose run --rm --no-deps space node server/recover.ts --reset-owner`
-from the same stack with the same settings. This deletes the owner credentials,
-not events. On startup with no owner the app clears portal chat history.
-Start the stack, enroll again and remove the setup key.
-
-## Local design preview
-
-Use Node.js 24 LTS and npm. From the checkout:
+From a checkout with Node.js 24 and npm:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the loopback address Vite prints. Stop with Ctrl+C. Vite development mode
-only runs the simulator, without login or real data. Never publish the dev server.
-Refreshing resets the in-memory simulation.
-To update, switch to the reviewed revision, repeat `npm ci` and restart.
+Open the loopback URL printed by Vite. Select **Simulatie → Overleg en pauze** to watch agents change rooms, or **40 agenten** to see a larger team. Press `Ctrl+C` to stop. This local preview has no login or live connection. Do not expose it on a network. To save settings or try sign-in, use the Docker deployment with `OFFICE_MODE=demo`.
 
-Select a name, desk, character or request to focus it. Use Tab and Enter to reach the
-same operations without a mouse. Escape closes the inspector. Drag to orbit, scroll to
-zoom, or use the camera buttons. With a desk label or camera button focused, use
-arrow keys to orbit and tilt, and +/− to zoom. Reset returns to the whole room.
-The office opens on desktop and phones. **Lijst** remains available and
-replaces the canvas without WebGL 2. Reduced motion skips camera flights
-and character animation. The clock and lighting use Amsterdam time (day: 07:00–19:00).
+### Installation (self-hosted)
 
-Each agent's opaque ID determines its robot's finish, headgear, eyes and badge.
-The same design appears in the lightweight roster and inspector, even after the
-roster changes. The robot redesign is browser-only; collector 0.0.10 remains compatible.
+Use Docker Compose on Linux, a persistent local directory and an HTTPS origin behind a reverse proxy. For Unraid or Dockhand, follow the [stack setup](GUIDE.md#unraid-and-dockhand).
 
-The scenario selector offers the working day, a handoff, meetings and breaks,
-twelve agents, old observations and a lost connection. Select **Overleg en pauze**
-to see four agents at the meeting table and three on the sofa, then a shared
-break after 15 seconds and the return to desks after 30 seconds. The office
-reserves individual seats and expands the shared area for larger teams.
-For live meetings, use a [gateway-hosted Hermes Group Chat](collector/README.md#live-meetings)
-with the updated collector and observer. Ordinary task delegation is not a meeting.
-**Vragen en verzoeken** shows an agent using a tool while a different task
-needs input. **Jij bent nodig** counts confirmed task questions and live
-blocking prompts separately. Only a live blocking prompt raises a hand.
-Discord hints and unconfirmed prompts do not count. Upgrade the server before
-the [0.0.12 collector](collector/README.md#requests-and-discord-questions).
-In the working day, tools change every 15 seconds, a visitor
-leaves after 40 seconds and the one-minute cycle repeats. The samples are invented
-test fixtures. Names, requests and summaries are not real user data.
+1. Copy [.env.example](.env.example) to `.env` beside [docker-compose.yml](docker-compose.yml). Keep it private. Set `AI_AGENT_SPACE_TAG=beta` to try the published beta. The Compose default, `latest`, requires a published stable image.
+2. Create the directory named by `DATA_PATH` on the **Docker host** and grant the configured UID/GID write access. Set the exact `PUBLIC_ORIGIN`. Run `openssl rand -hex 32` **three times** and use a different result for each of `APP_KEY`, `SETUP_KEY` and `COLLECTOR_TOKEN`.
+3. Pick `OFFICE_MODE=demo` for an authenticated trial or `live` for real observations. Configure [HTTPS and streaming](GUIDE.md#nginx-proxy-manager-and-isolated-network). Sign in to GHCR with package read access if required.
+4. Start the stack and check the HTTP status. Substitute your host port if you changed it.
+
+   ```sh
+   docker compose up -d
+   curl -i http://127.0.0.1:3080/healthz
+   ```
+
+5. Expect **204 No Content**. Open the HTTPS origin, enter the setup key and register a sign-in method. Clear `SETUP_KEY`, run `docker compose up -d` again and sign back in. Add a second way to sign in under **Account**.
+6. For live monitoring, [install the collector and enable the observer](collector/README.md#install-and-verify) on the Hermes VM. An empty live office is normal before the first delivery. Demo and live layouts are stored separately.
+
+### Install as an app
+
+Choose **Account → App installeren** in a supported browser. On iPhone or iPad, use Safari → Share → Add to Home Screen. Sign in to the installed app separately. [Notifications are optional](GUIDE.md#install-the-app-and-enable-notifications). Without WebGL 2, the app opens **Lijst** instead of the office.
+
+## Configuration
+
+| Setting | What to configure |
+|---|---|
+| `AI_AGENT_SPACE_TAG` | Image channel or pinned version. See [Stable and beta](#stable-and-beta). |
+| `DATA_PATH`, `PUID`, `PGID` | Existing absolute host directory and its writable UID/GID (default `99:100`). The container mounts it at `/data`. |
+| `PUBLIC_ORIGIN`, `WEB_PORT` | Browser origin without a trailing slash, e.g. `https://agents.example.org`. Port `3080` on the host forwards to `3000` in the container. |
+| `APP_KEY`, `SETUP_KEY` | Persistent encryption key and temporary owner enrollment key. Back up the former separately and clear the latter after setup. |
+| `OFFICE_MODE`, `SOURCE_ID`, `COLLECTOR_TOKEN` | `live` or `demo`, one source ID (default `office`) and a dedicated ingestion token. Match the source and token on the VM. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Optional. Set all three for [Authentik](GUIDE.md#access-policy); register the exact callback at `/auth/callback` on your origin. |
+| `CHAT_BRIDGE_TOKEN`, `WIKI_GITHUB_TOKEN` | Optional, independent credentials for [chat](GUIDE.md#optional-chat-with-henk) and [wiki access](GUIDE.md#wiki). Leave blank to disable. |
+
+## Running it
+
+| Task | Command or check |
+|---|---|
+| Start or recreate | `docker compose up -d` |
+| Check the container | `docker compose ps` and `curl -i http://127.0.0.1:3080/healthz` |
+| Check live data | Sign in and verify a fresh observation. A healthy database does not prove the collector is connected. |
+| Inspect logs | `docker compose logs --tail=100 space` |
+| Stop | `docker compose down` |
+| Update | Take a stopped backup, then `docker compose pull` and `docker compose up -d`. Check health, sign in and choose **Nu verversen** if offered. |
+
+### Nginx Proxy Manager and isolated network
+
+Terminate TLS at the proxy. Preserve `Host` and `Authorization`, disable buffering and caching on `/api/v1/live`, and allow the stream to stay open. The VM makes outbound HTTPS requests; no inbound Hermes port is needed. See the [network table, SSE settings and ingestion probe](GUIDE.md#nginx-proxy-manager-and-isolated-network).
+
+## Data and backups
+
+SQLite lives at `/data/space.sqlite`. Stop the stack before copying **all of `DATA_PATH`**, including journal files. Store the protected configuration and matching `APP_KEY` separately. To restore, stop the stack, restore the folder and permissions, reinstate the original key and matching image, then start and check sign-in and live data. Changing `DATA_PATH` alone does not move anything.
+
+[Migration and owner recovery](GUIDE.md#upgrade-backup-migration-and-recovery) · [Back up the VM collector separately](collector/README.md#update-rotate-stop-or-remove)
 
 ## Architecture
 
-`src/simulator.ts` produces [v1 events](EVENTS.md). `src/events.ts` validates them,
-keeps bounded history and derives fresh state. The React roster, inspector and lazy
-Three.js scene read only this projection. Dutch copy and sample text live in `src/nl.ts`.
-There are no remote assets or analytics. The install reminder uses a local
-timestamp. The browser manages its own push subscription. See [credits](CREDITS.md).
-
-In production `server/app.ts` receives the same schema, `server/store.ts` writes
-it to SQLite and `src/feed.ts` consumes the authenticated stream. History and
-current observations are distinct. Only send pre-sanitised summaries. The
-collector filters locally before enqueueing; the server never reads Hermes files.
-One installation accepts one source with many profiles, not multiple independent
-collectors sharing a token.
-
-## Checks and release boundaries
-
-```sh
-npm run build
-npm test
-npx playwright install --only-shell chromium
-npm run test:browser
+```mermaid
+flowchart LR
+  subgraph VM["Ubuntu VM"]
+    H["Hermes profiles and observer"] -->|Local observations| C["Read-only collector"]
+  end
+  C -->|Filtered events over HTTPS| P["Reverse proxy"]
+  P --> S["Node.js and Fastify"]
+  S <--> D[("SQLite")]
+  S -->|Authenticated SSE via proxy| W["React office and list"]
 ```
 
-Browser tests serve the compiled build through a temporary Node server. CI jobs require Flux76HQ
-`self-hosted`, `linux`, `x64` runners with access to this repository. The demo
-job runs only for same-repository branches. Follow the [runner guide](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/infrastructure/github-runners.md)
-for Docker and Python prerequisites. Browser tests run inside the matching official
-Playwright container with no external network or host Chromium dependency. CI also builds the
-image and runs `node scripts/check-container.mjs <image>` with a private test bind.
-`npm ci` configures `.githooks` for this worktree unless another hooks path exists.
-All paths except Markdown and text docs are protected. Stage changes, run `npm run bump`,
-then `git add VERSION` before committing. The helper raises the patch once against `HEAD`;
-CI compares to the PR base. Target `beta`; only the owner promotes `beta` to `main` via PR.
-The owner configures the default branch and required protection checks in GitHub.
-Pushes to `beta` publish GHCR `beta` and `beta-<sha>` for amd64 and arm64. A
-`vX.Y.Z` tag matching `VERSION` on the stable branch publishes `X.Y.Z`, `latest`
-and `stable`. PR builds do not push an image.
+The collector filters metadata before queuing it. The server validates the [v1 event contract](EVENTS.md), keeps bounded history and streams changes to the browser. The simulator uses the same format. The 3D view loads Three.js and React Three Fiber on demand. One installation monitors one source, one Hermes root and one board.
 
-See [engineering scope and measurements](app-engineering-conformance.md).
+## Stable and beta
+
+| Channel | Image tags on `ghcr.io/flux76hq/ai-agent-space` | Published by |
+|---|---|---|
+| Beta | `beta`, `beta-<commit SHA>` | A push to `beta` |
+| Stable | `latest`, `stable`, `X.Y.Z` | A matching `vX.Y.Z` tag on a commit reachable from `main` |
+
+Use separate data directories for stable and beta. A merge into `main` alone does **not** publish a stable image. See the [release notes](CHANGELOG.md), [version file](VERSION) and [publication workflow](.github/workflows/publish.yml).
+
+## Contributing
+
+Target `beta` with a same-repository pull request. Only `beta` can be promoted to `main`. With dependencies installed, run `npm run build`, `npm test`, then `npm run test:browser` after `npx playwright install --only-shell chromium`. See [versioning and CI](GUIDE.md#checks-and-release-boundaries) and [engineering notes](app-engineering-conformance.md).
+
+## Privacy and security
+
+One owner can sign in with a passkey, a password plus TOTP, or OIDC. Password sign-in can be disabled after setting up a working alternative. The monitor does not export prompts, transcripts, file contents or tool output. Keep secrets out of names and task titles. No runtime analytics, remote fonts or CDNs are required.
+
+### Optional chat with Henk
+
+Chat is **off by default**. Unlike monitoring, it can instruct the default agent to act with its existing permissions. Schedule and wiki requests start as drafts; review them before sending. The portal retains encrypted chat and attachments for seven days. Hermes and its providers have their own retention policies. See [bridge setup, proxy limits and file handling](GUIDE.md#optional-chat-with-henk).
+
+## Support AI Agent Space
+
+If AI Agent Space helps you run your team, you can support development on [Buy Me a Coffee](https://buymeacoffee.com/flux76) or [Ko-fi](https://ko-fi.com/flux76).
+
+## License
+
+No project license has been selected. All rights reserved. See [credits and third-party licenses](CREDITS.md) for the components and artwork.
+
+---
+
+<div align="center">
+<sub>Made with ❤️ in the Netherlands by <a href="https://flux76.com">Flux76</a></sub>
+</div>
