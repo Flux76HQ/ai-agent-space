@@ -481,11 +481,22 @@ clears the manual view and restores the initial framing.
 
 ### Wiki
 
-This optional reader targets the repository specified in [server/wiki.ts](server/wiki.ts).
-It is not a general-purpose GitHub browser. Leave `WIKI_GITHUB_TOKEN` empty
-unless you have access to that repository. If enabled, use a fine-grained
-token limited to **Contents: read-only** on that repository only. Only the signed-in
-owner can read `/api/v1/wiki`. The server checks `main` when opening or refreshing
+The optional reader uses **one GitHub.com repository of your choice**. Keep
+`agent-wiki/home.md` and its related pages and images on the `main` branch.
+Configure the following in your private environment or stack editor:
+
+- `WIKI_GITHUB_REPOSITORY`: `owner/repository`, for example `example/guide`. Do not enter a URL or a branch.
+- `WIKI_GITHUB_TOKEN`: a fine-grained token limited to **Contents: read-only** on that repository only. Never put the token in the repository name or URL.
+- `WIKI_JS_ORIGIN`: optional HTTPS origin, for example `https://wiki.example.org`, without a path or trailing slash. This only maps links in chat; the server does not send the token to Wiki.js.
+
+**Upgrading from 0.0.30 or earlier:** update the Compose definition as well
+as the environment, add the repository name alongside your existing token
+and recreate the container. With either setting missing, the wiki stays
+disabled and the rest of the portal keeps working. Leave both blank to opt out.
+Open **Wiki** and confirm that the expected home page appears.
+
+Only the signed-in owner receives the link settings and can read `/api/v1/wiki`.
+The server checks `main` when opening or refreshing
 a page and caches a revision in memory. It downloads one ZIP per revision, keeps
 Markdown and images under `agent-wiki/` only (64 MiB combined), and writes nothing
 to disk. Allow outbound HTTPS to api.github.com and codeload.github.com.
@@ -519,7 +530,7 @@ from owner authentication. Do not log request/response bodies.
 The browser reads and posts text and optional attachments at `/api/v1/chat` with an owner session.
 Send with Enter (Shift+Enter inserts a line break) or the send button.
 Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
-the configured agent wiki, Wiki.js, `#wiki/` or `agent-wiki/` open in the
+the configured GitHub repository or Wiki.js origin, `#wiki/` or `agent-wiki/` open in the
 portal's Wiki tab instead, showing the current version. Chat HTML remains text.
 
 With the 0.0.23 bridge, a reply can show **[REDACTED]** in place of a

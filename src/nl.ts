@@ -321,7 +321,7 @@ export const nl = {
   madeBy: (year: number) => `© ${year} Flux76, Nederland 🇳🇱`,
   releaseNotes: 'Wat is er nieuw?',
   releaseText:
-    'AI Agent Space is nu beschikbaar in het Nederlands en Engels. De app volgt je browsertaal. Kies zelf een taal bij het inloggen of via Account → Taal.',
+    'Je kiest nu zelf de GitHub-repository voor de wiki. Stel bij een bestaande koppeling ook WIKI_GITHUB_REPOSITORY in op de server.',
   supportDocs: 'Handleiding & ondersteuning',
   feedback: 'Feedback of probleem melden',
   moreApps: 'Meer apps van Flux76',
@@ -345,7 +345,8 @@ export const nl = {
   wikiMatches: (count: number) => `${count} ${count === 1 ? 'resultaat' : 'resultaten'}`,
   wikiEmpty: 'Geen pagina’s gevonden.',
   wikiMissing: 'Deze pagina bestaat niet meer of de link klopt niet.',
-  wikiDisabled: 'De wiki is niet gekoppeld. Stel WIKI_GITHUB_TOKEN in op de server.',
+  wikiDisabled:
+    'De wiki is niet gekoppeld. Stel WIKI_GITHUB_REPOSITORY en WIKI_GITHUB_TOKEN in op de server.',
   wikiFailed: 'De wiki kon niet worden geladen.',
   wikiRefresh: 'Vernieuwen',
   wikiContents: 'Op deze pagina',
@@ -356,8 +357,8 @@ export const nl = {
   wikiPreview: 'Controleren in chat',
   wikiDraft: 'Rond eerst je bestaande bericht aan Henk af of maak het concept leeg.',
   wikiLength: 'Maak je verzoek korter. Het chatbericht mag maximaal 4000 tekens bevatten.',
-  wikiInstruction:
-    'Henk, controleer de actuele versie en vraag writer om een pull request in Flux76HQ/wiki-for-agents. Stuur de PR-link terug ter beoordeling door de eigenaar. Niet zelf samenvoegen.',
+  wikiInstruction: (repository: string) =>
+    `Henk, controleer de actuele versie en vraag writer om een pull request in ${repository}. Stuur de PR-link terug ter beoordeling door de eigenaar. Niet zelf samenvoegen.`,
   wikiDocument: 'Document',
   wikiRevision: 'Gelezen versie',
   wikiRequest: 'Verzoek',

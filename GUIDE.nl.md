@@ -520,10 +520,21 @@ wist de handmatige weergave en herstelt het oorspronkelijke beeld.
 
 ### Wiki
 
-Deze optionele lezer is bedoeld voor de repository in [server/wiki.ts](server/wiki.ts).
-Het is geen algemene GitHub-browser. Laat `WIKI_GITHUB_TOKEN` leeg tenzij je toegang
-tot die repository hebt. Gebruik bij inschakeling een fijnmazig token met alleen
-**Contents: read-only** voor die ene repository. Alleen de ingelogde eigenaar kan
+De optionele wikilezer gebruikt **één GitHub.com-repository naar keuze**.
+Plaats `agent-wiki/home.md`, de andere pagina's en afbeeldingen op de branch
+`main`. Vul dit in je afgeschermde omgevingsinstellingen of stackeditor in:
+
+- `WIKI_GITHUB_REPOSITORY`: `eigenaar/repository`, bijvoorbeeld `example/guide`. Vul geen URL of branch in.
+- `WIKI_GITHUB_TOKEN`: een fijnmazig token met alleen **Contents: read-only** voor die ene repository. Zet het token nooit in de repositorynaam of de URL.
+- `WIKI_JS_ORIGIN`: optioneel HTTPS-adres, bijvoorbeeld `https://wiki.example.org`, zonder pad of afsluitende slash. Dit dient alleen voor herkenning van chatlinks. De server stuurt het token niet naar Wiki.js.
+
+**Bijwerken vanaf 0.0.30 of ouder:** werk de Compose-definitie én de
+omgevingsinstellingen bij, voeg de repositorynaam naast het bestaande token
+toe en maak de container opnieuw aan. Ontbreekt een van beide instellingen,
+dan blijft de wiki uit en werkt de rest van het portaal gewoon. Laat beide
+leeg als je geen wiki gebruikt. Open **Wiki** en controleer de startpagina.
+
+Alleen de ingelogde eigenaar ontvangt de linkinstellingen en kan
 `/api/v1/wiki` lezen. De server controleert `main` wanneer je een pagina opent of
 vernieuwt en bewaart een revisie in het geheugen. Per revisie downloadt de server
 één ZIP-bestand. Alleen Markdown en afbeeldingen onder `agent-wiki/` blijven bewaard
@@ -564,7 +575,7 @@ van de eigenaar voor `/api/v1/chat` nooit op. Log de inhoud van aanvragen en ant
 De browser leest en verstuurt tekst en optionele bijlagen via `/api/v1/chat` met
 een sessie van de eigenaar. Verstuur met Enter (Shift+Enter voegt een nieuwe regel
 in) of met de verzendknop. Gewone HTTP(S)-URL's en Markdown-links openen in een
-nieuw tabblad. Links naar artikelen in de ingestelde agentwiki, Wiki.js, `#wiki/`
+nieuw tabblad. Links naar artikelen in de ingestelde GitHub-repository of op het ingestelde Wiki.js-adres, `#wiki/`
 of `agent-wiki/` openen de actuele versie op het tabblad Wiki van het portaal.
 HTML in de chat blijft gewone tekst.
 

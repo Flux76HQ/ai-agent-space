@@ -15,7 +15,7 @@ type Article = {
   body: string
 }
 type Heading = { id: string; title: string }
-type Ask = (text: string) => boolean
+type Ask = { prepare: (text: string) => boolean; repository: string }
 const home = '#wiki/home.md'
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 const link = (path: string) => '#wiki/' + encodePath(path)
@@ -181,7 +181,7 @@ function Change({
   const [blocked, setBlocked] = useState(false)
   const heading = headings.find((h) => h.id === section)
   const message = [
-    t.wikiInstruction,
+    t.wikiInstruction(ask.repository),
     `${t.wikiDocument}: agent-wiki/${path}`,
     `${t.wikiRevision}: ${revision}`,
     heading && `${t.wikiSection}: ${heading.title} (#${heading.id})`,
@@ -196,7 +196,7 @@ function Change({
         onSubmit={(event) => {
           event.preventDefault()
           if (!change.trim() || message.length > 4000) return
-          const prepared = ask(message)
+          const prepared = ask.prepare(message)
           setBlocked(!prepared)
           if (prepared) setChange('')
         }}

@@ -17,7 +17,9 @@ services:
       APP_KEY: ${APP_KEY:?Set APP_KEY to 32 random bytes in hex}
       COLLECTOR_TOKEN: ${COLLECTOR_TOKEN:?Set a separate random collector token}
       CHAT_BRIDGE_TOKEN: ${CHAT_BRIDGE_TOKEN:-}
+      WIKI_GITHUB_REPOSITORY: ${WIKI_GITHUB_REPOSITORY:-}
       WIKI_GITHUB_TOKEN: ${WIKI_GITHUB_TOKEN:-}
+      WIKI_JS_ORIGIN: ${WIKI_JS_ORIGIN:-}
       SOURCE_ID: ${SOURCE_ID:-office}
       OFFICE_MODE: ${OFFICE_MODE:-live}
       OIDC_ISSUER: ${OIDC_ISSUER:-}

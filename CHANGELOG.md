@@ -6,6 +6,20 @@ Each version has notes in both languages. For the first promotion from beta, inc
 
 Elke versie heeft toelichting in beide talen. Neem bij de eerste promotie van beta ook het [volledige appoverzicht](#v0029) mee.
 
+## v0.0.31
+
+### English
+
+**Choose your own wiki repository.** The reader, chat links and change requests now use server settings instead of a built-in repository and domain.
+
+**Upgrade:** if you use the wiki, update Compose and set `WIKI_GITHUB_REPOSITORY` alongside `WIKI_GITHUB_TOKEN`. Set `WIKI_JS_ORIGIN` for Wiki.js links in chat. Recreate the portal container. The wiki stays off without a repository and token. [Setup instructions](GUIDE.md#wiki).
+
+### Nederlands
+
+**Kies je eigen wikirepository.** De lezer, chatlinks en wijzigingsverzoeken gebruiken nu serverinstellingen in plaats van een vaste repository en domeinnaam.
+
+**Bijwerken:** gebruik je de wiki, werk dan Compose bij en stel `WIKI_GITHUB_REPOSITORY` in naast `WIKI_GITHUB_TOKEN`. Stel `WIKI_JS_ORIGIN` in voor Wiki.js-links in de chat. Maak de portaalcontainer opnieuw aan. Zonder repository en token blijft de wiki uit. [Installatie-instructies](GUIDE.nl.md#wiki).
+
 ## v0.0.30
 
 ### English

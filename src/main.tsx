@@ -624,7 +624,7 @@ function App({ session }: { session?: Session }) {
             <span>{t.city}</span>
             <b>{time(now)}</b>
           </div>
-          {session?.chat && !demo && <Chat ref={chatRef} {...chat} />}
+          {session?.chat && !demo && <Chat ref={chatRef} {...chat} wikiLinks={session.wiki} />}
           {!session && <LanguagePicker />}
           {session && (
             <button
@@ -783,7 +783,14 @@ function App({ session }: { session?: Session }) {
         </aside>
         {page === 'wiki' ? (
           <Suspense fallback={<p role="status">{t.wikiLoading}</p>}>
-            <Wiki hash={hash} ask={session?.chat && !demo ? prepare : undefined} />
+            <Wiki
+              hash={hash}
+              ask={
+                session?.chat && !demo && session.wiki
+                  ? { prepare, repository: session.wiki.repository }
+                  : undefined
+              }
+            />
           </Suspense>
         ) : page !== 'office' && page !== 'list' ? (
           <Views

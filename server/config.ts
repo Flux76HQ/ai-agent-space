@@ -31,7 +31,21 @@ export function config(env: NodeJS.ProcessEnv) {
     APP_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
     SETUP_KEY: z.string().min(32).or(z.literal('')).default(''),
     COLLECTOR_TOKEN: z.string().min(32),
+    WIKI_GITHUB_REPOSITORY: z
+      .string()
+      .trim()
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/(?!\.{1,2}$)[a-z0-9._-]{1,100})?$/i)
+      .default(''),
     WIKI_GITHUB_TOKEN: z.string().trim().default(''),
+    WIKI_JS_ORIGIN: z
+      .string()
+      .trim()
+      .refine((value) => {
+        if (!value) return true
+        const url = URL.parse(value)
+        return url?.protocol === 'https:' && url.origin === value
+      })
+      .default(''),
     CHAT_BRIDGE_TOKEN: z
       .string()
       .regex(/^(?:[a-f0-9]{64})?$/)
@@ -52,6 +66,10 @@ export function config(env: NodeJS.ProcessEnv) {
       `Check required settings in .env: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`,
     )
   const cfg = parsed.data
+  if (!!cfg.WIKI_GITHUB_REPOSITORY !== !!cfg.WIKI_GITHUB_TOKEN)
+    console.warn(
+      'Wiki disabled: set both WIKI_GITHUB_REPOSITORY and WIKI_GITHUB_TOKEN or leave both empty.',
+    )
   validatePath(cfg.DATA_PATH)
   origin(cfg.PUBLIC_ORIGIN)
   if (new Set([cfg.APP_KEY, cfg.SETUP_KEY, cfg.COLLECTOR_TOKEN]).size !== 3)
@@ -73,3 +91,8 @@ export function config(env: NodeJS.ProcessEnv) {
   return cfg
 }
 export type Config = ReturnType<typeof config>
+
+export function wikiLinks(cfg: Config) {
+  if (!cfg.WIKI_GITHUB_REPOSITORY || !cfg.WIKI_GITHUB_TOKEN) return undefined
+  return { repository: cfg.WIKI_GITHUB_REPOSITORY, origin: cfg.WIKI_JS_ORIGIN || undefined }
+}

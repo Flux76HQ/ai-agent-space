@@ -14,7 +14,7 @@ import {
 import * as oidc from 'openid-client'
 import { Secret, TOTP } from 'otpauth'
 import { z } from 'zod'
-import type { Config } from './config.ts'
+import { wikiLinks, type Config } from './config.ts'
 import { buildId } from './release.ts'
 
 const random = () => randomBytes(32).toString('base64url')
@@ -183,6 +183,7 @@ export function installAuth(
             recent: canEnroll(g),
             demo: cfg.OFFICE_MODE === 'demo',
             chat: cfg.OFFICE_MODE === 'live' && !!cfg.CHAT_BRIDGE_TOKEN,
+            wiki: wikiLinks(cfg),
             beta: cfg.AI_AGENT_SPACE_TAG.includes('beta'),
           }
         : {}),

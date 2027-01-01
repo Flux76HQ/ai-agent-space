@@ -31,6 +31,7 @@ export interface Session {
   recent?: boolean
   demo?: boolean
   chat?: boolean
+  wiki?: { repository: string; origin?: string }
   beta?: boolean
 }
 export function UpdateNotice() {

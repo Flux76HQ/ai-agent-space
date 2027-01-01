@@ -18,7 +18,14 @@ test.beforeEach(async ({ page }, info) => {
   const live = ['live:', 'wiki:', 'planning:', 'chat:', 'sessions:'].some((prefix) =>
     info.title.startsWith(prefix),
   )
-  app = await buildApp({ ...cfg, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
+  const wiki = info.title.startsWith('wiki:')
+    ? {
+        WIKI_GITHUB_TOKEN: secret(),
+        WIKI_GITHUB_REPOSITORY: 'example/guide',
+        WIKI_JS_ORIGIN: 'https://wiki.example.org',
+      }
+    : {}
+  app = await buildApp({ ...cfg, ...wiki, OFFICE_MODE: live ? 'live' : 'demo' }, ':memory:')
   await app.listen({ host: '127.0.0.1', port: 4198 })
   if (info.title.startsWith('live:')) return
   const post = async (path: string, data: object) => {
@@ -540,6 +547,7 @@ test('wiki: follows Markdown links and sends a scoped request only after confirm
   await page.getByText('Controleren in chat').click()
   const chat = page.getByRole('dialog', { name: 'Chat met Henk' })
   const draft = await chat.getByRole('textbox').inputValue()
+  expect(draft).toContain('pull request in example/guide')
   expect(draft).toContain('agent-wiki/a/overzicht.md')
   expect(draft).toContain(revision)
   expect(draft).toContain('Sectie: Herstel')
@@ -554,13 +562,15 @@ test('wiki: follows Markdown links and sends a scoped request only after confirm
     data: {
       id: job.id,
       status: 'answered',
-      text: 'Zie https://example.org/docs. [Start](https://github.com/Flux76HQ/wiki-for-agents/blob/main/agent-wiki/home.md) [Uitleg](https://wiki.zbonline.nl/nl/agent-wiki/a/overzicht#herstel) [Ongeldig](javascript:alert)',
+      text: 'Zie https://example.org/docs. [Start](https://github.com/Example/Guide/blob/main/agent-wiki/home.md) [Uitleg](https://wiki.example.org/nl/agent-wiki/a/overzicht#herstel) [Ander](https://github.com/example/other/blob/main/agent-wiki/home.md) [Extern](https://docs.example.org/nl/agent-wiki/home) [Ongeldig](javascript:alert)',
     },
   })
   const external = chat.getByRole('link', { name: 'https://example.org/docs' })
   await expect(external).toHaveAttribute('href', 'https://example.org/docs')
   await expect(external).toHaveAttribute('target', '_blank')
   await expect(chat.getByRole('link', { name: 'Ongeldig' })).toHaveCount(0)
+  await expect(chat.getByRole('link', { name: 'Ander' })).toHaveAttribute('target', '_blank')
+  await expect(chat.getByRole('link', { name: 'Extern' })).toHaveAttribute('target', '_blank')
   await expect(chat.getByRole('link', { name: 'Uitleg' })).toHaveAttribute(
     'href',
     '#wiki/a/overzicht.md#herstel',
