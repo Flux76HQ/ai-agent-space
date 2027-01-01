@@ -2,7 +2,6 @@
   "id": "/",
   "name": "AI Agent Space",
   "short_name": "Agent Space",
-  "lang": "nl",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

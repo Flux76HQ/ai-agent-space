@@ -1,13 +1,11 @@
 import { useEffect, useId, useState } from 'react'
 import { ChevronDown, ChevronRight, History } from 'lucide-react'
-import { stamp } from './clock'
 import { sessionStepLimit, type Agent, type SessionStep } from './events'
-import { describe, localizeCaption, t } from './nl'
+import { useLanguage } from './i18n'
 import { request } from './request'
 
-const tools = { ...t.tools, ...t.taskTool }
-
 function SessionLog({ agent, id, live }: { agent: Agent; id: string; live: boolean }) {
+  const { t, stamp, tools, describe, localizeCaption } = useLanguage()
   const [saved, setSaved] = useState<SessionStep[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -89,6 +87,7 @@ function SessionLog({ agent, id, live }: { agent: Agent; id: string; live: boole
 }
 
 export function SessionHistory({ agent, live }: { agent: Agent; live: boolean }) {
+  const { t, locale, stamp } = useLanguage()
   const [selected, select] = useState<string>()
   const prefix = useId()
   const ids = new Set([
@@ -131,7 +130,7 @@ export function SessionHistory({ agent, live }: { agent: Agent; live: boolean })
                     <strong>{t.sessionHistory}</strong> · {t.sessionRef(id)}
                     {session?.model && ` · ${session.model}`}
                     {session?.tokens !== undefined &&
-                      ` · ${t.tokens}: ${session.tokens.toLocaleString('nl-NL')}`}
+                      ` · ${t.tokens}: ${session.tokens.toLocaleString(locale)}`}
                   </small>
                   <SessionLog agent={agent} id={id} live={live} />
                 </>

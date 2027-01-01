@@ -17,7 +17,7 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/browser'
-import { t } from './nl'
+import { LanguagePicker, useLanguage } from './i18n'
 import { About } from './About'
 
 export interface Session {
@@ -34,6 +34,7 @@ export interface Session {
   beta?: boolean
 }
 export function UpdateNotice() {
+  const { t } = useLanguage()
   return (
     <div className="update-notice row" role="status">
       <RefreshCw size={18} aria-hidden="true" />
@@ -48,6 +49,7 @@ export function hasUpdate(session: Session) {
 }
 
 export function Access({ children }: { children: (session: Session) => ReactNode }) {
+  const { t } = useLanguage()
   const [status, set] = useState<Session>()
   const [failed, fail] = useState(false)
   useEffect(() => {
@@ -93,6 +95,7 @@ export function Access({ children }: { children: (session: Session) => ReactNode
   if (failed)
     return (
       <div className="gate">
+        <LanguagePicker />
         <button onClick={() => location.reload()}>
           {t.transport} {t.retry}
         </button>
@@ -120,6 +123,7 @@ export function Account({
   close?: () => void
   customize?: (page: 'appearance' | 'seating') => void
 }) {
+  const { t } = useLanguage()
   const [step, set] = useState<'method' | 'password' | 'code' | 'about'>('method')
   const [error, fail] = useState(false),
     [busy, lock] = useState(false)
@@ -200,6 +204,7 @@ export function Account({
       <h2>{title}</h2>
       {error && <p role="alert">{t.denied}</p>}
       <fieldset disabled={busy}>
+        <LanguagePicker />
         {setup || step === 'password' || step === 'code' ? (
           <form
             key={step}

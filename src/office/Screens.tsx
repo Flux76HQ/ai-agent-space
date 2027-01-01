@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import type { Agent, OfficeView } from '../events'
-import { t, describe } from '../nl'
+import { useLanguage } from '../i18n'
 import { back, type Station } from './layout'
 
 function display(width: number, height: number) {
@@ -18,6 +18,7 @@ function display(width: number, height: number) {
   return { ctx, texture }
 }
 export function Board({ totals }: { totals: OfficeView['totals'] }) {
+  const { t } = useLanguage()
   const { done, running, failed, waiting } = totals ?? {}
   const texture = useMemo(() => {
     const { ctx, texture } = display(1024, 512)
@@ -36,7 +37,7 @@ export function Board({ totals }: { totals: OfficeView['totals'] }) {
       ctx.fillText(title, x, 422, 237)
     })
     return texture
-  }, [done, running, failed, waiting])
+  }, [done, running, failed, waiting, t])
   useEffect(() => () => texture.dispose(), [texture])
   return (
     <mesh position={[0, 2.78, back + 0.25]}>
@@ -55,6 +56,7 @@ export function Monitor({
   station: Station
   onClick: () => void
 }) {
+  const { describe } = useLanguage()
   const { x, z, yaw, round } = station
   const state = agent.state
   const task = agent.task

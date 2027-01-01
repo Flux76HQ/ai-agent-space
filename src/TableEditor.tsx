@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Agent } from './events'
-import { t } from './nl'
+import { useLanguage } from './i18n'
+import { messages } from './language'
 import {
   assignment,
   isOutfit,
@@ -21,7 +22,7 @@ import { Portrait } from './Portrait'
 
 async function prepareLogo(file: File) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)
-    throw Error(t.logoError)
+    throw Error('Unsupported logo type or size')
   const image = await createImageBitmap(file)
   try {
     const canvas = document.createElement('canvas')
@@ -33,7 +34,7 @@ async function prepareLogo(file: File) {
       const logo = canvas.toDataURL('image/png')
       if (logo.length <= maxLogoLength) return logo
     }
-    throw Error(t.logoError)
+    throw Error('Logo exceeds storage limit')
   } finally {
     image.close()
   }
@@ -50,10 +51,11 @@ export function TableEditor({
   edit: (next: Wardrobe) => void
   busy: (state: boolean) => void
 }) {
+  const { t } = useLanguage()
   const projects = draft.projects ?? []
   const [selected, select] = useState(projects[0]?.id ?? 'security')
   const [name, write] = useState('')
-  const [error, report] = useState('')
+  const [error, report] = useState<'' | 'logoError' | 'tableNameError'>('')
   const [rename, setRename] = useState('')
   const [confirm, ask] = useState(false)
   const [query, search] = useState('')
@@ -121,7 +123,7 @@ export function TableEditor({
     try {
       saveLogo(await prepareLogo(file))
     } catch {
-      report(t.logoError)
+      report('logoError')
     } finally {
       busy(false)
     }
@@ -129,7 +131,7 @@ export function TableEditor({
   function submit(value: string, existing?: Project) {
     const title = value.trim()
     const names = [
-      ...Object.values(t.teamTables),
+      ...Object.values(messages).flatMap((m) => Object.values(m.teamTables)),
       ...projects.filter((p) => p !== existing).map((p) => p.name),
     ]
     if (
@@ -137,7 +139,7 @@ export function TableEditor({
       /\p{C}/u.test(title) ||
       names.some((n) => n.toLowerCase() === title.toLowerCase())
     )
-      return report(t.tableNameError)
+      return report('tableNameError')
     if (existing) {
       update({ name: title })
       setRename('')
@@ -273,7 +275,7 @@ export function TableEditor({
           {logo && <button onClick={() => saveLogo()}>{t.removeLogo}</button>}
         </div>
         <small>{t.logoHelp}</small>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{t[error]}</p>}
         {project && (
           <label>
             {t.tableManager}

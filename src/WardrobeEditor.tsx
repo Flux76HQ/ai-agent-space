@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { ArrowLeft, Check, Plus, X } from 'lucide-react'
 import type { Agent } from './events'
-import { t } from './nl'
+import { useLanguage } from './i18n'
 import { Portrait } from './Portrait'
 import { TableEditor } from './TableEditor'
 import { request } from './request'
@@ -39,7 +39,6 @@ type Props = {
   close: () => void
   back: () => void
 }
-const title = (key: string) => (isOutfit(key) ? t.roleNames[key] : key.slice(7))
 function Choice<K extends string>({
   label,
   values,
@@ -74,6 +73,8 @@ function Choice<K extends string>({
 }
 
 export function WardrobeEditor({ agents, section, initial, update, close, back }: Props) {
+  const { t } = useLanguage()
+  const title = (key: string) => (isOutfit(key) ? t.roleNames[key] : key.slice(7))
   const [draft, change] = useState(initial.data)
   const [revision, setRevision] = useState(initial.revision)
   const [status, report] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')

@@ -1,20 +1,11 @@
 import { zone } from './events'
 
-const clock = new Intl.DateTimeFormat('nl-NL', {
+const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: zone,
   hour: '2-digit',
-  minute: '2-digit',
+  hourCycle: 'h23',
 })
-export const stamp = new Intl.DateTimeFormat('nl-NL', {
-  timeZone: zone,
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-})
-export const time = (at: number | string) => clock.format(new Date(at))
-export const hour = (now: number) => Number(time(now).split(':')[0])
+export const hour = (now: number) => Number(clock.format(now))
 
 export function duration(seconds?: number) {
   if (seconds === undefined) return '—'

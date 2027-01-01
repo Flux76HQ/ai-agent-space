@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ingest, view, type Space } from './events'
 import { simulator, type Scenario } from './simulator'
-import { localizeCaption } from './nl'
+import { useLanguage } from './i18n'
+import { localizeSpace } from './language'
 import { sessionUrl } from './request'
 
 export function useFeed(demo: boolean, scenario: Scenario) {
+  const { t, localizeCaption } = useLanguage()
   const [now, setTime] = useState(Date.now)
   const [store, set] = useState<Space>(() =>
-    demo ? simulator(now, scenario)(now) : { agents: new Map() },
+    demo ? simulator(now, scenario, t)(now) : { agents: new Map() },
   )
   const [disconnected, mark] = useState(false)
   const [reconnect, retry] = useState(0)
   const [chat, setChat] = useState({ unread: 0, revision: 0 })
+  const demoText = demo ? t : undefined
   useEffect(() => {
-    if (demo) {
-      const run = simulator(Date.now(), scenario)
+    if (demoText) {
+      const run = simulator(Date.now(), scenario, demoText)
       const refresh = () => {
         const ms = Date.now()
         set(run(ms))
@@ -26,7 +29,7 @@ export function useFeed(demo: boolean, scenario: Scenario) {
     }
     const events = new EventSource(sessionUrl('/api/v1/live'))
     const update = (e: MessageEvent<string>) => {
-      const batch: unknown = JSON.parse(e.data, localizeCaption)
+      const batch: unknown = JSON.parse(e.data)
       if (!Array.isArray(batch)) throw Error('Invalid event batch')
       set((old) => batch.reduce<Space>(ingest, e.type === 'snapshot' ? { agents: new Map() } : old))
       setTime(Date.now())
@@ -54,6 +57,10 @@ export function useFeed(demo: boolean, scenario: Scenario) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [demo, scenario, reconnect])
-  return { data: view(store, now), now, disconnected, chat }
+  }, [demoText, scenario, reconnect])
+  const projected = useMemo(
+    () => (demo ? store : localizeSpace(store, localizeCaption)),
+    [demo, store, localizeCaption],
+  )
+  return { data: view(projected, now), now, disconnected, chat }
 }

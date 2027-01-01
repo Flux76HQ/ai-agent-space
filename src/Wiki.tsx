@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
-import { t } from './nl'
+import { useLanguage } from './i18n'
 import { request, sessionHeaders, sessionUrl } from './request'
 import './wiki.css'
 
@@ -100,6 +100,7 @@ const Navigation = memo(function Navigation({
   path: string
   revision: string
 }) {
+  const { t } = useLanguage()
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
   const [matches, setMatches] = useState<Match[]>()
@@ -173,17 +174,18 @@ function Change({
   anchor: string
   ask: Ask
 }) {
+  const { t } = useLanguage()
   const [section, setSection] = useState(anchor)
   useEffect(() => setSection(anchor), [anchor])
   const [change, setChange] = useState('')
   const [blocked, setBlocked] = useState(false)
   const heading = headings.find((h) => h.id === section)
   const message = [
-    'Henk, controleer de actuele versie en vraag writer om een pull request in Flux76HQ/wiki-for-agents. Stuur de PR-link terug ter beoordeling door Helmer. Niet zelf samenvoegen.',
-    `Document: agent-wiki/${path}`,
-    `Gelezen versie: ${revision}`,
-    heading && `Sectie: ${heading.title} (#${heading.id})`,
-    `Verzoek: ${change.trim()}`,
+    t.wikiInstruction,
+    `${t.wikiDocument}: agent-wiki/${path}`,
+    `${t.wikiRevision}: ${revision}`,
+    heading && `${t.wikiSection}: ${heading.title} (#${heading.id})`,
+    `${t.wikiRequest}: ${change.trim()}`,
   ]
     .filter(Boolean)
     .join('\n')
@@ -238,6 +240,7 @@ const Reader = memo(function Reader({
   anchor: string
   ask?: Ask
 }) {
+  const { t } = useLanguage()
   const body = useRef<HTMLDivElement>(null)
   const [headings, setHeadings] = useState<Heading[]>([])
   const markdown = useMemo(
@@ -315,11 +318,12 @@ const Reader = memo(function Reader({
 })
 
 export default function Wiki({ hash, ask }: { hash: string; ask?: Ask }) {
+  const { t } = useLanguage()
   const [file, slug = ''] = hash.slice(6).split('#')
   const path = decode(file)
   const [refresh, reload] = useState(0)
   const [loaded, setLoaded] = useState<{ path: string; page: Article }>()
-  const [error, fail] = useState('')
+  const [error, fail] = useState<'' | 'wikiDisabled' | 'wikiMissing' | 'wikiFailed'>('')
   const [loading, wait] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
@@ -334,17 +338,17 @@ export default function Wiki({ hash, ask }: { hash: string; ask?: Ask }) {
         if (!response.ok) {
           fail(
             response.status === 503
-              ? t.wikiDisabled
+              ? 'wikiDisabled'
               : response.status === 404
-                ? t.wikiMissing
-                : t.wikiFailed,
+                ? 'wikiMissing'
+                : 'wikiFailed',
           )
           return
         }
         const page: Article = await response.json()
         if (!controller.signal.aborted) setLoaded({ page, path })
       } catch {
-        if (!controller.signal.aborted) fail(t.wikiFailed)
+        if (!controller.signal.aborted) fail('wikiFailed')
       } finally {
         if (!controller.signal.aborted) wait(false)
       }
@@ -365,7 +369,7 @@ export default function Wiki({ hash, ask }: { hash: string; ask?: Ask }) {
           <p role="status">{t.wikiLoading}</p>
         ) : error ? (
           <p role="alert">
-            {error} <a href={home}>{t.wiki}</a>
+            {t[error]} <a href={home}>{t.wiki}</a>
           </p>
         ) : (
           loaded?.path === path && (

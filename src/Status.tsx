@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { State } from './events'
-import { describe } from './nl'
+import { useLanguage } from './i18n'
 
 const icons: Record<State['kind'], LucideIcon> = {
   working: Keyboard,
@@ -32,6 +32,7 @@ const icons: Record<State['kind'], LucideIcon> = {
   offline: Unplug,
 }
 export function Status({ state }: { state: State }) {
+  const { describe } = useLanguage()
   const Icon =
     state.kind === 'tool'
       ? { terminal: Terminal, browser: Globe, github: GitBranch, files: FileStack }[state.tool]

@@ -41,6 +41,76 @@ test.afterEach(async () => {
 const projected = (label: Locator) =>
   expect(label).toHaveAttribute('style', /translate\(/, { timeout: 45000 })
 
+test.describe('English browser', () => {
+  test.use({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
+
+  test('live: changes the setup language without discarding form data and remembers the override', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await page.getByLabel('Setup key').fill('not-a-credential')
+    await page.getByLabel('Language', { exact: true }).selectOption('nl')
+    await expect(page.getByLabel('Installatiesleutel')).toHaveValue('not-a-credential')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'nl')
+    await expect(page.getByLabel('Taal', { exact: true })).toHaveValue('nl')
+    await page.getByLabel('Taal', { exact: true }).selectOption('auto')
+    await expect(page.getByLabel('Setup key')).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Set up the first owner' })).toBeVisible()
+    await page.getByLabel('Language', { exact: true }).selectOption('nl')
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          if (!navigator.serviceWorker.controller) return null
+          return (await caches.match('/.space-language'))?.text()
+        }),
+      )
+      .toBe('nl')
+    await context.setOffline(true)
+    try {
+      await page.reload()
+      await expect(page.getByText(/Geen verbinding/)).toBeVisible()
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+
+  test('translates demo tasks, office settings and the mobile roster in place', async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+    )
+    await page.clock.setFixedTime(new Date())
+    await page.goto('/')
+    await expect(page.getByText('3D is unavailable. Showing the list instead.')).toBeVisible()
+    const agent = page.locator('.agent-summary').filter({ hasText: 'Finn' })
+    await expect(agent).toContainText('Developer')
+    await expect(agent).toContainText('Build search')
+    await expect(agent).toContainText('9,846')
+    await page.getByRole('button', { name: 'Account', exact: true }).click()
+    await page.getByRole('button', { name: 'Office layout' }).click()
+    await page.getByRole('button', { name: 'Project tables' }).click()
+    await page.getByLabel('New project name').fill('Mijn team')
+    await page.getByRole('button', { name: 'Add table' }).click()
+    await page.getByLabel('Table size').selectOption('12')
+    await page.getByRole('checkbox', { name: /Finn/ }).check()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Account', exact: true }).click()
+    await page.getByLabel('Language', { exact: true }).selectOption('nl')
+    await page.keyboard.press('Escape')
+    await expect(agent).toContainText('Ontwikkelaar · Mijn team')
+    await expect(agent).toContainText('9.846')
+    await expect(page.getByRole('navigation', { name: 'Hoofdnavigatie' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+})
+
 test('groups the list by role and combines board role and agent filters with total work time', async ({
   page,
 }) => {
@@ -209,6 +279,12 @@ test('sessions: matches the active session by ID and keeps past tasks separate a
   await expect(row).toContainText('Controleer import · Eerdere sessie')
   await expect(row).toContainText('old-model')
   await expect(row).not.toContainText('Nieuwe sessie')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByLabel('Taal', { exact: true }).selectOption('en')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible()
+  await expect(row).toContainText('Controleer import · Eerdere sessie')
+  await expect(row).toContainText('Working')
 })
 
 test('planning: reviews edits and deletion in chat without mutating observed jobs or overwriting drafts', async ({
@@ -390,6 +466,19 @@ test('chat: prepares a safe follow-up without resending text, files or an existi
   await retry.first().click()
   await expect(box).not.toHaveValue(/je vorige antwoord/)
   await expect(box).toHaveValue(/op mijn bericht van/)
+  expect(await relay()).toEqual({})
+  const unsent = await box.inputValue()
+  await chat.getByRole('button', { name: 'Sluiten' }).click()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByLabel('Taal', { exact: true }).selectOption('en')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Chat with Henk/ }).click()
+  const english = page.getByRole('dialog', { name: 'Chat with Henk' })
+  await expect(english.getByRole('textbox')).toHaveValue(unsent)
+  await expect(english.getByText(/Klaar\.\s+\[REDACTED\]/)).toBeVisible()
+  await english.getByRole('textbox').clear()
+  await english.getByRole('button', { name: 'Request a safe reply' }).last().click()
+  await expect(english.getByRole('textbox')).toHaveValue(/Do not repeat the original task/)
   expect(await relay()).toEqual({})
 })
 
