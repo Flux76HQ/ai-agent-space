@@ -16,7 +16,7 @@ A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-flux76-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/flux76)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-flux76-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/flux76)
 
-[User and operator guide](GUIDE.md) · [Connect Hermes](collector/README.md) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Flux76HQ/ai-agent-space/issues/new)
+[User and operator guide](GUIDE.md) · [Set up Hermes](GUIDE.md#set-up-hermes-on-ubuntu) · [Connect the collector](collector/README.md) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Flux76HQ/ai-agent-space/issues/new)
 
 <img src="https://github.com/user-attachments/assets/b3f512a1-262d-47ac-90e9-2a5a2f35b3ef" alt="AI Agent Space with 40 simulated agents, three project tables, two specialist tables and a corridor to the meeting rooms and lounges" width="960">
 
@@ -45,10 +45,10 @@ The office shows what the collector observed. If an observation is more than 60 
 ## Features
 
 - **Kantoor** — Rotate the office, zoom in or select a robot to inspect its work. Visitors represent temporary subagents. Agents walk through the corridor to a lounge or meeting room when the corresponding state is observed. The wall display and lighting follow Europe/Amsterdam time.
-- **Projecttafels** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `dv-` with **Niet aan deze tafel** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
+- **Projecttafels** — Choose 8, 12 or 16 seats, upload a logo and select a project manager from the members. Search by name, role or project. Combine a prefix like `atlas-` with **Niet aan deze tafel** to find colleagues still missing from the table. Only an explicit assignment changes their seat.
 - **Lijst** — Group agents by role and expand only the teams you need. Each card shows the assigned project, current work, recent sessions, model, reported tokens, errors and jobs. Expand a session for up to 200 observed steps, not a transcript or a cost estimate.
 - **Takenbord, Activiteit and Planning** — Follow a task across attempts, inspect its recorded run time, filter the timeline and check when a job runs next and how it last finished.
-- **Optional extras** — Install the web app, enable private alerts per device, search the [agent wiki](GUIDE.md#wiki) or connect [owner chat](GUIDE.md#optional-chat-with-henk). Monitoring works without any of them.
+- **Optional extras** — Install the web app, enable private alerts per device or connect [owner chat](GUIDE.md#optional-chat-with-henk). The [wiki integration](GUIDE.md#wiki) requires access to a specific repository. Monitoring works without any of these extras.
 
 ## Screenshots
 
@@ -86,7 +86,13 @@ Use Docker Compose on Linux, a persistent local directory and an HTTPS origin be
    ```
 
 5. Expect **204 No Content**. Open the HTTPS origin, enter the setup key and register a sign-in method. Clear `SETUP_KEY`, run `docker compose up -d` again and sign back in. Add a second way to sign in under **Account**.
-6. For live monitoring, [install the collector and enable the observer](collector/README.md#install-and-verify) on the Hermes VM. An empty live office is normal before the first delivery. Demo and live layouts are stored separately.
+6. For live monitoring, [set up Hermes on Ubuntu](GUIDE.md#set-up-hermes-on-ubuntu) or [connect an existing installation](GUIDE.md#connect-an-existing-installation). An empty live office is normal before the first delivery. Demo and live layouts are stored separately.
+
+### What runs on the Hermes machine?
+
+The Docker image runs the portal, not the agents. On the Ubuntu machine, each Hermes profile gets its own desk. A local collector sends filtered observations over outbound HTTPS. Enable the observer plugin on each profile whose live activity you want to see. You do not need Discord, a public Hermes endpoint or the Hermes API server for monitoring.
+
+The [Ubuntu walkthrough](GUIDE.md#set-up-hermes-on-ubuntu) covers the model provider, profiles, optional Discord text and voice, and a first live check. **Henk** is the example coordinator and the name used by the chat interface. You can keep your existing default profile.
 
 ### Install as an app
 
@@ -156,6 +162,8 @@ Target `beta` with a same-repository pull request. Only `beta` can be promoted t
 ## Privacy and security
 
 One owner can sign in with a passkey, a password plus TOTP, or OIDC. Password sign-in can be disabled after setting up a working alternative. The monitor does not export prompts, transcripts, file contents or tool output. Keep secrets out of names and task titles. No runtime analytics, remote fonts or CDNs are required.
+
+When asking for help, use **DEMO** to reproduce the issue. Share the version, steps and expected behaviour. Never attach `.env`, a Hermes home, databases, raw logs, tokens, login links or screenshots of live work. See [safe diagnostics](GUIDE.md#troubleshooting-without-sharing-private-data).
 
 ### Optional chat with Henk
 

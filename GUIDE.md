@@ -10,11 +10,14 @@ optional channel that can send instructions to the default agent.
 | I want to… | Go to |
 |---|---|
 | Find a blocked task or inspect a session | [List, activity, board and planning](#list-activity-board-and-planning) |
+| Set up Hermes or connect an existing VM | [Ubuntu walkthrough](#set-up-hermes-on-ubuntu) · [Existing installation](#connect-an-existing-installation) |
+| Talk to the coordinator through Discord | [Text and voice](#discord-text-and-voice-optional) |
 | Set up HTTPS, live updates or Authentik | [Proxy](#nginx-proxy-manager-and-isolated-network) · [Access policy](#access-policy) |
 | Assign seats, choose a project manager or add a logo | [Office settings](#office-settings) · [Project tables](#project-and-specialist-tables) |
 | Connect the knowledge base or message the coordinator | [Wiki](#wiki) · [Owner chat](#optional-chat-with-henk) |
 | Install the app or receive alerts | [Installation and notifications](#install-the-app-and-enable-notifications) |
 | Update, move or recover an installation | [Backups and recovery](#upgrade-backup-migration-and-recovery) |
+| Check an empty office or missing activity | [Safe diagnostics](#troubleshooting-without-sharing-private-data) |
 | Develop or contribute | [Architecture](#architecture) · [Checks and release boundaries](#checks-and-release-boundaries) |
 
 ## List, activity, board and planning
@@ -60,6 +63,248 @@ strict servers may reject the new optional fields. Collectors before 0.0.24
 cannot identify the active session. Version 0.0.26 adds individual steps.
 No collector update is required for the project tables. See the
 [Windows/Ubuntu update commands](collector/README.md#session-history-0026).
+
+## Set up Hermes on Ubuntu
+
+**Already using Hermes?** Skip installation and profile creation. Go to
+[Connect an existing installation](#connect-an-existing-installation).
+**Just exploring?** Use the [simulator](#local-design-preview). It needs
+neither a VM nor a model subscription.
+
+These instructions use the [Hermes Agent 1.1.1 release](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.1)
+as the integration reference. The Hermes version and the AI Agent Space
+version are independent. Do not downgrade an existing installation to follow
+this guide. On another release, check its CLI help and validate the plugin
+before enabling it.
+
+| Location | Responsibility | Keep here |
+|---|---|---|
+| Ubuntu VM | Hermes runs the agents. Its gateway handles Discord if enabled. | Model sign-in, bot credentials, profiles, sessions and board |
+| Same VM, same unprivileged user | The observer sends local signals to the collector. The collector sends filtered events to the portal. | Collector configuration, private token file and queue |
+| Docker host | AI Agent Space serves the office and stores observations in SQLite. | Portal configuration, matching collector token, encryption key and persistent data |
+
+The monitoring connection goes **from the VM to the portal**. Do not
+publish a Hermes port, mount the Hermes home in Docker or copy provider
+credentials to the portal. The VM also needs access to installation sources
+and any external services you choose, such as a model provider or Discord.
+
+### Install and test Hermes
+
+Use Ubuntu 22.04 or newer with a normal user home, local persistent storage
+and a systemd user session. Sign in as the account that will run Hermes.
+Use administrator privileges only for host packages and, if needed, lingering.
+Check free space and inodes before downloading tools or speech models.
+
+```bash
+df -h "$HOME"
+df -i "$HOME"
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git less python3 python3-yaml tzdata
+```
+
+For a **new VM**, the following downloads the official installer for the
+reference release to a temporary file. Compare the revision with the
+[release source](https://github.com/NousResearch/hermes-agent/tree/v1.1.1)
+and review the [installer](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/scripts/install.sh)
+before running it. The commit ID below is a public Git revision, not a key.
+
+```bash
+revision=4f19896848cf7d09d934ec99c12f1c2e6c7de6ec
+installer="$(mktemp)" &&
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  "https://raw.githubusercontent.com/NousResearch/hermes-agent/$revision/scripts/install.sh" \
+  --output "$installer" &&
+less "$installer"
+```
+
+After reviewing the file, in the same Bash session:
+
+```bash
+bash "$installer" --commit "$revision" --non-interactive &&
+rm -- "$installer"
+```
+
+Open a new login shell. Use the installed `hermes` command, not a path
+inside its Python environment. To install another supported version, follow
+the [upstream installation guide](https://hermesagent.com/docs/getting-started/installation)
+instead. Its default installer tracks the latest stable release.
+
+```bash
+hermes --version
+hermes setup
+hermes doctor
+hermes -p default chat
+```
+
+In setup, choose a provider you have access to and a model that supports
+the work you intend to do. Complete sign-in privately on the VM. Use
+`hermes model` to revisit the provider and `hermes tools` to review which
+tools the agent may use. Resolve relevant errors from `hermes doctor` locally.
+In chat, ask for a one-line greeting without tools. Check that you get an
+answer before configuring Discord or monitoring. Exit the chat to continue.
+
+### Create profiles for an office
+
+The default profile lives in `~/.hermes`. Named profiles live under
+`~/.hermes/profiles/`. Use `hermes profile list` to find the canonical
+names. A profile is a persistent agent. A temporary subagent appears as a
+visitor, not as a new permanent colleague.
+
+For example, to create a project manager on a **fresh** installation:
+
+```bash
+hermes profile create pjm-atlas --no-credentials
+hermes -p pjm-atlas setup
+hermes -p pjm-atlas doctor
+hermes profile list
+```
+
+The example deliberately avoids copying the current profile's keys,
+logins and model. Configure the new agent's provider, review its tools and
+describe its responsibilities in `~/.hermes/profiles/pjm-atlas/SOUL.md`.
+For example, ask it to track milestones and escalate blockers, not to
+deploy changes. Instructions alone are not an access control: constrain
+actual tool and workspace access separately. Profiles under one Unix
+account are not a security boundary.
+
+Repeat only for roles you need, such as `atlas-coder`, `atlas-reviewer`
+or `writer`. You do not need one Discord bot or gateway per desk. The
+[profile guide for 1.1.1](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/profiles.md)
+explains which settings profiles normally inherit.
+
+If you use [Hermes Kanban](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/features/kanban.md),
+the default shared board is `~/.hermes/kanban.db`. Use `hermes kanban boards list`
+to identify a named board. The collector reads **one** board; set `kanban`
+in its `[collector]` section to the absolute path of that board's `kanban.db`
+if it is not the default. A project table neither creates a board nor routes
+work to an agent.
+
+### Discord text and voice (optional)
+
+Skip this section for CLI-only monitoring. For an existing working bot,
+do not reset its token or install a second gateway.
+
+1. Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications).
+   Under **Bot → Privileged Gateway Intents**, enable **Server Members Intent**
+   and **Message Content Intent**. Keep the bot token private.
+2. As the Hermes user, run `hermes -p default gateway setup` and choose
+   **Discord**. Enter the token only in the wizard. Restrict access to your
+   Discord user ID using the owner allowlist. Review the invitation and
+   grant access only to the channels and capabilities you need. Do not
+   enable unrestricted access.
+3. On a host without a gateway service, install the user service once.
+   Enable lingering if it must run after logout. Start it if it is not
+   already running, then check its status:
+
+   ```bash
+   sudo loginctl enable-linger "$(id -un)"
+   hermes gateway install
+   hermes gateway start
+   hermes gateway status
+   ```
+
+4. Send a harmless direct message or mention the bot in a permitted server
+   channel. Confirm a reply in Discord before testing the office.
+5. **Voice messages:** configure speech-to-text in Hermes, then send a
+   short voice note. For spoken replies, run `hermes setup tts` on the VM
+   and use `/voice tts` in Discord.
+6. **Live voice channels:** follow the voice guide below for the additional
+   intents, audio dependencies and Connect and Speak permissions. Hermes
+   can post transcripts in the text channel where you issue `/voice join`.
+   Use a private text channel and a private voice channel, inform participants
+   and check which provider processes audio first. Use `/voice status` to
+   verify the connection and `/voice leave` to disconnect.
+
+See the versioned [Discord setup](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/messaging/discord.md)
+and [voice guide](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/guides/use-voice-mode-with-hermes.md).
+The collector does not send recordings or transcripts to AI Agent Space.
+A Discord conversation is not evidence of a meeting. For attendance, see
+[Hermes hosted Group Chat](collector/README.md#live-meetings).
+
+### Connect an existing installation
+
+1. Deploy the [portal](#unraid-and-dockhand) first. Set `OFFICE_MODE=live`,
+   configure the [HTTPS proxy](#nginx-proxy-manager-and-isolated-network)
+   and sign in. The portal's `SOURCE_ID` and the collector's `source_id`
+   must agree. Use a dedicated `COLLECTOR_TOKEN`, never a Discord,
+   model provider or portal login credential.
+2. On the VM, use the same Unix account as Hermes. Run `hermes --version`
+   and `hermes profile list` locally. Check that `hermes_home` points to
+   the root containing the profiles, not to a single named profile.
+3. **New collector:** follow [Install and verify](collector/README.md#install-and-verify)
+   for the private token prompt, systemd service and SDK plugin validation.
+   **Already connected:** do not reinstall. A working 0.0.26 collector
+   supports the 0.0.29 office. For older versions, see the [update steps](collector/README.md#update-rotate-stop-or-remove).
+4. Optionally edit the existing sections of `~/.config/ai-agent-space/config.ini`
+   to set display names and roles. Do not replace the `[collector]` section.
+   These are example labels, not required profiles:
+
+   ```ini
+   [names]
+   default = Henk
+
+   [roles]
+   default = Coördinator
+   pjm-atlas = Projectmanager
+   atlas-coder = Ontwikkelaar
+   atlas-reviewer = Reviewer
+   ```
+
+   Restart only the collector after changing this file:
+   `systemctl --user restart ai-agent-space.service`. The **Henk** label in
+   portal chat refers to the default agent. Changing a label does not
+   redirect chat or give an agent new permissions.
+5. A discovered profile gets a desk automatically, but live tools and
+   requests require the observer. For a **new** profile, run the following
+   from the reviewed repository's `collector/` directory, substituting
+   its canonical name:
+
+   ```bash
+   bash setup.sh plugin pjm-atlas &&
+   hermes -p pjm-atlas plugins enable ai-agent-space
+   ```
+
+   Review any permission prompt. Reload active clients. If a gateway is
+   running, wait until it is safe to interrupt work before using
+   `hermes gateway restart` and `hermes gateway status`.
+6. Open **Account → Kantoorindeling → Projecttafels**, create `Atlas` and
+   filter by `atlas-`. Select the members, choose the PjM and save. The
+   filter also recognises `pjm-atlas`; a display alias can hide the prefix.
+   Use **Alle prefixen** to find an agent by display name instead.
+
+### Verify the first live observation
+
+On the VM, run:
+
+```bash
+/usr/bin/python3 -B "$HOME/.local/lib/ai-agent-space/collector.py" --check &&
+systemctl --user is-active ai-agent-space.service
+```
+
+Expect at least one discovered profile, a successful HTTPS token check
+and `active`. The check submits an empty batch; it does **not** prove
+that live events are accepted. Open **Kantoor** or **Lijst** and confirm
+there is no **DEMO** label. Send a harmless request to an observed profile
+via the CLI or Discord. Check **Activiteit** and **Recente sessies** for
+a new observation from that profile. A short turn may finish before its
+animation is visible. No Hermes API server is needed for this check.
+
+### Troubleshooting without sharing private data
+
+| Symptom | Check locally |
+|---|---|
+| No profiles discovered | Confirm the service user, root directory and `hermes profile list`. A bare directory is not an agent. |
+| Token accepted but no live desks | Check `OFFICE_MODE`, the source ID on both sides and the running collector. A healthy `/healthz` checks the portal database, not ingestion. |
+| Desk exists but tools never appear | Verify observer activation for that specific profile. Reload the client or gateway when idle. An old observation is not an offline signal. |
+| No meeting participants | Zero hosted stores is normal before the first hosted Group Chat. Discord, task delegation and project membership do not count. |
+| Some task times are missing | Unconfirmed timings are skipped. Verify the board selection and available run records; missing time is not zero. |
+| Installation or queue writes fail | Check disk space and inodes on the filesystem holding the user home. Do not delete Hermes state to free space. |
+
+For a public issue, share only the software versions, which step failed,
+the expected result and a redacted description. Reproduce with DEMO if
+possible. Do not paste configuration, terminal dumps, logs, profile or
+channel IDs, private addresses, prompts, login URLs, tokens or screenshots
+of live data. Revoke and replace any credential accidentally disclosed.
 
 ## Unraid and Dockhand
 
@@ -207,10 +452,9 @@ use the corridor and doorways during observed meetings and breaks; their
 usual seats stay reserved. In demo mode choose **Simulatie → 40 agenten**
 to try the layout with a larger roster without connecting a collector.
 
-**Example:** keep Henk as the cross-project coordinator and use a separate
-`pjm-<project>` profile for each project's planning, milestones, dependencies
-and escalations. For example, assign
-`pjm-discvault` to DiscVault and `pjm-marktkraam` to Marktkraam. Give each
+**Example:** keep the default agent as the cross-project coordinator and use
+a separate `pjm-<project>` profile for each project's planning, milestones,
+dependencies and escalations. Assign `pjm-atlas` to Atlas and `pjm-nova` to Nova. Give each
 only the context and access appropriate to that project. Shared specialists
 remain independent. After the collector discovers a profile, assign it to
 the matching table and select it as **Projectmanager (PjM)**. Selecting a
@@ -229,9 +473,10 @@ clears the manual view and restores the initial framing.
 
 ### Wiki
 
-Set `WIKI_GITHUB_TOKEN` in the server environment (and update the Compose stack)
-to a fine-grained token limited to **Contents: read-only** on
-`Flux76HQ/wiki-for-agents`. Leave it empty to disable access. Only the signed-in
+This optional reader targets the repository specified in [server/wiki.ts](server/wiki.ts).
+It is not a general-purpose GitHub browser. Leave `WIKI_GITHUB_TOKEN` empty
+unless you have access to that repository. If enabled, use a fine-grained
+token limited to **Contents: read-only** on that repository only. Only the signed-in
 owner can read `/api/v1/wiki`. The server checks `main` when opening or refreshing
 a page and caches a revision in memory. It downloads one ZIP per revision, keeps
 Markdown and images under `agent-wiki/` only (64 MiB combined), and writes nothing
@@ -266,7 +511,7 @@ from owner authentication. Do not log request/response bodies.
 The browser reads and posts text and optional attachments at `/api/v1/chat` with an owner session.
 Send with Enter (Shift+Enter inserts a line break) or the send button.
 Plain HTTP(S) URLs and Markdown links open in a new tab. Links to articles in
-`Flux76HQ/wiki-for-agents`, Wiki.js, `#wiki/` or `agent-wiki/` open in the
+the configured agent wiki, Wiki.js, `#wiki/` or `agent-wiki/` open in the
 portal's Wiki tab instead, showing the current version. Chat HTML remains text.
 
 With the 0.0.23 bridge, a reply can show **[AFGESCHERMD]** in place of a
@@ -449,10 +694,10 @@ npx playwright install --only-shell chromium
 npm run test:browser
 ```
 
-Browser tests serve the compiled build through a temporary Node server. CI jobs require Flux76HQ
-`self-hosted`, `linux`, `x64` runners with access to this repository. The demo
-job runs only for same-repository branches. Follow the [runner guide](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/infrastructure/github-runners.md)
-for Docker and Python prerequisites. Browser tests run inside the matching official
+Browser tests serve the compiled build through a temporary Node server. The
+[CI workflow](.github/workflows/checks.yml) uses self-hosted Linux x64 runners
+and runs application checks only for same-repository branches. It lists the
+Docker and Python prerequisites. Browser tests run inside the matching official
 Playwright container with no external network or host Chromium dependency. CI also builds the
 image and runs `node scripts/check-container.mjs <image>` with a private test bind.
 `npm ci` configures `.githooks` for this worktree unless another hooks path exists.
