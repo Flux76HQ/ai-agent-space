@@ -1,0 +1,16 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.log
+data/
+*.sqlite*
+space-container-*/
+__pycache__/
+*.pyc
+.venv/
+collector/config.ini
+collector/token

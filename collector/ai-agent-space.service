@@ -1,0 +1,20 @@
+[Unit]
+Description=AI Agent Space read-only collector
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B %h/.local/lib/ai-agent-space/collector.py
+UMask=0077
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/ai-agent-space
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Nice=10
+
+[Install]
+WantedBy=default.target

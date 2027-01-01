@@ -1,0 +1,135 @@
+.wiki {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space);
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.wiki > * {
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space);
+}
+.wiki-nav {
+  width: var(--rail);
+  font-size: 14px;
+}
+.wiki article {
+  flex: 1;
+  padding-inline: clamp(16px, 5vw, 90px);
+}
+.wiki article > :not(button) {
+  max-width: 82ch;
+  margin-inline: auto;
+}
+.wiki a,
+.wiki summary {
+  cursor: pointer;
+  color: var(--cp-accent);
+  text-underline-offset: 3px;
+}
+.wiki-nav a,
+.wiki-toc a,
+.wiki-nav small {
+  display: block;
+}
+.wiki-nav a {
+  padding: 4px 8px;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 6px;
+}
+.wiki-nav summary a {
+  display: inline;
+}
+.wiki-nav details {
+  margin-left: 10px;
+}
+.wiki-nav summary {
+  padding-block: 5px;
+}
+.wiki-nav a:hover,
+.wiki-nav a[aria-current] {
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+}
+.wiki input,
+.wiki select,
+.wiki textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid var(--cp-border);
+  border-radius: 8px;
+  background: var(--cp-surface);
+  color: inherit;
+  font: inherit;
+}
+.wiki button {
+  padding: 6px 12px;
+  background: var(--cp-accent-soft);
+  color: var(--cp-accent);
+}
+.wiki-refresh {
+  float: right;
+}
+.wiki-crumb {
+  color: var(--cp-text-muted);
+  font-size: 13px;
+  padding-bottom: 12px;
+}
+.wiki h1 {
+  font-size: 1.7em;
+}
+.wiki h2,
+.wiki h3 {
+  display: block;
+  font-size: 1.3em;
+  color: inherit;
+  margin-top: 1.4em;
+}
+.wiki h3 {
+  font-size: 1.1em;
+}
+.wiki article details,
+.wiki-body > * {
+  margin-block: 1em;
+}
+.wiki-body blockquote {
+  margin-inline: 0;
+  border-left: 4px solid var(--cp-warning);
+  padding: 10px 16px;
+  background: var(--cp-surface-soft);
+}
+.wiki-body table,
+.wiki-body pre {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.wiki-body th,
+.wiki-body td,
+.wiki-body pre {
+  border: 1px solid var(--cp-border);
+  padding: 8px 12px;
+}
+.wiki-body th,
+.wiki-body pre,
+.wiki-body code {
+  background: var(--cp-surface-soft);
+}
+.wiki-body img {
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .wiki {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .wiki-nav {
+    max-height: 26%;
+  }
+}
