@@ -80,8 +80,8 @@ nano ~/.config/ai-agent-space/config.ini
 ```
 
 For a stable installation, replace `beta` in the clone command with the
-published `vX.Y.Z` tag that matches the portal. An existing 0.0.26 monitoring
-collector needs no update for the 0.0.29 project tables.
+published `vX.Y.Z` tag that matches the portal. For an existing installation,
+follow [Usage and account limits](#usage-and-account-limits) instead.
 
 Set `origin` to `SPACE_URL`'s literal value (no path) and `source_id` to the
 same value as `SOURCE_ID`. Defaults: `hermes_home = ~/.hermes` and the board at
@@ -140,6 +140,71 @@ Send a normal request through Discord, verify the right desk and activity
 change, and check a clarification if one occurs naturally. No messages, voice
 recordings, transcripts or tool arguments are required by this integration.
 Do not assume that every client, provider or voice path emits the same hooks.
+
+## Usage and account limits
+
+**Upgrade the portal to 0.0.33 or newer first.** An older strict server rejects
+the new `usage.snapshot` event, which can block subsequent queued observations.
+Back up the private configuration and queue. From the matching `collector/`
+directory, as the Hermes user, update an existing installation:
+
+```bash
+bash setup.sh update &&
+/usr/bin/python3 -B "$HOME/.local/lib/ai-agent-space/collector.py" --check &&
+systemctl --user is-active ai-agent-space.service
+```
+
+No plugin refresh, gateway restart, new provider key or chat bridge is required.
+The monitor checks local counters in a background worker every 30 seconds.
+In **Usage**, wait for the first reading. A profile without a readable
+`state.db` is not counted as zero.
+
+**Optional percentages:** first confirm the default profile can access your
+subscriptions and that `~/.local/bin/hermes` is your trusted launcher.
+The separate user timer is installed but not enabled automatically. Enable it
+only on the Hermes host, not on the portal:
+
+```bash
+test -x "$HOME/.local/bin/hermes" &&
+systemctl --user enable --now ai-agent-space-usage.timer &&
+systemctl --user list-timers ai-agent-space-usage.timer
+```
+
+The first check starts after about five seconds. After a minute, rerun
+`collector.py --check` as above. It reports the number of available account
+reports, not the credentials or provider output. If a provider is missing,
+run the corresponding command privately as the same user. Do not share the output.
+
+```bash
+hermes -p default usage --provider anthropic --json
+hermes -p default usage --provider openai-codex --json
+```
+
+The timer runs these commands every five minutes, once per provider, **not
+once per agent**. It uses the CLI's default profile, not a sum of multiple
+logins. For custom Hermes roots, ensure the timer's `HERMES_HOME` matches
+your installation. The VM needs outbound access to the provider services.
+Hermes manages its own authentication and may refresh a login. The collector
+does not read provider credentials. A plain API key does not establish a
+Claude subscription; unsupported windows and failed requests stay unknown.
+The helper retains only known window identifiers, percentages and timestamps
+in a private `~/.local/state/ai-agent-space/limits.json` file. The monitor
+validates it again, never forwarding raw JSON, account details or plan text.
+Disable with `systemctl --user disable --now ai-agent-space-usage.timer`.
+Readings age out within 15 minutes or at the reported reset.
+
+The token ledger sums `sessions.input_tokens + output_tokens` by session
+start in Amsterdam. It uses `session_model_usage` for main and voice turns
+where present, never adding those rows on top of session totals. Without
+route counters, it uses the recorded session model. Residual or conflicting
+counts go to **Other / unknown**. Independent auxiliary calls, cache counters
+and reasoning counters are not added. Only `billing_mode=subscription_included`
+confirms an included subset. This is a usage summary, not an invoice.
+
+Hermes 1.1.1 references: [usage CLI](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md#hermes-usage),
+[account windows](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/account_usage.py),
+[session counters](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/persistence/sqlite/conversation/_store/usage.py)
+and [billing routes](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/agent/usage_pricing.py).
 
 ## Requests and Discord questions
 
@@ -370,6 +435,8 @@ or compressed documents. Hermes, its tools and providers may retain copies.
 
 ## Session history (0.0.26)
 
+These historical instructions are for a 0.0.26 checkout only. For today's
+collector, see [Usage and account limits](#usage-and-account-limits).
 Deploy the 0.0.26 portal **first** and refresh open clients. This package
 includes the active session support from 0.0.24. The collector
 uses the existing observer's opaque session reference for the selected live

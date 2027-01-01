@@ -1421,7 +1421,7 @@ main dialog {
     display: none;
   }
 }
-@media (max-width: 1140px) {
+@media (max-width: 1340px) {
   header {
     grid-template-columns: 1fr auto;
     gap: 8px;
@@ -1435,6 +1435,11 @@ main dialog {
   }
   .toggle button {
     flex: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 840px) {
+  .toggle button {
+    padding-inline: 10px;
   }
 }
 @media (max-width: 720px) {

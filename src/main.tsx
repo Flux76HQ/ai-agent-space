@@ -4,6 +4,7 @@ import {
   mdiAccountGroupOutline,
   mdiBookOpenPageVariantOutline,
   mdiCalendarClockOutline,
+  mdiChartBar,
   mdiCogOutline,
   mdiOfficeBuildingOutline,
   mdiPulse,
@@ -33,6 +34,7 @@ import { Chat, type ChatHandle } from './Chat'
 import { InstallOffer, ios, useBadge } from './Pwa'
 import { useFeed } from './feed'
 import { Views, pages, type Page } from './Views'
+import { OfficeMeter, Usage, useOfficeMeter } from './Usage'
 import { Status } from './Status'
 import { SessionHistory } from './SessionHistory'
 import { LanguageProvider, LanguagePicker, useLanguage } from './i18n'
@@ -64,6 +66,7 @@ const menu = {
   board: mdiViewColumnOutline,
   timeline: mdiPulse,
   jobsTitle: mdiCalendarClockOutline,
+  usage: mdiChartBar,
   wiki: mdiBookOpenPageVariantOutline,
 }
 const activeStates = new Set(['working', 'thinking', 'tool', 'meeting', 'handoff'])
@@ -511,6 +514,7 @@ function App({ session }: { session?: Session }) {
   const [hash, setHash] = useState(location.hash)
   const [dashboard, go] = useState<Page>('office')
   const overview = useOfficeCamera()
+  const meter = useOfficeMeter()
   const page = hash.startsWith('#wiki/') ? 'wiki' : dashboard
   useEffect(() => {
     function route() {
@@ -758,6 +762,9 @@ function App({ session }: { session?: Session }) {
               </div>
             </section>
           )}
+          {current === 'office' && (
+            <OfficeMeter data={data} now={now} meter={meter} open={() => navigate('usage')} />
+          )}
           {demo && (
             <label className="scenario">
               <Clock3 size={15} />
@@ -792,6 +799,13 @@ function App({ session }: { session?: Session }) {
               }
             />
           </Suspense>
+        ) : page === 'usage' ? (
+          <Usage
+            data={data}
+            now={now}
+            projects={session && (!config || unavailable) ? undefined : (wardrobe.projects ?? [])}
+            open={open}
+          />
         ) : page !== 'office' && page !== 'list' ? (
           <Views
             key={page}
@@ -877,6 +891,8 @@ function App({ session }: { session?: Session }) {
             </div>
             <Office
               overview={overview}
+              meterEnabled={meter.enabled}
+              toggleMeter={meter.toggle}
               data={{
                 ...data,
                 agents: team.ids.map((id) => ({

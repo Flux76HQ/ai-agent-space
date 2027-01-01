@@ -1,0 +1,244 @@
+.office-meter {
+  display: grid;
+  grid-template-columns: auto 1.15fr 1fr;
+  align-items: center;
+  flex: none;
+  padding: 6px 8px;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.meter-period {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 9px;
+  background: var(--cp-surface-soft);
+  padding: 2px;
+}
+.meter-period::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc(50% - 2px);
+  border-radius: 7px;
+  background: var(--cp-surface);
+  box-shadow: 0 1px 3px var(--cp-border);
+}
+.meter-period:has(button:last-child[aria-pressed='true'])::before {
+  transform: translateX(100%);
+}
+.meter-period button {
+  position: relative;
+  padding: 8px 5px;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--cp-text-muted);
+}
+.meter-period button[aria-pressed='true'] {
+  background: none;
+  color: var(--cp-accent);
+  font-weight: 650;
+}
+.meter-link {
+  padding: 5px 0;
+  min-width: 0;
+}
+.meter-link > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.meter-link small {
+  display: block;
+  color: var(--cp-text-muted);
+  margin-top: 3px;
+}
+.meter-track,
+.meter-track > span {
+  display: block;
+  border-radius: 4px;
+  height: 4px;
+}
+.meter-track {
+  background: var(--cp-border);
+  margin-top: 4px;
+}
+.meter-track > span {
+  background: var(--cp-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter-period::before {
+    transition: transform 140ms ease;
+  }
+  .meter-track > span {
+    transition: width 200ms ease;
+  }
+}
+@media (min-width: 721px) and (max-width: 920px) {
+  .stage .camera {
+    left: calc(50% + var(--rail) / 2);
+  }
+}
+@media (max-width: 380px) {
+  .stage .camera {
+    gap: 1px;
+    padding-inline: 5px;
+  }
+  .stage .camera .icon {
+    width: 34px;
+  }
+}
+.usage {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  container-type: inline-size;
+}
+.usage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.usage > .usage-heading,
+.usage > h3 {
+  margin-bottom: 12px;
+}
+.usage small,
+.usage-note,
+.usage td span {
+  font-weight: 400;
+  color: var(--cp-text-muted);
+}
+.usage-note {
+  margin: 4px 0 20px;
+  font-size: 13px;
+}
+.usage-switch {
+  display: flex;
+  border-radius: 10px;
+  gap: 2px;
+  padding: 4px;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  flex-wrap: wrap;
+}
+.usage-switch button {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 9px;
+  white-space: nowrap;
+}
+.usage-switch button[aria-pressed='true'] {
+  color: var(--cp-accent);
+  background: var(--cp-surface);
+}
+.usage-accounts,
+.usage-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.usage .card:hover {
+  background: var(--cp-panel-strong);
+}
+.usage-accounts strong {
+  font-size: 17px;
+}
+.usage-accounts p,
+.quota {
+  margin-top: 14px;
+}
+.quota progress {
+  width: 100%;
+  display: block;
+  margin-top: 5px;
+  accent-color: var(--cp-accent);
+  height: 12px;
+}
+.usage-numbers {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+.usage-numbers strong {
+  font-size: clamp(17px, 2.7cqw, 30px);
+  overflow-wrap: anywhere;
+}
+.usage-numbers div:first-child strong {
+  color: var(--cp-accent);
+}
+.usage table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  table-layout: fixed;
+}
+.usage th,
+.usage td {
+  padding: 12px 6px;
+  overflow-wrap: anywhere;
+}
+.usage tbody tr {
+  border-top: 1px solid var(--cp-border);
+}
+.usage th:first-child {
+  text-align: left;
+  width: 24%;
+}
+.usage td:last-child {
+  font-weight: 650;
+}
+.usage th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cp-accent);
+  font-weight: 650;
+}
+.usage td span {
+  display: none;
+}
+@container (max-width: 680px) {
+  .usage-accounts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .usage-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usage table,
+  .usage tbody {
+    display: block;
+  }
+  .usage thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .usage tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px 0;
+  }
+  .usage tr:first-child {
+    border-top: none;
+  }
+  .usage tbody th:first-child {
+    grid-column: 1/-1;
+    width: auto;
+  }
+  .usage th,
+  .usage td {
+    padding: 5px;
+    text-align: left;
+  }
+  .usage td span {
+    display: block;
+    font-size: 12px;
+  }
+}

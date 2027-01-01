@@ -7,7 +7,7 @@ import { Status } from './Status'
 import { Portrait } from './Portrait'
 import type { Look } from './people'
 
-export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle', 'wiki'] as const
+export const pages = ['office', 'list', 'board', 'timeline', 'jobsTitle', 'usage', 'wiki'] as const
 export type Page = (typeof pages)[number]
 
 function TaskDetails({

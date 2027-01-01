@@ -16,6 +16,7 @@ preferences and falls back to English. A manual choice is saved in that browser 
 | I want to… | Go to |
 |---|---|
 | Find a blocked task or inspect a session | [List, Activity, Task board and Schedule](#list-activity-task-board-and-schedule) |
+| Compare token totals and check subscription limits | [Usage](#usage) |
 | Set up Hermes or connect an existing VM | [Ubuntu walkthrough](#set-up-hermes-on-ubuntu) · [Existing installation](#connect-an-existing-installation) |
 | Talk to the coordinator through Discord | [Text and voice](#discord-text-and-voice-optional) |
 | Set up HTTPS, live updates or Authentik | [Proxy](#nginx-proxy-manager-and-isolated-network) · [Access policy](#access-policy) |
@@ -71,6 +72,35 @@ strict servers may reject the new optional fields. Collectors before 0.0.24
 cannot identify the active session. Version 0.0.26 adds individual steps.
 No collector update is required for the project tables. See the
 [Windows/Ubuntu update commands](collector/README.md#session-history-0026).
+
+## Usage
+
+In **Office**, the meters below **Team** show the percentage used for Claude
+and GPT. Switch between **5 hours** and **Weekly**. Use **Subscription meters**
+in the camera controls to hide or show them. Your browser remembers both
+preferences. Select a meter to see reset times in **Usage**. A dash means
+there is no reading for that window.
+
+Open **Usage** to compare **Today**, **7 days**, **30 days** or **All time**.
+The period covers retained sessions **started** on those Amsterdam calendar
+days, including today. A session crossing midnight stays with its start day.
+Counts are input plus output, not estimated costs. The collector reads beyond
+the eight recent sessions in an agent card. An unreadable profile is shown
+as a dash and excluded from the partial total; a measured zero is shown as 0.
+
+**By agent** opens the agent details when you select a name. **By project**
+uses current project table membership, not inferred task ownership. Moving
+an agent also moves their earlier counts. Specialists without a project and
+agents at individual desks are grouped under **No project**.
+
+Claude and GPT totals may include API usage. Only explicitly identified
+subscription tokens are shown as a subset. A missing subset is unknown.
+**Subscriptions** uses the default profile's account reports instead.
+Session and weekly limits can overlap, include usage outside this installation
+and reset independently. They do not change with the token period. A percentage
+cannot reliably be divided among agents. Readings older than a minute are
+marked stale and disappear after 15 minutes or at their reset, whichever comes
+first. Unsupported limits are never estimated. See [collector setup](collector/README.md#usage-and-account-limits).
 
 ## Set up Hermes on Ubuntu
 
@@ -587,7 +617,7 @@ Dismissal snoozes the banner for seven days. Chrome and Edge can supply a
 native install prompt; the browser decides when it is available. On iPhone,
 open in Safari, choose Share, Add to Home Screen, then open the installed app.
 On Android use Chrome's Add to Home screen / Install; on Windows use the
-install icon in Edge or Chrome. Mobile navigation uses six icon-only tabs
+install icon in Edge or Chrome. Mobile navigation uses seven icon-only tabs
 with accessible names and safe-area spacing. Pinch controls the office
 camera, not page scale. **Team** and **Needs you** start collapsed
 with counts visible. Expand the latter to see requests; a request notification

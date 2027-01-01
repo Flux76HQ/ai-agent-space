@@ -50,6 +50,7 @@ Het kantoor laat zien wat de collector heeft waargenomen. Na 60 seconden zonder 
 - **Projecttafels** — Kies 8, 12 of 16 plaatsen, voeg een logo toe en kies een projectmanager uit de tafelgenoten. Zoek op naam, functie of project. Combineer bijvoorbeeld `atlas-` met **Niet aan deze tafel** om ontbrekende collega's te vinden. Alleen een expliciete toewijzing verandert hun plek.
 - **Lijst** — Groepeer agenten op rol en klap alleen de groepen open die je nodig hebt. Elke kaart toont het toegewezen project, het huidige werk, recente sessies, het model, gemeld tokenverbruik, fouten en geplande taken. Per sessie zie je maximaal 200 waargenomen stappen, geen transcript of kostenschatting.
 - **Takenbord, Activiteit en Planning** — Volg een taak over meerdere pogingen, bekijk de gemeten uitvoeringstijd, filter de tijdlijn en controleer de volgende uitvoering en het laatste resultaat van een geplande taak.
+- **[Verbruik](GUIDE.nl.md#verbruik)** — Vergelijk de tokenaantallen van Claude, GPT en overige modellen per agent of huidig project. De [optionele timer](collector/README.nl.md#verbruik-en-abonnementslimieten) toont afzonderlijk de gemelde abonnementspercentages en resettijden.
 - **Naar keuze** — Installeer de webapp, schakel privémeldingen per apparaat in, koppel de [chat voor de eigenaar](GUIDE.nl.md#optionele-chat-met-henk) of lees de [wiki](GUIDE.nl.md#wiki) uit je eigen GitHub-repository. De monitor werkt ook zonder deze extra's.
 
 ## Zo ziet het eruit
@@ -58,7 +59,9 @@ Het kantoor laat zien wat de collector heeft waargenomen. Na 60 seconden zonder 
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/tables-nl.webp" alt="Tafels met 16 en 12 zitplaatsen, projectnamen en projectmanagers" width="410"> | <img src="docs/screenshots/members-nl.webp" alt="Filteren op prefix tussen 40 gesimuleerde profielen met functie en project" width="410"> | <img src="docs/screenshots/phone-nl.webp" alt="Zoeken en filteren op projecttoewijzing op een telefoon" width="155"> |
 
-Alle afbeeldingen tonen de simulator. [Lees hoe je de tafels indeelt](GUIDE.nl.md#projecttafels-en-specialistentafels).
+<img src="docs/screenshots/usage-nl.webp" alt="Verbruik: abonnementslimieten en resettijden boven de tokenaantallen per agent" width="960">
+
+Alle afbeeldingen tonen de simulator. Lees hoe je [de tafels indeelt](GUIDE.nl.md#projecttafels-en-specialistentafels) of [de abonnementsmeters in het kantoor toont](GUIDE.nl.md#verbruik).
 
 ## Aan de slag
 

@@ -6,6 +6,24 @@ Each version has notes in both languages. For the first promotion from beta, inc
 
 Elke versie heeft toelichting in beide talen. Neem bij de eerste promotie van beta ook het [volledige appoverzicht](#v0029) mee.
 
+## v0.0.33
+
+### English
+
+**Usage** shows Claude, GPT and other session tokens by agent, current project and in total. Choose today, 7 days, 30 days or all retained sessions. Account percentages and reset times come from separate provider readings, never token estimates.
+
+**Office** adds optional Claude and GPT meters below the team. Switch between five-hour and weekly limits or hide the meters using the gauge in the camera controls.
+
+**Upgrade:** deploy the portal first, then [update the collector](collector/README.md#usage-and-account-limits). Enable the optional user timer for the default profile's Claude and ChatGPT/Codex limits. No change to Hermes plugins or credentials is required.
+
+### Nederlands
+
+**Verbruik** toont de sessietokens van Claude, GPT en overige modellen per agent, huidig project en in totaal. Kies vandaag, 7 dagen, 30 dagen of alle bewaarde sessies. Abonnementspercentages en resettijden komen uit afzonderlijke metingen van de aanbieders, nooit uit tokenschattingen.
+
+**Kantoor** toont onder het team optionele meters voor Claude en GPT. Wissel tussen vijf uur en een week of verberg de meters via het metericoon bij de cameraknoppen.
+
+**Bijwerken:** installeer eerst het portaal en [werk daarna de collector bij](collector/README.nl.md#verbruik-en-abonnementslimieten). Schakel de optionele gebruikerstimer in voor de Claude- en ChatGPT/Codex-limieten van het standaardprofiel. De Hermes-plug-ins en inloggegevens hoeven niet te veranderen.
+
 ## v0.0.32
 
 ### English

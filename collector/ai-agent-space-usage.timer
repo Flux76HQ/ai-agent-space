@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh AI Agent Space account limits
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

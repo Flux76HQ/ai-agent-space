@@ -33,14 +33,14 @@ een gebeurtenis van de lokale simulator.
 ID’s zijn opaak (1–96 tekens): leid er geen informatie uit af. `sequence` is een
 niet-negatief geheel getal dat per bron oploopt en bij nieuwe pogingen gelijk blijft.
 `observedAt` is het tijdstip van de waarneming in UTC, nooit dat van het opnieuw
-afspelen. De projectie negeert gelijke of oudere volgnummers per agent, per
-heartbeatstream en per dagstream. Elke gegevensopslag bevat één bron en één modus
+afspelen. De projectie negeert gelijke of oudere volgnummers per agent, taak,
+heartbeatstream, dagstream en verbruiksstream. Elke gegevensopslag bevat één bron en één modus
 (`demo` of `live`). Verstuur met POST een geordende JSON-array naar `/api/v1/events`.
 Een 204 bevestigt de SQLite-transactie, niet de afzonderlijke items. Gebruik bij een
 nieuwe poging dezelfde volgnummers en ID’s. De server controleert de bewaarde
 gebeurtenis-ID’s en slaat per stream het hoogste verwerkte volgnummer blijvend op.
 De geschiedenis bewaart 500 agentwaarnemingen per bron, plus de laatste snapshot
-van elke agent, de heartbeat, de totalen en maximaal 500 recente taaksnapshots.
+van elke agent, de heartbeat, de totalen, het verbruik en maximaal 500 recente taaksnapshots.
 De geauthenticeerde stream `/api/v1/live` begint met een `snapshot`-array en
 verstuurt `update`-arrays. Bij het herstellen van de verbinding wordt de projectie
 opnieuw opgebouwd uit de bewaarde snapshot.
@@ -48,6 +48,7 @@ opnieuw opgebouwd uit de bewaarde snapshot.
 | Type | Gegevens |
 |---|---|
 | `heartbeat` | `observing` is een booleaanse waarde: of de collector bereikbaar is en of hij de bron kan waarnemen, zijn twee afzonderlijke zaken. |
+| `usage.snapshot` | Laatste volledige verbruiksmeting per bron: Amsterdamse `day`, `agents` en `limits`. Vervang eerdere metingen en tel ze niet op. |
 | `day.snapshot` | `day` (Amsterdamse tijd, YYYY-MM-DD), `done`, `failed` (unieke taken die vandaag zijn voltooid of definitief zijn mislukt), `running` en `waiting` (actuele totalen). Elke teller mag null zijn. |
 | `agent.snapshot` | De envelop bevat ook `agentId`. Volledige vervanging met `name`, `state`, `visitors`, `sessions`, `jobs`; optioneel: `role`, `task`, `activeSessionId`, `sessionStep`, `model`, `tokens`, `usageSince`, `lastError`, `notices`. Een weggelaten optioneel veld wist de vorige waarde. |
 | `task.snapshot` | `id`, `title`, optioneel de agent-ID `assignee`, het gehele getal `priority` en `status`: `triage`, `todo`, `ready`, `running`, `blocked`, `review`, `done` of `archived`. Het optionele veld `input` is alleen geldig op toegewezen, geblokkeerde kaarten. Bij archivering verdwijnt de kaart van het bord. |
@@ -186,6 +187,27 @@ Dagcijfers verlopen ook om middernacht lokale tijd. De geschiedenis bewaart
 acht overgangen per agent. Bij een wijziging van status, taak of actieve sessie
 begint een nieuw item. Een herhaalde waarneming kan sessiemetadata aanvullen
 zonder het tijdstip van de overgang te wijzigen.
+
+## Verbruiksmeting
+
+`data.day` is `YYYY-MM-DD`. `agents` bevat 1–500 unieke waarden voor `agentId`.
+Elk item kan `periods` bevatten met vier verplichte groepen: `today`, `week`
+(7 dagen), `month` (30 dagen) en `all`. De startdatum van de bewaarde sessie
+bepaalt de periode, niet het tijdstip van elke modelaanroep. Elke groep bevat
+de niet-negatieve gehele aantallen `claude`, `gpt` en `other` (invoer + uitvoer),
+elk maximaal `floor((2^53-1)/1500)`. De optionele velden `claudeIncluded` en
+`gptIncluded` zijn bevestigde delen van die aantallen, geen extra tokens.
+Laat `periods` weg als tellers ontbreken. De client koppelt de opake ID's
+aan de huidige projectindeling. Bij een verouderde heartbeat, een waarneming
+ouder dan 60 seconden of een nieuwe dag verdwijnt het overzicht.
+
+`limits` mag leeg zijn. De optionele objecten `claude` en `gpt` bevatten
+`at` in UTC en minstens één venster: `session`, `week`, of (alleen bij Claude)
+`sonnet` en `opus`. Een venster bevat `used` (0–100 procent, decimalen toegestaan)
+en optioneel `resetsAt` in UTC. De meettijd staat los van de snapshottijd.
+Markeer de meting na 60 seconden als verouderd. Toon geen toekomstige metingen,
+metingen ouder dan 15 minuten of vensters na de reset. Het contract bevat geen
+abonnementsnaam, accountidentiteit, ruwe providerantwoorden of inloggegevens.
 
 ## Conventies voor collectors
 
