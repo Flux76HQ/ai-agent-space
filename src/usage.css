@@ -8,6 +8,9 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.office-meter h2 {
+  display: none;
+}
 .meter-period {
   position: relative;
   display: grid;
@@ -77,9 +80,39 @@
     transition: width 200ms ease;
   }
 }
-@media (min-width: 721px) and (max-width: 920px) {
-  .stage .camera {
-    left: calc(50% + var(--rail) / 2);
+.meter-link:last-child .meter-track > span {
+  background: var(--cp-success);
+}
+@media (min-width: 1024px) and (min-height: 840px) {
+  .office-meter {
+    grid-template-columns: 1fr auto;
+    padding: 12px 18px;
+    gap: 6px 2px;
+    font-size: 14px;
+  }
+  .rail .office-meter h2 {
+    display: block;
+    padding: 0;
+    font-size: 15px;
+  }
+  .meter-period button {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .meter-link {
+    grid-column: 1 / -1;
+    position: relative;
+    font-weight: 600;
+  }
+  .meter-link small {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .meter-track,
+  .meter-track > span {
+    height: 6px;
   }
 }
 @media (max-width: 380px) {

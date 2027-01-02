@@ -6,6 +6,20 @@ Each version has notes in both languages. For the first promotion from beta, inc
 
 Elke versie heeft toelichting in beide talen. Neem bij de eerste promotie van beta ook het [volledige appoverzicht](#v0029) mee.
 
+## v0.0.34
+
+### English
+
+Henk welcomes you with a new illustration on the sign-in screen. A configured passkey comes first; other enabled methods remain available. The office has an updated light and dark theme, a visible team roster and daily totals on larger screens. Task details let you search within the filtered board, expand steps and copy a reported completion summary when available.
+
+**Upgrade:** deploy the portal only. No collector, authentication or Hermes configuration changes are needed.
+
+### Nederlands
+
+Henk verwelkomt je met een nieuwe illustratie op het inlogscherm. Een ingestelde passkey staat vooraan. Andere ingeschakelde inlogmethoden blijven beschikbaar. Het kantoor heeft een vernieuwd licht en donker thema, met de teamlijst en dagtotalen in beeld op grotere schermen. In de taakdetails kun je zoeken binnen het gefilterde bord, stappen uitklappen en een gemelde samenvatting van een afgeronde taak kopiëren.
+
+**Bijwerken:** werk alleen het portaal bij. De collector, inloginstellingen en Hermes kunnen ongewijzigd blijven.
+
 ## v0.0.33
 
 ### English

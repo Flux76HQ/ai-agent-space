@@ -12,11 +12,15 @@ import {
 } from '@mdi/js'
 import { Mdi } from './Mdi'
 import {
+  Activity,
+  ArrowRight,
   Bell,
   CalendarClock,
   Check,
   ChevronRight,
   ChevronDown,
+  CircleAlert,
+  CircleCheck,
   Clock3,
   Hand,
   History,
@@ -89,10 +93,12 @@ function TeamToggle({
   data,
   expanded,
   toggle,
+  showAll,
 }: {
   data: OfficeView
   expanded: boolean
   toggle: () => void
+  showAll?: () => void
 }) {
   const { t } = useLanguage()
   const active = data.agents.filter((a) => activeStates.has(a.state.kind)).length
@@ -107,7 +113,7 @@ function TeamToggle({
         onClick={toggle}
       >
         <Mdi path={mdiAccountGroupOutline} />
-        <span>{t.team}</span>
+        <span>{showAll && expanded ? t.myTeam : t.team}</span>
         {!expanded && (
           <small>
             {data.connection === 'ok' ? t.teamCounts(active, waiting, errors) : t.unavailable}
@@ -116,6 +122,12 @@ function TeamToggle({
         <span className="count">{data.agents.length}</span>
         {expanded ? <ChevronDown /> : <ChevronRight />}
       </button>
+      {showAll && expanded && (
+        <button className="row all-agents" onClick={showAll}>
+          {t.allAgents}
+          <ArrowRight size={16} />
+        </button>
+      )}
     </h2>
   )
 }
@@ -125,10 +137,11 @@ function Summary({ data }: { data: OfficeView }) {
   const s = data.totals
   return (
     <div className="summary" aria-label={t.today}>
-      {t.totals.map((label, i) => (
-        <div key={label}>
+      {[CircleCheck, Activity, CircleAlert, Hand].map((Icon, i) => (
+        <div key={t.totals[i]}>
+          <Icon size={18} />
           <b>{[s?.done, s?.running, s?.failed, s?.waiting][i] ?? '—'}</b>
-          {label}
+          {t.totals[i]}
         </div>
       ))}
     </div>
@@ -514,6 +527,7 @@ function App({ session }: { session?: Session }) {
   const [hash, setHash] = useState(location.hash)
   const [dashboard, go] = useState<Page>('office')
   const overview = useOfficeCamera()
+  const officeHeading = useRef<HTMLDivElement>(null)
   const meter = useOfficeMeter()
   const page = hash.startsWith('#wiki/') ? 'wiki' : dashboard
   useEffect(() => {
@@ -524,8 +538,9 @@ function App({ session }: { session?: Session }) {
     window.addEventListener('hashchange', route)
     return () => window.removeEventListener('hashchange', route)
   }, [])
-  const [rosterOpen, setRosterOpen] = useState(false)
-  const [requestsOpen, setRequestsOpen] = useState(false)
+  const roomy = useMedia('(min-width: 1024px) and (min-height: 680px)')
+  const [rosterChoice, setRosterOpen] = useState<boolean>()
+  const [requestChoice, setRequestsOpen] = useState<boolean>()
   const [listOpen, setListOpen] = useState(true)
   const [groupRoles, setGroupRoles] = useState(false)
   const [openRoles, setOpenRoles] = useState(new Set<string>())
@@ -552,6 +567,8 @@ function App({ session }: { session?: Session }) {
   }, [])
   const flat = page !== 'office' || failed
   const current = page === 'office' && failed ? 'list' : page
+  const rosterOpen = rosterChoice ?? (roomy && current === 'office')
+  const requestsOpen = requestChoice ?? (roomy && (current === 'office' || current === 'board'))
   function navigate(next: Page) {
     select(undefined)
     if (next === 'wiki') {
@@ -690,7 +707,7 @@ function App({ session }: { session?: Session }) {
                 ref={attention}
                 aria-expanded={requestsOpen}
                 aria-controls="active-requests"
-                onClick={() => setRequestsOpen((value) => !value)}
+                onClick={() => setRequestsOpen(!requestsOpen)}
               >
                 <Bell />
                 {t.needs}
@@ -711,15 +728,18 @@ function App({ session }: { session?: Session }) {
                 (data.needs.length ? (
                   data.needs.map(({ key, agent: a, since, request, title }) => (
                     <button key={key} className="request" onClick={() => open(a.id)}>
-                      <div className="row">
-                        <Hand size={16} />
-                        <strong>{a.name}</strong>
-                        <small>
-                          {t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}
-                        </small>
+                      <Portrait appearance={team.people.get(a.id)!.appearance} />
+                      <div className="grow">
+                        <div className="row">
+                          <strong>{a.name}</strong>
+                          <small>
+                            {t.ago(Math.max(0, Math.floor((now - Date.parse(since)) / 60000)))}
+                          </small>
+                        </div>
+                        <div>{request ?? t.noQuestion}</div>
+                        {title && <small>{title}</small>}
                       </div>
-                      <div>{request ?? t.noQuestion}</div>
-                      {title && <small>{title}</small>}
+                      <ChevronRight size={17} />
                     </button>
                   ))
                 ) : (
@@ -738,16 +758,17 @@ function App({ session }: { session?: Session }) {
                 data={data}
                 expanded={rosterOpen}
                 toggle={() => setRosterOpen(!rosterOpen)}
+                showAll={() => {
+                  setListOpen(true)
+                  navigate('list')
+                }}
               />
               <div className="members" id="team-members" hidden={!rosterOpen}>
                 {data.agents.map((a) => (
                   <button key={a.id} aria-pressed={a.id === focus} onClick={() => open(a.id)}>
                     <Portrait appearance={team.people.get(a.id)!.appearance} />
                     <span className="grow">
-                      <span className="line">
-                        <strong title={team.people.get(a.id)!.jobTitle}>{a.name}</strong>
-                        <Status state={a.state} />
-                      </span>
+                      <strong title={team.people.get(a.id)!.jobTitle}>{a.name}</strong>
                       {team.people.get(a.id)!.table && (
                         <small>{team.people.get(a.id)!.jobTitle}</small>
                       )}
@@ -757,6 +778,7 @@ function App({ session }: { session?: Session }) {
                           : (a.task ?? (team.people.get(a.id)!.table ? undefined : a.role))}
                       </small>
                     </span>
+                    <Status state={a.state} />
                   </button>
                 ))}
               </div>
@@ -886,10 +908,19 @@ function App({ session }: { session?: Session }) {
           </section>
         ) : (
           <Suspense fallback={<div className="loading">{t.loading}</div>}>
-            <div className="sr-only">
+            <div className="office-heading" ref={officeHeading}>
+              <h2>
+                {t.office}
+                <span>
+                  <Mdi path={mdiAccountGroupOutline} size={16} />
+                  {t.agentCount(data.agents.length)}
+                </span>
+              </h2>
+              <strong>{t.today}</strong>
               <Summary data={data} />
             </div>
             <Office
+              heading={officeHeading}
               overview={overview}
               meterEnabled={meter.enabled}
               toggleMeter={meter.toggle}

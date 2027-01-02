@@ -198,7 +198,21 @@ export function simulator(start: number, scenario: Scenario, t: Messages = nl) {
                         ms: 3100,
                       },
                     ]
-                  : undefined,
+                  : i === 5 && state.kind === 'idle'
+                    ? [
+                        { at: iso(start - 420_000), kind: 'completed', note: t.demoAccessResult },
+                        {
+                          at: iso(start - 440_000),
+                          kind: 'returned',
+                          tool: 'terminal',
+                          command: 'npm test',
+                          outcome: 'ok',
+                          ms: 3100,
+                        },
+                        { at: iso(start - 4_920_000), kind: 'spawned' },
+                        { at: iso(start - 4_930_000), kind: 'assigned' },
+                      ]
+                    : undefined,
             status:
               state.kind === 'waiting' || state.kind === 'error'
                 ? 'blocked'

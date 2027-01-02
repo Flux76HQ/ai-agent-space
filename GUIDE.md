@@ -57,6 +57,10 @@ handoff target. Unknown information is not reconstructed from later work.
 **Task board** combines agent and group/role filters. Cards and task details show
 total execution time across attempts as `hh:mm`, excluding waiting gaps.
 Unavailable metrics appear as a dash, never an invented zero.
+Select a card to expand individual steps or all steps. A fresh completed task
+with a reported completion summary offers **Copy** for that summary only.
+On wider screens you can search and switch tasks within the current filters.
+Close the details with **Escape** to return to the board.
 
 **Schedule** offers **Edit job** and **Delete job** through the optional
 live chat with Henk. Describe the change or review the deletion, select
@@ -619,7 +623,9 @@ open in Safari, choose Share, Add to Home Screen, then open the installed app.
 On Android use Chrome's Add to Home screen / Install; on Windows use the
 install icon in Edge or Chrome. Mobile navigation uses seven icon-only tabs
 with accessible names and safe-area spacing. Pinch controls the office
-camera, not page scale. **Team** and **Needs you** start collapsed
+camera, not page scale. On spacious desktops, **My team** and **Needs you**
+open alongside the office with daily totals above it. **All agents** opens
+the list. On phones **Team** and **Needs you** start collapsed
 with counts visible. Expand the latter to see requests; a request notification
 opens it directly. Under **Task board**, open any task for its own dated steps.
 

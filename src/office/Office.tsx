@@ -13,17 +13,7 @@ import {
 } from 'react'
 import { Group, MathUtils, OrthographicCamera, PCFShadowMap, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import {
-  CircleAlert,
-  Gauge,
-  Hand,
-  Maximize,
-  Minus,
-  Plus,
-  RotateCcw,
-  RotateCw,
-  Tags,
-} from 'lucide-react'
+import { Gauge, Maximize, Minus, Plus, RotateCcw, RotateCw, Tags } from 'lucide-react'
 import type { Agent, OfficeView } from '../events'
 import { look, type Look, type Table, type Uniform } from '../people'
 import { useLanguage } from '../i18n'
@@ -47,6 +37,7 @@ import {
 } from './layout'
 
 interface Props {
+  heading: RefObject<HTMLDivElement | null>
   overview: RefObject<CameraView | undefined>
   meterEnabled: boolean
   toggleMeter: () => void
@@ -163,9 +154,20 @@ function Room(props: CameraProps) {
   })
   const v = useMemo(() => new Vector3(), [])
   const depth = end - back
+  // Keep the entire canvas interactive, but frame the floor beside the desktop rail.
+  const [inset, setInset] = useState({ left: 0, top: 0 })
+  useLayoutEffect(() => {
+    const heading = props.heading.current
+    if (!heading) return
+    const wide = heading.offsetWidth > 1
+    setInset({
+      left: wide ? size.width - heading.offsetWidth : 0,
+      top: wide ? heading.offsetTop + heading.offsetHeight : 0,
+    })
+  }, [props.heading, size.width, size.height])
   const fit = Math.min(
-    (size.width - 28) / (Math.cos(yaw) * width + Math.sin(yaw) * depth + 1),
-    (size.height - 96) /
+    (size.width - inset.left - 28) / (Math.cos(yaw) * width + Math.sin(yaw) * depth + 1),
+    (size.height - inset.top - 96) /
       ((depth * Math.cos(yaw) + width * Math.sin(yaw)) * Math.sin(elevation) + 4.55),
   )
   const zoom = Math.max(1, fit)
@@ -173,6 +175,16 @@ function Room(props: CameraProps) {
   useEffect(() => {
     const c = controls.current
     if (!c || !(camera instanceof OrthographicCamera)) return
+    if (inset.left)
+      camera.setViewOffset(
+        size.width,
+        size.height,
+        -inset.left / 2,
+        -inset.top / 2,
+        size.width,
+        size.height,
+      )
+    else camera.clearViewOffset()
     manual.current = false
     const saved = focus < 0 ? overview.current : undefined
     if (saved) {
@@ -217,6 +229,7 @@ function Room(props: CameraProps) {
     width,
     zoom,
     factor,
+    inset,
     end,
     reduced,
     size.width,
@@ -274,20 +287,32 @@ function Room(props: CameraProps) {
       const i = Number(node.dataset.index)
       const pos = room.stations[i]
       if (!pos) continue
-      const away = ['idle', 'meeting', 'handoff'].includes(agents[i]?.state.kind)
-      if (pos.round) v.set(pos.x - 0.92 * Math.sin(pos.yaw), 0.32, pos.z - 0.92 * Math.cos(pos.yaw))
-      else if (away) v.set(pos.x + 0.3, 1.87, pos.z - 0.65)
-      else v.set(pos.x + 1.53, 0.71, pos.z + 1.08)
+      const { id, state } = agents[i]
+      const away = focus < 0 && (state.kind === 'idle' || state.kind === 'meeting')
+      if (away) {
+        const place =
+          state.kind === 'idle'
+            ? loungePlace(room, spots.idle.get(id)!)
+            : meetingPlace(room, spots.meeting.get(id)!)
+        const point = place.path.at(-1)!
+        v.set(point.x, 3.5, point.z)
+      } else if (pos.round)
+        v.set(pos.x - 0.92 * Math.sin(pos.yaw), 0.32, pos.z - 0.92 * Math.cos(pos.yaw))
+      else v.set(pos.x + (pos.x < 0 ? -0.85 : 1.25), 3.82, pos.z - 0.7)
       v.project(camera)
       const x = Math.round((size.width * (v.x + 1)) / 2)
       let y = Math.round((size.height * (1 - v.y)) / 2)
-      const compact = camera.zoom < 35 || pos.round
+      const compact = camera.zoom < 55 || pos.round
       const gap = compact ? (n > 12 ? 104 : 78) : 147
       const overlaps = (p: (typeof placed)[number]) =>
         Math.abs(p.x - x) < (p.table ? (camera.zoom < 14 ? 68 : 112) : gap) &&
         Math.abs(p.y - y) < (p.table ? 39 : 30)
       const banner = placed.find((p) => p.table && overlaps(p))
-      if (pos.round && banner) y = banner.y + (y < banner.y ? -42 : 42)
+      if (pos.round && !away && banner) y = banner.y + (y < banner.y ? -42 : 42)
+      if (priority(node) && !pos.round && placed.some(overlaps)) {
+        y -= 34
+        if (placed.some(overlaps)) y += 68
+      }
       const hidden =
         (focus >= 0 && i !== focus) || placed.some((p) => (!p.table || pos.round) && overlaps(p))
       node.hidden = hidden
@@ -295,12 +320,6 @@ function Room(props: CameraProps) {
       placed.push({ x, y })
       node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
       node.classList.toggle('compact', compact)
-      const signal = node.querySelector<HTMLElement>('.signal')
-      if (signal) {
-        v.set(pos.x - 0.98, 2.63, pos.z + 0.55).project(camera)
-        signal.style.left = `calc(50% + ${Math.round((size.width * (v.x + 1)) / 2) - x}px)`
-        signal.style.top = `calc(50% + ${Math.round((size.height * (1 - v.y)) / 2) - y}px)`
-      }
     }
   })
   return (
@@ -425,8 +444,6 @@ function Room(props: CameraProps) {
 export default function Office(props: Props) {
   const { t, describe } = useLanguage()
   const { data, selected, onSelect, onClose, reduced, onFail } = props
-  const deskCount =
-    data.agents.length - props.tables.reduce((sum, table) => sum + table.members.length, 0)
   const [hidden, setHidden] = useState(document.hidden)
   const [show, setShow] = useState(true)
   const [reset, setReset] = useState(0)
@@ -673,22 +690,12 @@ export default function Office(props: Props) {
               data-index={i}
               style={{ visibility: show || urgent ? 'visible' : 'hidden' }}
               aria-label={`${t.focus} ${name}, ${role ?? t.role}, ${describe(state)}`}
+              title={`${name} · ${role ?? t.role} · ${describe(state)}`}
               onClick={() => onSelect(id)}
             >
               <Status state={state} />
               <strong>{name}</strong>
               <small>{role}</small>
-              {i < deskCount && (urgent || state.kind === 'tool') && (
-                <span className={`signal ${state.kind}`}>
-                  {state.kind === 'waiting' ? (
-                    <Hand size={17} />
-                  ) : state.kind === 'tool' ? (
-                    <Status state={state} />
-                  ) : (
-                    <CircleAlert size={18} />
-                  )}
-                </span>
-              )}
             </button>
           )
         })}

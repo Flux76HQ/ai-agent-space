@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/icon-192.png" alt="AI Agent Space robot" width="128">
+<img src="public/icon-192.png" alt="AI Agent Space" width="128">
 
 # AI Agent Space
 
@@ -20,9 +20,9 @@ A self-hosted 3D office for [Hermes Agent](https://hermes-agent.nousresearch.com
 
 [User and operator guide](GUIDE.md) · [Set up Hermes](GUIDE.md#set-up-hermes-on-ubuntu) · [Connect the collector](collector/README.md) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Flux76HQ/ai-agent-space/issues/new)
 
-<img src="docs/screenshots/office-en.webp" alt="AI Agent Space with 40 simulated agents, three project tables, two specialist tables and a corridor to the meeting rooms and lounges" width="960">
+<img src="docs/screenshots/space-en.webp" alt="AI Agent Space office with team, requests, daily totals and subscription meters" width="960">
 
-<sub>DEMO · 40 simulated agents. The projects and seating assignments are examples.</sub>
+<sub>DEMO · Simulated activity and account usage. <a href="docs/screenshots/office-en.webp">See a 40-agent setup with project tables.</a></sub>
 
 </div>
 
@@ -55,13 +55,17 @@ The office shows what the collector observed. If an observation is more than 60 
 
 ## Screenshots
 
+| Sign in with a passkey | Task result and history |
+|:---:|:---:|
+| <img src="docs/screenshots/login-en.webp" alt="Henk welcomes you to the sign-in screen" width="410"> | <img src="docs/screenshots/task-en.webp" alt="A completed demo task with a copyable summary and expandable steps" width="530"> |
+
 | Project tables | Finding tablemates | On a phone |
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/tables-en.webp" alt="A 16-seat table beside a 12-seat table, with project banners and managers" width="410"> | <img src="docs/screenshots/members-en.webp" alt="Filtering 40 simulated profiles by prefix and reading each member's role and project" width="410"> | <img src="docs/screenshots/phone-en.webp" alt="Mobile search and assignment filters above the list of tablemates" width="155"> |
 
 <img src="docs/screenshots/usage-en.webp" alt="Usage: subscription limits and reset times above token totals by agent" width="960">
 
-All screenshots use the simulator. [Explore the seating controls](GUIDE.md#project-and-specialist-tables) or [show subscription meters in the office](GUIDE.md#usage).
+The screenshots use example data. Sign-in options depend on your configuration. [Explore the seating controls](GUIDE.md#project-and-specialist-tables) or [show subscription meters in the office](GUIDE.md#usage).
 
 ## Getting started
 

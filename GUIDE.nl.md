@@ -59,6 +59,10 @@ of de ontvanger van een overdracht. Later werk vult onbekende gegevens niet alsn
 Op het **Takenbord** kun je tegelijk filteren op agent en groep of rol. Op de kaarten
 en in de taakdetails staat de totale uitvoeringstijd van alle pogingen in `hh:mm`,
 zonder de wachttijd ertussen. Ontbreekt een meting, dan zie je een streepje en geen nul.
+Open een kaart en klap de stappen afzonderlijk of allemaal uit. Bij een actuele,
+afgeronde taak met een gemelde samenvatting kun je die samenvatting **kopiëren**.
+Op grotere schermen kun je binnen de gekozen filters zoeken en van taak wisselen.
+Met **Escape** keer je terug naar het bord.
 
 In **Planning** gebruik je **Taak aanpassen** en **Taak verwijderen** via de optionele
 livechat met Henk. Beschrijf de wijziging of controleer de verwijdering, kies
@@ -675,7 +679,9 @@ de geïnstalleerde app. Gebruik op Android in Chrome de optie Toevoegen aan
 startscherm of Installeren en op Windows het installatiepictogram in Edge of
 Chrome. De mobiele navigatie heeft zeven tabbladen met alleen pictogrammen, elk met
 een toegankelijke naam en voldoende ruimte rond de schermranden. Met twee vingers
-zoom je de kantoorcamera, niet de pagina. **Team** en **Jij bent nodig** zijn
+zoom je de kantoorcamera, niet de pagina. Op ruime desktops staan **Mijn team**
+en **Jij bent nodig** open naast het kantoor, met de dagtotalen erboven.
+**Alle agenten** opent de lijst. Op telefoons zijn **Team** en **Jij bent nodig**
 eerst ingeklapt met de aantallen in beeld. Klap het laatste paneel uit voor de
 verzoeken. Een melding over een verzoek opent dit paneel meteen. Open op het
 **Takenbord** een taak om de stappen met datum voor die taak te bekijken.
