@@ -23,5 +23,8 @@ modelpakketten, gedownloade texturen, schermafbeeldingen of weblettertypen gebru
 - [Lucide](https://lucide.dev/license) — ISC en MIT, pictogrammen voor de gebruikersinterface.
 - [Material Design Icons](https://pictogrammers.com/library/mdi/) — Pictogrammers,
   Apache 2.0, lokaal meegeleverde paden uit `@mdi/js` voor navigatie- en menupictogrammen.
-- `public/icon.svg` is een origineel robotlogo voor deze app. De Apple-pictogrammen,
+- `src/henk.webp` is een speciaal voor de app met AI gemaakte inlogillustratie,
+  gebaseerd op het eigen 3D-model van de coördinator. De afbeelding wordt lokaal
+  meegeleverd en bevat geen live profielgegevens.
+- `public/icon.svg` is een origineel logo met een baan en een ster. De Apple-pictogrammen,
   maskeerbare pictogrammen en gewone PNG-pictogrammen zijn lokaal gerasterde versies van dat ontwerp.

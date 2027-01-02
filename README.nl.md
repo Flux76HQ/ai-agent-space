@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/icon-192.png" alt="De robot van AI Agent Space" width="128">
+<img src="public/icon-192.png" alt="AI Agent Space" width="128">
 
 # AI Agent Space
 
@@ -20,9 +20,9 @@ Een 3D-kantoor voor [Hermes Agent](https://hermes-agent.nousresearch.com/docs) o
 
 [Handleiding](GUIDE.nl.md) · [Hermes instellen](GUIDE.nl.md#hermes-instellen-op-ubuntu) · [Collector koppelen](collector/README.nl.md) · [Versiegeschiedenis](CHANGELOG.md#nederlands) · [Een fout melden](https://github.com/Flux76HQ/ai-agent-space/issues/new)
 
-<img src="docs/screenshots/office-nl.webp" alt="AI Agent Space met 40 gesimuleerde agenten, drie projecttafels, twee specialistentafels en een gang naar de vergaderkamers en pauzeruimtes" width="960">
+<img src="docs/screenshots/space-nl.webp" alt="AI Agent Space met het team, openstaande vragen, dagtotalen en abonnementsmeters" width="960">
 
-<sub>DEMO · 40 gesimuleerde agenten. De projecten en de tafelindeling zijn voorbeelden.</sub>
+<sub>DEMO · Gesimuleerde activiteit en verbruik. <a href="docs/screenshots/office-nl.webp">Bekijk een opstelling met 40 agenten en projecttafels.</a></sub>
 
 </div>
 
@@ -55,13 +55,17 @@ Het kantoor laat zien wat de collector heeft waargenomen. Na 60 seconden zonder 
 
 ## Zo ziet het eruit
 
+| Inloggen met een passkey | Resultaat en taakverloop |
+|:---:|:---:|
+| <img src="docs/screenshots/login-nl.webp" alt="Henk op het inlogscherm" width="410"> | <img src="docs/screenshots/task-nl.webp" alt="Een afgeronde demotaak met een kopieerbare samenvatting en uitklapbare stappen" width="530"> |
+
 | Projecttafels | Tafelgenoten zoeken | Op je telefoon |
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/tables-nl.webp" alt="Tafels met 16 en 12 zitplaatsen, projectnamen en projectmanagers" width="410"> | <img src="docs/screenshots/members-nl.webp" alt="Filteren op prefix tussen 40 gesimuleerde profielen met functie en project" width="410"> | <img src="docs/screenshots/phone-nl.webp" alt="Zoeken en filteren op projecttoewijzing op een telefoon" width="155"> |
 
 <img src="docs/screenshots/usage-nl.webp" alt="Verbruik: abonnementslimieten en resettijden boven de tokenaantallen per agent" width="960">
 
-Alle afbeeldingen tonen de simulator. Lees hoe je [de tafels indeelt](GUIDE.nl.md#projecttafels-en-specialistentafels) of [de abonnementsmeters in het kantoor toont](GUIDE.nl.md#verbruik).
+De afbeeldingen tonen voorbeeldgegevens. De inlogopties hangen af van je instellingen. Lees hoe je [de tafels indeelt](GUIDE.nl.md#projecttafels-en-specialistentafels) of [de abonnementsmeters in het kantoor toont](GUIDE.nl.md#verbruik).
 
 ## Aan de slag
 

@@ -51,6 +51,25 @@ const projected = (label: Locator) =>
 test.describe('English browser', () => {
   test.use({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
 
+  test('live: prioritises passkeys and keeps both configured alternatives on a small screen', async ({
+    page,
+  }) => {
+    const status = await (await page.request.get('/auth/status')).json()
+    await page.route('**/auth/status', (route) =>
+      route.fulfill({
+        json: { ...status, stage: 'login', passkey: true, password: true, oidc: true },
+      }),
+    )
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto('/')
+    await expect(page.locator('.welcome button').first()).toHaveText('Sign in with passkey')
+    await expect(page.getByRole('button', { name: 'Sign in with Authentik' })).toBeInViewport()
+    await page.getByRole('button', { name: 'Password with MFA' }).click()
+    await expect(page.getByLabel('Username')).toBeVisible()
+    await expect(page.locator('.workspace')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+
   test('live: changes the setup language without discarding form data and remembers the override', async ({
     page,
     context,
@@ -200,6 +219,38 @@ test('shows usage by agent and current project separately from account limits', 
   await page.getByLabel('Simulation').selectOption('stale')
   await expect(page.locator('.usage')).toContainText('The usage report is stale')
   await expect(summary).toHaveCount(0)
+})
+
+test('reads a reported result, expands its steps and switches tasks without carrying the result over', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null }),
+  )
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Takenbord' }).click()
+  const card = page.getByRole('button', { name: /Toegang controleren/ })
+  await card.press('Enter')
+  const task = page.getByRole('dialog', { name: 'Taakdetails' })
+  const result = task.locator('.task-result p')
+  await expect(result).toContainText('Inloggen werkt')
+  await task.getByRole('button', { name: 'Kopiëren' }).click()
+  await expect(task.getByText('Gekopieerd')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await result.textContent())
+  await expect(task.getByText('npm test')).toBeHidden()
+  await task.getByRole('button', { name: 'Alles uitklappen' }).press('Enter')
+  await expect(task.getByText('npm test')).toBeVisible()
+  await task.getByRole('button', { name: /Tooloproep beëindigd/ }).press('Space')
+  await expect(task.getByText('npm test')).toBeHidden()
+  await page.getByRole('searchbox', { name: 'Zoek een taak' }).fill('inlog')
+  await expect(page.locator('.task-picker button')).toHaveCount(1)
+  await page.getByRole('button', { name: /Inlogflow testen/ }).click()
+  await expect(task.locator('.task-result')).toHaveCount(0)
+  await expect(task.getByRole('heading', { name: 'Inlogflow testen' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card).toBeFocused()
 })
 
 test('groups the list by role and combines board role and agent filters with total work time', async ({
@@ -682,10 +733,15 @@ test('loads a rendered office and follows the urgent agent by keyboard', async (
   await expect(canvas).toBeVisible()
   const henk = page.getByRole('button', { name: /Bekijk Henk/ })
   await expect(henk).toBeVisible()
-  const team = page.getByRole('button', { name: /^Team/ })
+  const team = page.locator('.team-heading button[aria-expanded]')
   const requests = page.getByRole('button', { name: /^Jij bent nodig/ })
+  await expect(team).toHaveAttribute('aria-expanded', 'true')
+  await expect(requests).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.office-heading .summary')).toBeVisible()
+  await expect(page.locator('.request')).toBeVisible()
+  await requests.press('Enter')
+  await team.press('Enter')
   await expect(team).toHaveAttribute('aria-expanded', 'false')
-  await expect(requests).toHaveAttribute('aria-expanded', 'false')
   await expect(requests).toContainText('1')
   await expect(page.locator('.request')).toBeHidden()
   await team.press('Enter')
@@ -850,12 +906,12 @@ test('desktop zoom goes beyond 4x without scaling the menu or overlays', async (
   })
   await expect.poll(scale).toBeCloseTo(1.85, 1)
   const rail = (await page.locator('.rail').boundingBox())!
+  await page.locator('.roster button[aria-expanded]').click()
   await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2)
   await page.mouse.wheel(0, -100)
   await expect.poll(scale).toBeGreaterThan(1.92)
   expect(await nav.boundingBox()).toEqual(menu)
   expect(await page.locator('.camera').boundingBox()).toEqual(controls)
-  await requests.click()
   expect(await canvas.boundingBox()).toEqual(workspace)
   await page.getByRole('button', { name: /Mag de release/ }).click()
   const panel = page.locator('.details')
@@ -1019,7 +1075,7 @@ test('offers an explicit refresh for a changed deployment, even after login expi
   await expect(refresh).toBeInViewport()
   updated.stage = 'login'
   await page.evaluate(() => window.dispatchEvent(new Event('space-stream-closed')))
-  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welkom terug' })).toBeVisible()
   await expect(page.locator('.workspace')).toHaveCount(0)
   await expect(refresh).toBeVisible()
   await page.unroute('**/auth/status')
@@ -1091,11 +1147,14 @@ test('filters the activity timeline and opens a read-only task from the board', 
   await page.getByRole('button', { name: 'Takenbord' }).click()
   await page.getByRole('button', { name: /Inlogflow testen/ }).click()
   const task = page.getByRole('dialog', { name: 'Taakdetails' })
+  await task.getByRole('button', { name: 'Alles uitklappen' }).click()
+  await expect(task.getByText('npm test')).toBeVisible()
   await expect(task).toContainText('database niet bereikbaar')
   await expect(task).toContainText('npm test')
   await expect(task).toContainText('Fout · 3100 ms')
   await task.getByRole('button', { name: 'Sluiten' }).click()
   await page.getByRole('button', { name: /Zoekfunctie bouwen/ }).click()
+  await task.getByRole('button', { name: 'Alles uitklappen' }).click()
   await expect(task).toContainText('git diff …')
   await expect(task).toContainText('Denkt na')
   await expect(task).toContainText('ook zonder filters')
@@ -1400,7 +1459,8 @@ test('live: standalone session survives reopening without signing in a browser t
   expect((await (await page.request.get('/auth/status')).json()).stage).toBe('login')
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('button', { name: 'Uitloggen' }).click()
-  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welkom terug' })).toBeVisible()
+  await expect(page.locator('.welcome .primary')).toHaveText('Wachtwoord met MFA')
 })
 
 test('live: passkey setup, logout and login, authenticated event stream and text-only content', async ({
@@ -1450,9 +1510,16 @@ test('live: passkey setup, logout and login, authenticated event stream and text
   await page.getByRole('button', { name: 'Account' }).click()
   await expect(page.getByRole('button', { name: 'Wachtwoordlogin inschakelen' })).toBeVisible()
   await page.getByRole('button', { name: 'Uitloggen' }).click()
-  await expect(page.getByRole('heading', { name: 'Inloggen' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welkom terug' })).toBeVisible()
+  await expect(page.locator('.welcome .primary')).toHaveText('Inloggen met passkey')
+  await expect(page.getByText('Of log in met')).toHaveCount(0)
+  const hero = page.getByRole('img', { name: /Henk zweeft/ })
+  await expect(hero).toBeInViewport()
+  await expect
+    .poll(() => hero.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
   await expect(page.getByRole('button', { name: 'Wachtwoord met MFA' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Passkey' }).click()
+  await page.getByRole('button', { name: 'Inloggen met passkey' }).click()
   await expect(page.getByText('Nog geen agenten ontvangen')).toBeVisible()
   await page.getByRole('button', { name: 'Lijst', exact: true }).click()
   const envelope = {

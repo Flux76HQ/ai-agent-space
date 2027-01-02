@@ -58,6 +58,7 @@ export function OfficeMeter({
   const { period } = meter
   return (
     <section className="office-meter card" aria-label={u.allowances}>
+      <h2>{u.subscriptions}</h2>
       <div className="meter-period" role="group" aria-label={u.limitPeriod}>
         {(['session', 'week'] as const).map((key) => (
           <button key={key} aria-pressed={period === key} onClick={() => meter.choose(key)}>

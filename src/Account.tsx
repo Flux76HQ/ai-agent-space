@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { RefreshCw, X } from 'lucide-react'
+import { ChevronRight, Globe2, LockKeyhole, RefreshCw, X } from 'lucide-react'
+import henk from './henk.webp'
 import {
   mdiFingerprint,
   mdiKeyOutline,
@@ -109,7 +110,29 @@ export function Access({ children }: { children: (session: Session) => ReactNode
     <>
       {hasUpdate(status) && <UpdateNotice />}
       <div className="gate">
-        <Account session={status} />
+        <svg
+          className="gate-stars"
+          aria-hidden="true"
+          viewBox="0 0 1100 850"
+          preserveAspectRatio="xMidYMid slice"
+          fill="currentColor"
+        >
+          <path d="M180 218q1 12 10 13-9 1-10 13-1-12-10-13 9-1 10-13M944 214q1 16 12 17-11 1-12 17-1-16-12-17 11-1 12-17M892 583q1 11 8 12-7 1-8 12-1-11-8-12 7-1 8-12M263 678q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11" />
+          <circle cx="879" cy="116" r="6" fill="var(--cp-accent)" opacity=".4" />
+          <circle cx="159" cy="704" r="8" fill="var(--cp-warning)" opacity=".65" />
+        </svg>
+        <div className="gate-language row">
+          <Globe2 size={17} />
+          <LanguagePicker />
+        </div>
+        <div className="welcome card">
+          <img className="welcome-art" src={henk} width="1320" height="530" alt={t.welcomeArt} />
+          <Account session={status} />
+          <small className="gate-footer row">
+            <LockKeyhole size={15} />
+            {t.secureOffice}
+          </small>
+        </div>
       </div>
     </>
   )
@@ -133,7 +156,16 @@ export function Account({
   const login = session.stage === 'login',
     settings = session.stage === 'owner',
     setup = session.stage === 'setup'
-  const title = setup ? t.setup : login ? t.signIn : settings ? t.account : t.choose
+  const welcome = login && step === 'method'
+  const title = welcome
+    ? t.welcome
+    : setup
+      ? t.setup
+      : login
+        ? t.signIn
+        : settings
+          ? t.account
+          : t.choose
   if (settings && step === 'about')
     return (
       <About
@@ -192,7 +224,7 @@ export function Account({
     reload()
   }
   return (
-    <div className="account card">
+    <div className={settings ? 'account card' : 'account'}>
       <div className="row">
         <img className="logo" alt="" src="/icon.svg" />
         <h1 className="grow">{t.title}</h1>
@@ -203,9 +235,10 @@ export function Account({
         )}
       </div>
       <h2>{title}</h2>
+      {welcome && <p className="welcome-intro">{t.welcomeIntro}</p>}
       {error && <p role="alert">{t.denied}</p>}
       <fieldset disabled={busy}>
-        <LanguagePicker />
+        {settings && <LanguagePicker />}
         {setup || step === 'password' || step === 'code' ? (
           <form
             key={step}
@@ -287,9 +320,18 @@ export function Account({
               <p>{t.recent}</p>
             ) : (
               <>
+                {(login ? session.passkey : !session.passkey) && (
+                  <button className={settings ? undefined : 'primary'} onClick={() => run(passkey)}>
+                    <Mdi path={mdiFingerprint} />
+                    {settings ? t.addKey : login ? t.loginPasskey : t.passkey}
+                  </button>
+                )}
+                {login && session.passkey && (session.oidc || session.password) && (
+                  <div className="method-divider">{t.otherMethods}</div>
+                )}
                 {session.oidc && (login || !session.linked) && (
                   <button
-                    className="primary"
+                    className={settings || (login && !session.passkey) ? 'primary' : undefined}
                     onClick={() =>
                       run(async () => {
                         const { url } = await request<{ url: string }>('/auth/oidc', {})
@@ -299,18 +341,17 @@ export function Account({
                   >
                     <Mdi path={mdiShieldCheckOutline} />
                     {settings ? t.addOidc : t.oidc}
-                  </button>
-                )}
-                {(login ? session.passkey : !session.passkey) && (
-                  <button onClick={() => run(passkey)}>
-                    <Mdi path={mdiFingerprint} />
-                    {settings ? t.addKey : t.passkey}
+                    {!settings && <ChevronRight size={17} />}
                   </button>
                 )}
                 {(login ? session.password : !session.local) && (
-                  <button onClick={() => set('password')}>
+                  <button
+                    className={login && !session.passkey && !session.oidc ? 'primary' : undefined}
+                    onClick={() => set('password')}
+                  >
                     <Mdi path={mdiKeyOutline} />
                     {settings ? t.addLocal : t.local}
+                    {!settings && <ChevronRight size={17} />}
                   </button>
                 )}
                 {settings && session.local && (

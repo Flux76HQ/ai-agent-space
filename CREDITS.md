@@ -22,5 +22,7 @@ packs, downloaded textures, screenshot assets or web fonts are used.
 - [Lucide](https://lucide.dev/license) — ISC and MIT, interface glyphs.
 - [Material Design Icons](https://pictogrammers.com/library/mdi/) — Pictogrammers,
   Apache 2.0, locally bundled navigation and menu paths from `@mdi/js`.
-- `public/icon.svg` is an original robot mark for this app. The Apple, maskable
+- `src/henk.webp` is an original AI-generated login illustration based on
+  the app's own coordinator model. It is bundled locally and contains no live profile data.
+- `public/icon.svg` is an original orbit and star mark for this app. The Apple, maskable
   and regular PNG icons are local rasterizations of that design.
